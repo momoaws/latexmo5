@@ -410,7 +410,7 @@ export default function Workspace() {
     const added: Record<string, string> = {};
     for (const file of list) {
       if (!isImageFile(file.name)) {
-        toast.error(`${file.name}: Nur PNG, JPG, SVG oder WebP werden unterstützt.`);
+        toast.error(`${file.name}: Nur PNG, JPG, SVG, WebP, PDF oder EPS werden unterstützt.`);
         continue;
       }
       if (file.size > MAX_IMAGE_BYTES) {

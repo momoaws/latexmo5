@@ -9,6 +9,7 @@ describe("Echtes PDF", () => {
       "refs.bib": "@book{k}",
       "fig/p.png": "data:image/png;base64,QUJD",
       "fig/broken.png": "not an image",
+      "fig/chart.pdf": "data:application/pdf;base64,eA==",
     });
     expect(request.compiler).toBe("pdflatex");
     expect(request.resources).toEqual([
@@ -16,6 +17,7 @@ describe("Echtes PDF", () => {
       { path: "sections/a.tex", content: "A" },
       { path: "refs.bib", content: "@book{k}" },
       { path: "fig/p.png", file: "QUJD" },
+      { path: "fig/chart.pdf", file: "eA==" },
     ]);
   });
 

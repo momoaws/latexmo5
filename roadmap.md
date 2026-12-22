@@ -49,3 +49,12 @@
 - [x] Code, Datenstruktur, Zugriffsregeln, E-Mail-Anmeldung und eingebaute KI übernommen; Tests und Start der App geprüft.
 - [ ] Angemeldete Abläufe (Cloud-Speichern, Teilen, Kommentare, Versionen, eingebaute KI) mit einem bestätigten Konto ausprobieren.
 - [ ] Bestehende Konten und Cloud-Projekte aus der früheren App übernehmen (wartet auf einen Export vom Nutzer).
+
+## Abschlussrunde (sparsam)
+
+- [x] PDF-/EPS-Abbildungen kommen beim Umzug und ZIP-Import mit und gehen in das echte PDF; die Vorschau zeigt einen Hinweis statt der Abbildung.
+- [x] Eingebaute KI: Obergrenze von 300 Fragen pro Tag für alle Konten zusammen, zusätzlich zu 40 pro Person.
+- [ ] Live-Antwort der eingebauten KI testen (wartet auf KI-Guthaben im Workspace; bewusst nicht ausgelöst).
+- [ ] Zwei-Konten-Test der Zusammenarbeit, echter Prism-Export, Live-Test der Literaturdienste (bewusst nicht ausgeführt, um Credits zu sparen).
+- [ ] Hochschulspezifische Vorlagen und vollständige Übersetzung (wartet auf Angabe, welche Hochschulen).
+- [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).

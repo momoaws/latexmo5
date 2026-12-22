@@ -1,5 +1,5 @@
 import katex from "katex";
-import { isImageDataUrl } from "./assets";
+import { isImageDataUrl, isPrintOnlyFigure } from "./assets";
 import { findMainFile } from "./migrate";
 import { formatBibEntry, parseBib, type BibEntry } from "./bibliography";
 
@@ -420,11 +420,11 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
   const names = Object.keys(ctx.files);
   const match =
     names.find((n) => n === wanted) ??
-    names.find((n) => /\.(png|jpe?g|svg|webp)$/i.test(n) && n.replace(/\.[^.]+$/, "") === wanted) ??
+    names.find((n) => /\.(png|jpe?g|svg|webp|pdf|eps)$/i.test(n) && n.replace(/\.[^.]+$/, "") === wanted) ??
     names.find((n) => (n.split("/").pop() ?? n).toLowerCase() === base.toLowerCase()) ??
     names.find(
       (n) =>
-        /\.(png|jpe?g|svg|webp)$/i.test(n) &&
+        /\.(png|jpe?g|svg|webp|pdf|eps)$/i.test(n) &&
         (n.split("/").pop() ?? n).replace(/\.[^.]+$/, "").toLowerCase() === base.toLowerCase(),
     );
   const data = match ? ctx.files[match] : undefined;
@@ -436,6 +436,8 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
     });
     return `<span class="paper-missing-image">Bild fehlt: ${escapeHtml(wanted)}</span>`;
   }
+  if (isPrintOnlyFigure(match))
+    return `<span class="paper-missing-image paper-print-only">Abbildung ${escapeHtml(match)} – erscheint im heruntergeladenen PDF</span>`;
   let width = "";
   const relative = /width\s*=\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(options);
   const absolute = /width\s*=\s*([\d.]+)\s*(cm|mm|in|pt|px|em)/.exec(options);

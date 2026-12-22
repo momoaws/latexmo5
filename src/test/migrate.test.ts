@@ -50,12 +50,14 @@ describe("Umzug: Export aus Prism oder Overleaf", () => {
         "main.log": "x",
         "figures/chart.pdf": "x",
         "figures/old.eps": "x",
+        "notes.docx": "x",
         "__MACOSX/._main.tex": "x",
       }),
     ]);
-    expect(Object.keys(project.files)).toEqual(["main.tex"]);
-    expect(project.skipped).toEqual(["figures/chart.pdf", "figures/old.eps"]);
-    expect(skippedNotice(project.skipped)).toContain("figures/chart.pdf");
+    expect(Object.keys(project.files).sort()).toEqual(["figures/chart.pdf", "figures/old.eps", "main.tex"]);
+    expect(project.files["figures/chart.pdf"]).toBe("data:application/pdf;base64,eA==");
+    expect(project.skipped).toEqual(["notes.docx"]);
+    expect(skippedNotice(project.skipped)).toContain("notes.docx");
     expect(skippedNotice([])).toBe("");
   });
 

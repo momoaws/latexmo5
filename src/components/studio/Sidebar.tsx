@@ -19,7 +19,7 @@ import {
   CornerDownLeft,
   Trash2,
 } from "lucide-react";
-import { IMAGE_ACCEPT, isImageFile } from "@/services/assets";
+import { IMAGE_ACCEPT, isImageFile, isPrintOnlyFigure } from "@/services/assets";
 import type { OutlineItem } from "@/services/compiler";
 import {
   LITERATURE_SOURCES,
@@ -257,7 +257,7 @@ export function Sidebar(p: {
               )}
               {images.filter(matches).map((name) => (
                 <div className="tree-image" key={name}>
-                  <img src={p.files[name]} alt="" />
+                  {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
                   <span title={name}>{name.split("/").pop()}</span>
                   <button
                     className="icon-button"

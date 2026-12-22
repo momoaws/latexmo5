@@ -9,10 +9,18 @@ const MIME: Record<string, string> = {
   jpeg: "image/jpeg",
   svg: "image/svg+xml",
   webp: "image/webp",
+  pdf: "application/pdf",
+  eps: "application/postscript",
 };
 
+/** Figures of every kind the project keeps as bytes; PDF and EPS only appear in the real PDF. */
 export function isImageFile(name: string): boolean {
-  return /\.(png|jpe?g|svg|webp)$/i.test(name);
+  return /\.(png|jpe?g|svg|webp|pdf|eps)$/i.test(name);
+}
+
+/** Vector figures the browser preview cannot draw; the outside LaTeX service can. */
+export function isPrintOnlyFigure(name: string): boolean {
+  return /\.(pdf|eps)$/i.test(name);
 }
 
 export function imageMime(name: string): string {
@@ -20,7 +28,7 @@ export function imageMime(name: string): string {
 }
 
 export function isImageDataUrl(value: string | undefined): value is string {
-  return typeof value === "string" && value.startsWith("data:image/");
+  return typeof value === "string" && /^data:(image\/|application\/(pdf|postscript)[;,])/.test(value);
 }
 
 export function splitFiles(files: Record<string, string>): {

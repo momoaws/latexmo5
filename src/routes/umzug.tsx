@@ -197,7 +197,7 @@ function MovePage() {
           <div>
             <h2>Gut zu wissen</h2>
             <ul>
-              <li>Abbildungen als PDF oder EPS werden noch nicht übernommen</li>
+              <li>Abbildungen als PDF oder EPS kommen mit und erscheinen im heruntergeladenen PDF, nicht in der Vorschau</li>
               <li>Kommentare und Versionsverlauf aus dem alten Werkzeug stecken nicht im Export</li>
               <li>Mit einem Konto liegt dein Projekt zusätzlich in der Cloud und lässt sich teilen</li>
             </ul>

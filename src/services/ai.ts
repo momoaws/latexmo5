@@ -71,6 +71,18 @@ export const BUILTIN = "builtin";
 export type AiChoice = ProviderId | typeof BUILTIN;
 export const BUILTIN_DAILY_LIMIT = 40;
 
+/**
+ * Why the built-in AI refuses, from what the database answered when counting the question:
+ * -1 = this person's day is used up, -2 = all accounts together reached the day's ceiling.
+ */
+export function builtinRefusal(left: number): string | null {
+  if (left === -2)
+    return "Die eingebaute KI hat ihr heutiges Gesamtkontingent für alle Konten erreicht. Morgen geht es weiter – oder du verbindest in den Einstellungen einen eigenen Schlüssel.";
+  if (left < 0)
+    return "Dein Tageskontingent der eingebauten KI ist aufgebraucht. Morgen geht es weiter – oder du verbindest in den Einstellungen einen eigenen Schlüssel.";
+  return null;
+}
+
 export const isProvider = (value: unknown): value is ProviderId =>
   typeof value === "string" && value in PROVIDERS;
 

@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { GatewayError, PaymentRequiredError, RateLimitError, streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
+import { builtinRefusal } from "@/services/ai";
 import { systemPrompt } from "@/services/gemini";
 
 // The built-in AI of the studio's chat: signed-in people only, each with a daily allowance
@@ -70,11 +71,8 @@ export const Route = createFileRoute("/api/chat")({
           console.error(`claim_ai_request: ${left.error.message}`);
           return refuse(500, "Die eingebaute KI ist gerade nicht erreichbar. Bitte erneut versuchen.");
         }
-        if (left.data < 0)
-          return refuse(
-            429,
-            "Dein Tageskontingent der eingebauten KI ist aufgebraucht. Morgen geht es weiter – oder du verbindest in den Einstellungen einen eigenen Schlüssel.",
-          );
+        const refusal = builtinRefusal(left.data);
+        if (refusal) return refuse(429, refusal);
 
         try {
           const stream = await streamResponse({
