@@ -55,6 +55,7 @@
 - [x] PDF-/EPS-Abbildungen kommen beim Umzug und ZIP-Import mit und gehen in das echte PDF; die Vorschau zeigt einen Hinweis statt der Abbildung.
 - [x] Eingebaute KI: Obergrenze von 300 Fragen pro Tag für alle Konten zusammen, zusätzlich zu 40 pro Person.
 - [ ] Live-Antwort der eingebauten KI testen (wartet auf KI-Guthaben im Workspace; bewusst nicht ausgelöst).
-- [ ] Zwei-Konten-Test der Zusammenarbeit, echter Prism-Export, Live-Test der Literaturdienste (bewusst nicht ausgeführt, um Credits zu sparen).
-- [ ] Hochschulspezifische Vorlagen und vollständige Übersetzung (wartet auf Angabe, welche Hochschulen).
+- [x] Zwei-Konten-Test der Zusammenarbeit über die Datenschnittstelle (Einladen, Bearbeiten, Kommentare, Versionen, Zugriffsgrenzen) und Live-Test von Crossref, PubMed, arXiv und Quellenprüfung.
+- [ ] Live-Anzeige von Cursor und Speicherhinweisen in zwei geöffneten Browsern beobachten; Zotero mit eigenem Schlüssel; echter Prism-Export (wartet auf eine Datei vom Nutzer).
+- [x] Vorlagen für TU München, LMU München, RWTH Aachen, HU Berlin und Universität Heidelberg (inoffiziell: nur Hochschulname auf dem Titelblatt, keine geprüften Formatvorgaben).
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).

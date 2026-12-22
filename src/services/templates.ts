@@ -125,7 +125,33 @@ Beantworte die Forschungsfrage und zeige, welche Fragen offen bleiben.
   "references.bib": BIB,
 });
 
-export const TEMPLATES: Template[] = [
+/** Unofficial starting points: the general thesis with the university's name on the title page. */
+const UNIVERSITIES = [
+  { id: "tum", name: "Technische Universität München", unit: "TUM School · Lehrstuhl" },
+  { id: "lmu", name: "Ludwig-Maximilians-Universität München", unit: "Fakultät · Institut oder Lehrstuhl" },
+  { id: "rwth", name: "RWTH Aachen University", unit: "Fakultät · Lehrstuhl oder Institut" },
+  { id: "hu-berlin", name: "Humboldt-Universität zu Berlin", unit: "Fakultät · Institut" },
+  { id: "heidelberg", name: "Ruprecht-Karls-Universität Heidelberg", unit: "Fakultät · Institut" },
+] as const;
+
+const universityTemplates: Template[] = UNIVERSITIES.map((university) => {
+  const files = thesis("Abschlussarbeit", "zur Erlangung des akademischen Grades Bachelor of Science (B.\\,Sc.)");
+  return {
+    id: `uni-${university.id}`,
+    name: `Abschlussarbeit · ${university.name}`,
+    description:
+      "Titelblatt mit Hochschulnamen vorausgefüllt, Grad anpassbar. Inoffiziell – Vorgaben von Prüfungsamt und Lehrstuhl prüfen.",
+    title: `Abschlussarbeit ${university.name}`,
+    files: {
+      ...files,
+      "main.tex": (files["main.tex"] ?? "")
+        .replace("Name der Hochschule", university.name)
+        .replace("Fakultät · Institut oder Lehrstuhl", university.unit),
+    },
+  };
+});
+
+const GENERAL_TEMPLATES: Template[] = [
   {
     id: "bachelor",
     name: "Bachelorarbeit",
@@ -248,3 +274,5 @@ Wie wird die Frage beantwortet, und welche Daten oder Quellen werden genutzt?
     },
   },
 ];
+
+export const TEMPLATES: Template[] = [...GENERAL_TEMPLATES, ...universityTemplates];
