@@ -5,8 +5,8 @@ import {
   bibFiles,
   findCitations,
   normalizeDoi,
-  sameWork,
   titleSimilarity,
+  WorkIndex,
   yearOf,
 } from "./bib-edit";
 export { titleSimilarity };
@@ -431,15 +431,18 @@ export async function checkSource(
 
 /** Adds the entries of `incoming` that the bibliography does not have yet, by key or by content. */
 export function mergeBib(existing: string, incoming: string): { text: string; added: number; skipped: number } {
-  const known: BibEntry[] = parseBib(existing);
+  const known = parseBib(existing);
+  const keys = new Set(known.map((entry) => entry.key));
+  const index = new WorkIndex(known);
   const fresh: string[] = [];
   let skipped = 0;
   for (const entry of locateBib(incoming)) {
-    if (known.some((other) => other.key === entry.key || sameWork(other, entry))) {
+    if (keys.has(entry.key) || index.find(entry)) {
       skipped++;
       continue;
     }
-    known.push(entry);
+    keys.add(entry.key);
+    index.add(entry);
     fresh.push(incoming.slice(entry.start, entry.end));
   }
   return {

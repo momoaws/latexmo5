@@ -1,5 +1,5 @@
 import { parseBib, type BibEntry } from "./bibliography";
-import { editEntries, normalizeDoi, renderEntry, sameWork, setFields } from "./bib-edit";
+import { editEntries, normalizeDoi, renderEntry, setFields, WorkIndex } from "./bib-edit";
 
 // Zotero and Mendeley collections that keep the project's bibliography up to date.
 //
@@ -147,6 +147,8 @@ export function syncEntries(
   const taken = new Set([...local, ...others].map((entry) => entry.key));
   const edits = new Map<string, (raw: string) => string>();
   const fresh: BibEntry[] = [];
+  const mine = new WorkIndex(local);
+  const all = new WorkIndex([...local, ...others]);
   for (const [id, item] of unique) {
     if (skipped.has(id)) continue;
     const mark = { studiosync: `${id} ${item.version}` };
@@ -160,9 +162,7 @@ export function syncEntries(
       result.updated.push(known.key);
       continue;
     }
-    const twin = local.find(
-      (entry) => !edits.has(entry.key) && !syncOrigin(entry) && sameWork(entry, item.entry),
-    );
+    const twin = mine.find(item.entry, (entry) => !edits.has(entry.key) && !syncOrigin(entry));
     if (twin) {
       const gaps = Object.fromEntries(
         Object.entries(remote).filter(([name]) => !twin.fields[name]),
@@ -176,10 +176,12 @@ export function syncEntries(
       result.linked.push(twin.key);
       continue;
     }
-    if ([...local, ...others, ...fresh].some((entry) => sameWork(entry, item.entry))) continue;
+    if (all.find(item.entry)) continue;
     const key = freeKey(item.entry.key, taken);
     taken.add(key);
-    fresh.push({ key, type: item.entry.type, fields: { ...remote, ...mark } });
+    const entry = { key, type: item.entry.type, fields: { ...remote, ...mark } };
+    fresh.push(entry);
+    all.add(entry);
     result.added.push(key);
   }
   for (const [id, entry] of byOrigin)
@@ -348,20 +350,23 @@ export async function zoteroItems(
   since?: string,
 ): Promise<{ items: LibraryItem[]; version: string } | null> {
   const place = link.collection ? `${link.library}/collections/${link.collection}` : link.library;
-  const items: LibraryItem[] = [];
-  let version = "";
-  for (let start = 0; ; start += 100) {
-    const response = await askZotero(
-      `${place}/items/top?include=data,bibtex&limit=100&start=${start}`,
-      apiKey,
-      start ? undefined : since,
+  const page = (start: number, version?: string) =>
+    askZotero(`${place}/items/top?include=data,bibtex&limit=100&start=${start}`, apiKey, version);
+  const read = async (response: Response) =>
+    ((await response.json()) as ZoteroItem[]).flatMap(
+      (item) => readZoteroItem(link.library, item) ?? [],
     );
-    if (response.status === 304) return null;
-    if (!start) version = response.headers.get("Last-Modified-Version") ?? "";
-    const page = (await response.json()) as ZoteroItem[];
-    items.push(...page.flatMap((item) => readZoteroItem(link.library, item) ?? []));
-    if (page.length < 100) return { items, version };
-  }
+  const first = await page(0, since);
+  if (first.status === 304) return null;
+  const items = await read(first);
+  const total = Number(first.headers.get("Total-Results")) || 0;
+  // Zotero asks for at most four requests at a time.
+  for (let start = 100; start < total; start += 300)
+    for (const more of await Promise.all(
+      [start, start + 100, start + 200].filter((at) => at < total).map((at) => page(at).then(read)),
+    ))
+      items.push(...more);
+  return { items, version: first.headers.get("Last-Modified-Version") ?? "" };
 }
 
 /** A short-lived address of a PDF kept in Zotero's storage. */
@@ -424,6 +429,11 @@ async function mendeleyPages<T>(path: string, kind: string, token: string): Prom
     const next: string | undefined = /<([^>]+)>;\s*rel="next"/.exec(
       response.headers.get("Link") ?? "",
     )?.[1];
+    // Without the hint to the next page a full page would pass for the whole collection.
+    if (!next && Array.isArray(body) && body.length >= 500)
+      throw new Error(
+        "Mehr als 500 Einträge auf einmal gibt Mendeley nicht her. Bitte kleinere Ordner wählen.",
+      );
     // The token only ever goes to Mendeley itself.
     url = next?.startsWith(`${MENDELEY}/`) ? next : undefined;
   }

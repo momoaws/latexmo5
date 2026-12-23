@@ -87,6 +87,48 @@ export function sameWork(a: BibEntry, b: BibEntry): boolean {
   );
 }
 
+/**
+ * Entries by what sameWork can match on (DOI, arXiv number, first author). Libraries hold
+ * thousands of entries, and comparing each with each would freeze the page.
+ */
+export class WorkIndex {
+  private readonly shelves = new Map<string, BibEntry[]>();
+
+  constructor(entries: BibEntry[] = []) {
+    entries.forEach((entry) => this.add(entry));
+  }
+
+  private static marks(entry: BibEntry): string[] {
+    const doi = normalizeDoi(entry.fields["doi"]).toLowerCase();
+    const arxiv = arxivId(entry).replace(/v\d+$/, "");
+    const author = firstAuthor(entry);
+    return [doi && `doi ${doi}`, arxiv && `arxiv ${arxiv}`, author && `author ${author}`].filter(
+      Boolean,
+    );
+  }
+
+  add(entry: BibEntry): void {
+    for (const mark of WorkIndex.marks(entry)) {
+      const shelf = this.shelves.get(mark);
+      if (shelf) shelf.push(entry);
+      else this.shelves.set(mark, [entry]);
+    }
+  }
+
+  find(
+    entry: BibEntry,
+    accept: (candidate: BibEntry) => boolean = () => true,
+  ): BibEntry | undefined {
+    for (const mark of WorkIndex.marks(entry)) {
+      const match = this.shelves
+        .get(mark)
+        ?.find((other) => accept(other) && sameWork(other, entry));
+      if (match) return match;
+    }
+    return undefined;
+  }
+}
+
 // Changing entries -------------------------------------------------------------------------------
 
 const braced = (name: string, value: string) =>
@@ -226,12 +268,22 @@ export function renameCitation(files: Files, from: string, to: string): Files {
 /** Groups of entries that describe the same work or share a key, in file order. */
 export function findDuplicates(entries: BibEntry[]): BibEntry[][] {
   const groups: BibEntry[][] = [];
+  const index = new WorkIndex();
+  const byKey = new Map<string, BibEntry>();
+  const groupOf = new Map<BibEntry, BibEntry[]>();
   for (const entry of entries) {
-    const group = groups.find((members) =>
-      members.some((member) => member.key === entry.key || sameWork(member, entry)),
-    );
-    if (group) group.push(entry);
-    else groups.push([entry]);
+    const twin = byKey.get(entry.key) ?? index.find(entry);
+    const group = twin ? groupOf.get(twin) : undefined;
+    if (group) {
+      group.push(entry);
+      groupOf.set(entry, group);
+    } else {
+      const own = [entry];
+      groups.push(own);
+      groupOf.set(entry, own);
+    }
+    if (!byKey.has(entry.key)) byKey.set(entry.key, entry);
+    index.add(entry);
   }
   return groups.filter((group) => group.length > 1);
 }
