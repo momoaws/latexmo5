@@ -40,6 +40,7 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 import { remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
+import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -70,6 +71,8 @@ export type EditorProps = {
   onShowInPreview: (line: number) => void;
   /** Cursors of other people and commented lines in this file. */
   marks: RemoteMarks;
+  /** Errors of the last real LaTeX run in this file. */
+  errors: ErrorMark[];
   onCursor: (cursor: { line: number; col: number; toLine: number; toCol: number }) => void;
   /** Set while a cloud project is open: comments and versions are available. */
   onComment?: ((line: number, quote: string) => void) | undefined;
@@ -187,6 +190,7 @@ export function EditorPane(p: EditorProps) {
     return [
       latex({ enableAutocomplete: false, fileName: p.file }),
       remoteMarks,
+      errorMarks,
       autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
       keymap.of(completionKeymap),
       Prec.high(keymap.of([{ key: "Mod-/", run: toggleComment }])),
@@ -211,6 +215,9 @@ export function EditorPane(p: EditorProps) {
   useEffect(() => {
     view.current?.dispatch({ effects: setRemoteMarks.of(p.marks) });
   }, [p.marks]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: setErrorMarks.of(p.errors) });
+  }, [p.errors]);
 
   const run = (action: (view: View) => void) => () => {
     if (view.current) action(view.current);
@@ -400,7 +407,7 @@ export function EditorPane(p: EditorProps) {
           onChange={p.onChange}
           onCreateEditor={(created) => {
             view.current = created;
-            created.dispatch({ effects: setRemoteMarks.of(p.marks) });
+            created.dispatch({ effects: [setRemoteMarks.of(p.marks), setErrorMarks.of(p.errors)] });
             p.onView(created);
           }}
           onUpdate={(update) => {

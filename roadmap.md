@@ -28,7 +28,7 @@
 ## Prioritäten des Nutzers (in dieser Reihenfolge, nach dem Import)
 
 - [x] 1. Umzug in einem Klick: Prism- oder Overleaf-Export hochladen wird sofort ein Projekt; Seite „Prism schließt – hier weiterschreiben“ unter /umzug (PDF-/EPS-Abbildungen werden noch nicht übernommen; ein echter Prism-Export lag nicht zum Testen vor).
-- [x] 2. Echtes PDF: „PDF herunterladen“ übersetzt das Projekt mit echtem LaTeX über den externen Dienst latex.ytotech.com (Einwilligung vor dem ersten Mal). Offen: Die Vorschau im Editor ist weiterhin die Browser-Annäherung; PDF-/EPS-Abbildungen fehlen; Datenschutz/Standort des Dienstes ungeprüft.
+- [x] 2. Echtes PDF: „PDF herunterladen“ übersetzt das Projekt mit echtem LaTeX über den externen Dienst latex.ytotech.com (Einwilligung vor dem ersten Mal). Das echte PDF lässt sich auch im Vorschaufenster anzeigen (Umschalter „Entwurf | PDF“, Klick springt per SyncTeX zur Quellzeile), Fehler stehen an ihrer Zeile und lassen sich von der KI beheben. Offen: Datenschutz/Standort des Dienstes ungeprüft.
 - [x] 3. KI nur mit eigenem API-Schlüssel (Knopf „Put API Key“); die eingebaute KI wurde auf Wunsch des Nutzers entfernt.
 - [x] 4. Zusammenarbeit wie Google Docs: Anwesenheit und Live-Cursor, Kommentare, Versionsverlauf mit Wiederherstellen und Passwort vergessen sind implementiert. Ein Test mit zwei echten Konten steht aus; automatische Einladungs-E-Mails benötigen eine eingerichtete Absender-Domain.
 - [x] 5. Literatur: Zotero-Import, arXiv- und PubMed-Suche neben Crossref sowie Prüfung jeder Quelle gegen Crossref und arXiv sind implementiert und lokal getestet. Live-Dienste wurden in diesem Durchgang nicht aufgerufen.
@@ -40,7 +40,7 @@
 - Invitations are not emailed by the app: the owner copies the invitation text or opens it in their own mail program until a sender domain is configured. Live collaboration still needs validation with two accounts.
 - New accounts confirm their email before they are signed in. Password reset is implemented but depends on the deployed Supabase email configuration.
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.
-- The in-editor preview is a browser approximation; real PDF compilation uses an external TeX service. Collaboration syncs the whole project and presence, not individual keystrokes.
+- The draft preview is a browser approximation; the real PDF comes from an external TeX service and is only typeset on request. Collaboration syncs the whole project and presence, not individual keystrokes.
 - Crossref DOI reachability was checked in a previous pass. This pass tests literature integrations with mocked responses only.
 - The starter paper, authors, study sample and example proposed change are demonstration content.
 

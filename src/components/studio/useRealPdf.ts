@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { toast } from "sonner";
+import { locateComment } from "@/services/comments";
+import { parseLatexLog, type LatexProblem } from "@/services/latex-log";
+import { findMainFile } from "@/services/migrate";
+import { PdfError, compilePdf, hasPdfConsent, savePdfConsent, type RealPdf } from "@/services/pdf";
+import { areaOf, sourceAt, type SyncArea, type SyncPoint } from "@/services/synctex";
+import type { SourceLocation } from "./PreviewPane";
+
+type Files = Record<string, string>;
+type Built = RealPdf & { files: Files };
+type Failure = { message: string; log: string; problems: LatexProblem[] };
+export type PreviewMode = "draft" | "pdf";
+export type PdfFocus = SyncArea & { nonce: number };
+
+const sameFiles = (a: Files, b: Files) => {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
+};
+
+/** The real, typeset PDF of the open project: compiling, its errors and the way back to the source. */
+export function useRealPdf(filesRef: RefObject<Files>, files: Files) {
+  const [mode, setMode] = useState<PreviewMode>("draft");
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [built, setBuilt] = useState<Built | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [focus, setFocus] = useState<PdfFocus | null>(null);
+  const running = useRef<AbortController | null>(null);
+  const afterConsent = useRef<(pdf: Built) => void>(() => undefined);
+  useEffect(() => () => running.current?.abort(), []);
+
+  /** Typesets the project as it is now; `done` gets the finished PDF. */
+  const compile = useCallback(
+    async (done: (pdf: Built) => void = () => undefined) => {
+      if (!hasPdfConsent()) {
+        afterConsent.current = done;
+        setAsking(true);
+        return;
+      }
+      running.current?.abort();
+      const run = new AbortController();
+      running.current = run;
+      const source = filesRef.current;
+      setBusy(true);
+      try {
+        const next = { ...(await compilePdf(source, run.signal)), files: source };
+        if (run.signal.aborted) return;
+        setBuilt(next);
+        setFailure(null);
+        done(next);
+      } catch (error) {
+        if (run.signal.aborted) return;
+        const log = error instanceof PdfError ? error.log : "";
+        const problems = parseLatexLog(log, source, findMainFile(source));
+        setFailure({
+          message:
+            error instanceof PdfError ? error.message : "Das PDF konnte nicht erstellt werden.",
+          log,
+          problems,
+        });
+        setMode("pdf");
+        toast.error(
+          problems.length ? "LaTeX hat Fehler gemeldet" : "Das PDF konnte nicht erstellt werden",
+        );
+      } finally {
+        if (running.current === run) {
+          running.current = null;
+          setBusy(false);
+        }
+      }
+    },
+    [filesRef],
+  );
+
+  const current = useMemo(() => built !== null && sameFiles(built.files, files), [built, files]);
+
+  return {
+    mode,
+    busy,
+    asking,
+    built,
+    failure,
+    focus,
+    /** Whether the shown PDF still matches the text. */
+    current,
+    compile,
+    show(next: PreviewMode) {
+      setMode(next);
+      if (next === "pdf" && !built && !failure && !busy) void compile();
+    },
+    agree() {
+      savePdfConsent();
+      setAsking(false);
+      void compile(afterConsent.current);
+    },
+    decline() {
+      setAsking(false);
+      if (!built) setMode("draft");
+    },
+    /** Another project was opened: nothing of the old one may stay. */
+    reset: useCallback(() => {
+      running.current?.abort();
+      running.current = null;
+      setBusy(false);
+      setAsking(false);
+      setBuilt(null);
+      setFailure(null);
+      setFocus(null);
+      setMode("draft");
+    }, []),
+    /** PDF → source; the line is looked up again when the text has changed since the run. */
+    locate(at: SyncPoint): SourceLocation | null {
+      const found = built?.sync ? sourceAt(built.sync, at) : null;
+      if (!found || !built) return null;
+      const quote = built.files[found.file]?.split("\n")[found.line - 1]?.trim() ?? "";
+      return {
+        file: found.file,
+        line: locateComment(filesRef.current[found.file] ?? "", found.line, quote),
+      };
+    },
+    /** Source → PDF. */
+    reveal(file: string, line: number): boolean {
+      if (!built?.sync) return false;
+      const quote = filesRef.current[file]?.split("\n")[line - 1]?.trim() ?? "";
+      const area = areaOf(built.sync, file, locateComment(built.files[file] ?? "", line, quote));
+      if (area) setFocus({ ...area, nonce: Date.now() });
+      return area !== null;
+    },
+  };
+}
+
+/** Where a problem stands now, or undefined once its line was rewritten or removed. */
+export function currentLine(problem: LatexProblem, text: string | undefined): number | undefined {
+  if (problem.line === undefined || text === undefined) return undefined;
+  const line = locateComment(text, problem.line, problem.quote);
+  return problem.quote && !text.split("\n")[line - 1]?.includes(problem.quote) ? undefined : line;
+}

@@ -29,8 +29,10 @@ import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
 import { locateComment } from "@/services/comments";
 import { people, peerInitials } from "@/services/presence";
-import { PdfDialogs, type PdfState } from "./PdfDialogs";
-import { PdfError, compilePdf, hasPdfConsent, savePdfConsent } from "@/services/pdf";
+import { PdfConsentDialog } from "./PdfDialogs";
+import { currentLine, useRealPdf } from "./useRealPdf";
+import type { ErrorMark } from "./error-marks";
+import { repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
 import type { ProjectData } from "@/services/cloud";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
@@ -167,6 +169,10 @@ export default function Workspace() {
   const filesRef = useRef(files);
   filesRef.current = files;
 
+  // Real PDF: typeset by an outside LaTeX service, after the visitor agreed once.
+  const pdf = useRealPdf(filesRef, files);
+  const { compile: compilePdf, reset: resetPdf } = pdf;
+
   // Image URLs are not revoked here: the rendered preview still points at them until the page closes.
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -233,6 +239,7 @@ export default function Workspace() {
         return;
       }
       abort.current?.abort();
+      resetPdf();
       filesRef.current = project.files;
       setFiles(project.files);
       setActive(project.active);
@@ -248,7 +255,7 @@ export default function Workspace() {
       setSelected("");
       setChatSelection("");
     },
-    [build],
+    [build, resetPdf],
   );
   const { user, ready: authReady } = useAuth();
   const projectData = useMemo(
@@ -322,35 +329,23 @@ export default function Workspace() {
     };
   }, []);
 
+  const pdfMode = pdf.mode;
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         compile();
-        toast.success("Browser-Vorschau aktualisiert");
+        if (pdfMode === "pdf") void compilePdf();
+        else toast.success("Browser-Vorschau aktualisiert");
       }
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [compile]);
+  }, [compile, compilePdf, pdfMode]);
 
-  // Real PDF: the project is typeset by an outside LaTeX service, after the visitor agreed once.
-  const [pdf, setPdf] = useState<PdfState>({ step: "idle" });
-  const makePdf = async () => {
-    setPdf({ step: "working" });
-    try {
-      const blob = await compilePdf(filesRef.current);
-      const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
-      await deliverFile(blob, `${name}.pdf`);
-      setPdf({ step: "idle" });
-      toast.success("PDF erstellt");
-    } catch (error) {
-      setPdf({
-        step: "failed",
-        message: error instanceof Error ? error.message : "Das PDF konnte nicht erstellt werden.",
-        log: error instanceof PdfError ? error.log : "",
-      });
-    }
+  const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
+    const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
+    await deliverFile(new Blob([data], { type: "application/pdf" }), `${name}.pdf`);
   };
 
   const outline = useMemo(() => parseOutline(files), [files]);
@@ -508,8 +503,8 @@ export default function Workspace() {
   };
 
   /** Puts every edit of a finished answer into the files; the ones that do not fit stay as cards. */
-  const applyAll = (diffs: ProposedDiff[]) => {
-    if (!diffs.length) return;
+  const applyAll = (diffs: ProposedDiff[]): number => {
+    if (!diffs.length) return 0;
     let next = filesRef.current;
     let done = 0;
     for (const diff of diffs) {
@@ -527,6 +522,7 @@ export default function Workspace() {
       toast.warning(
         `${diffs.length - done} von ${diffs.length} Änderungen passten nicht zur Datei und wurden nicht eingesetzt.`,
       );
+    return done;
   };
 
   const openLiterature = (query: string) => {
@@ -537,11 +533,16 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  const send = async (text: string, image: ImageInput | null) => {
-    if (busy) return;
+  /** Asks the AI; `extra` files join the chosen context. Returns how many edits were applied. */
+  const send = async (
+    text: string,
+    image: ImageInput | null,
+    extra: string[] = [],
+  ): Promise<number> => {
+    if (busy) return 0;
     if (!apiKey || !model) {
       setDialog("settings");
-      return;
+      return 0;
     }
     const history: Message[] = [...messages, { role: "user", content: text }];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
@@ -563,7 +564,7 @@ export default function Workspace() {
         mode,
         messages: history,
         files: Object.fromEntries(
-          context
+          [...new Set([...context, ...extra])]
             .filter((name) => files[name] !== undefined)
             .map((name) => [name, files[name] ?? ""]),
         ),
@@ -577,7 +578,7 @@ export default function Workspace() {
       await streamChat({ ...request, provider, apiKey, model });
       if (frame) window.cancelAnimationFrame(frame);
       show();
-      applyAll(parseAssistant(latest).diffs);
+      return applyAll(parseAssistant(latest).diffs);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();
@@ -597,7 +598,44 @@ export default function Workspace() {
       setBusy(false);
       abort.current = null;
     }
+    return 0;
   };
+
+  /** Lets the AI repair errors of the real LaTeX run, then typesets again to check the result. */
+  const fixProblems = async (problems: LatexProblem[]) => {
+    const now = filesRef.current;
+    const placed = problems.map((problem) => {
+      const line = currentLine(problem, now[problem.file]);
+      return line === undefined ? problem : { ...problem, line };
+    });
+    const applied = await send(
+      repairPrompt(placed, now),
+      null,
+      placed.map((problem) => problem.file),
+    );
+    if (applied) void compilePdf();
+  };
+  // The marks in the editor outlive a render, so their buttons always call the newest version.
+  const fixRef = useRef(fixProblems);
+  fixRef.current = fixProblems;
+  const pdfProblems = pdf.failure?.problems;
+  const errorMarks = useMemo<ErrorMark[]>(
+    () =>
+      (pdfProblems ?? []).flatMap((problem) => {
+        const line = problem.file === active ? currentLine(problem, activeText) : undefined;
+        return line === undefined
+          ? []
+          : [
+              {
+                line,
+                message: problem.message,
+                severity: problem.severity,
+                onFix: () => void fixRef.current([problem]),
+              },
+            ];
+      }),
+    [pdfProblems, active, activeText],
+  );
 
   const exportZip = async () => {
     try {
@@ -666,10 +704,12 @@ export default function Workspace() {
       citeOptions={citeOptions}
       labels={labels}
       onShowInPreview={(line) => {
-        setPreviewFocus({ file: active, line, nonce: Date.now() });
+        if (pdf.mode === "draft") setPreviewFocus({ file: active, line, nonce: Date.now() });
+        else if (!pdf.reveal(active, line)) toast.info("Diese Stelle steht nicht im PDF.");
         if (compact) setMobileTab("Vorschau");
       }}
       marks={marks}
+      errors={errorMarks}
       onCursor={(cursor) => collab.announce({ file: active, ...cursor })}
       onComment={
         cloud.projectId
@@ -716,14 +756,41 @@ export default function Workspace() {
       focus={previewFocus}
       onCompile={() => {
         compile();
-        toast.success("Browser-Vorschau aktualisiert");
+        if (pdf.mode === "pdf") void compilePdf();
+        else toast.success("Browser-Vorschau aktualisiert");
       }}
       onCheck={() => {
         setCompiled(build(filesRef.current));
         setDialog("layout");
       }}
-      pdfBusy={pdf.step === "working"}
-      onPdf={() => (hasPdfConsent() ? void makePdf() : setPdf({ step: "ask" }))}
+      onPdf={() => {
+        if (pdf.current && pdf.built) void savePdf(pdf.built.data);
+        else void compilePdf((built) => void savePdf(built.data));
+      }}
+      pdf={{
+        mode: pdf.mode,
+        onMode: pdf.show,
+        data: pdf.built?.data ?? null,
+        synced: Boolean(pdf.built?.sync),
+        current: pdf.current,
+        busy: pdf.busy,
+        failure: pdf.failure,
+        focus: pdf.focus,
+        onPick: (at) => {
+          const location = pdf.locate(at);
+          if (location) jumpTo(location);
+          else if (pdf.built?.sync)
+            toast.info("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis.");
+        },
+        onJump: (problem) =>
+          jumpTo({
+            file: problem.file,
+            line: currentLine(problem, files[problem.file]) ?? problem.line ?? 1,
+          }),
+        onFix: (problems) => void fixProblems(problems),
+        fixing: busy,
+        onStop: () => abort.current?.abort(),
+      }}
     />
   );
 
@@ -1061,17 +1128,14 @@ export default function Workspace() {
           );
         }}
       />
-      <PdfDialogs
-        state={pdf}
-        onClose={() => setPdf({ step: "idle" })}
+      <PdfConsentDialog
+        open={pdf.asking}
+        onClose={pdf.decline}
         onPrint={() => {
-          setPdf({ step: "idle" });
+          pdf.decline();
           window.print();
         }}
-        onAgree={() => {
-          savePdfConsent();
-          void makePdf();
-        }}
+        onAgree={pdf.agree}
       />
       <input
         type="file"

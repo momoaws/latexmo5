@@ -3012,16 +3012,144 @@ dl.paper-list dd {
 }
 
 /* Real PDF */
-.pdf-problems {
-  margin: 0;
-  padding: 10px 12px 10px 26px;
-  list-style: disc;
-  border-radius: 6px;
-  background: var(--danger-soft);
-  font-family: var(--font-code);
+.mode-switch {
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--paper-background);
+}
+.mode-switch button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--paper-muted);
+  font-size: 9px;
+  font-weight: 500;
+}
+.mode-switch button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 0 0 1px var(--paper-border);
+}
+.pdf-pages {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: max-content;
+  margin: 0 auto;
+}
+.pdf-page {
+  position: relative;
+  background: var(--paper);
+  box-shadow: 0 1px 6px var(--shadow);
+  cursor: text;
+}
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-page > div {
+  width: 100%;
+  height: 100%;
+}
+.pdf-flash {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--sync-flash);
+  opacity: 0;
+  pointer-events: none;
+  animation: pdf-flash 1.8s ease-out;
+}
+@keyframes pdf-flash {
+  0%,
+  60% {
+    opacity: 1;
+  }
+}
+.pdf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 60px 0 0;
   font-size: 11px;
-  line-height: 1.6;
+  text-align: center;
+  color: var(--paper-muted);
+}
+.log-message {
+  margin: 0;
+  padding: 9px 10px 3px;
+}
+.log-drawer .log-problem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.log-problem small {
+  display: block;
+  color: var(--paper-muted);
+  font-family: var(--font-code);
+  font-size: 9px;
   overflow-wrap: anywhere;
+}
+.log-drawer .fix-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding: 4px 7px;
+  border: 1px solid var(--compile);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--compile);
+  font-size: 9px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.log-drawer .fix-button svg {
+  margin: 0;
+}
+.log-drawer .pdf-log {
+  padding: 4px 10px 10px;
+}
+.cm-problem-line.error {
+  box-shadow: inset 3px 0 0 var(--destructive);
+  background: var(--danger-soft);
+}
+.cm-problem-line.warning {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+.cm-error-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 5px 18px 6px 12px;
+  background: var(--danger-soft);
+  box-shadow: inset 3px 0 0 var(--destructive);
+  color: var(--destructive);
+  font-family: var(--font-sans, sans-serif);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.cm-error-note.warning {
+  background: none;
+  box-shadow: inset 3px 0 0 var(--warning);
+  color: var(--warning);
+}
+.cm-error-note button {
+  padding: 2px 8px;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
 }
 .pdf-log summary {
   cursor: pointer;
