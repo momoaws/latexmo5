@@ -59,3 +59,12 @@
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
 - [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
 - [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.
+
+## Vorlagen, Umzug und Alltagstauglichkeit
+
+- [x] Vorlagen für IEEE, ACM, Springer LNCS und Elsevier in den Originalklassen; mit TeX Live 2023 übersetzt.
+- [x] Hochschulvorlagen nach veröffentlichten Vorgaben: TUM Informatik, LMU Medieninformatik, RWTH Informatik, HU Informatik (nach einer veröffentlichten Arbeit, das Merkblatt war nicht abrufbar), Heidelberg Mathematik und Informatik.
+- [x] Export als Abgabe-ZIP, arXiv-Paket, Word und Markdown.
+- [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
+- [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
+- [ ] Neue Vorlagen über den LaTeX-Dienst latex.ytotech.com übersetzen (von der Entwicklungsumgebung nicht erreichbar).

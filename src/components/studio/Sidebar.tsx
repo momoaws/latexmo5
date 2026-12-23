@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import {
   BookOpen,
   ChevronDown,
@@ -19,6 +19,7 @@ import {
   CornerDownLeft,
   Trash2,
 } from "lucide-react";
+import { folderOf } from "@/services/tex-refs";
 import { IMAGE_ACCEPT, isImageFile, isPrintOnlyFigure } from "@/services/assets";
 import type { OutlineItem } from "@/services/compiler";
 import {
@@ -82,7 +83,10 @@ export function Sidebar(p: {
   const sourceLabel = LITERATURE_SOURCES.find((item) => item.id === source)?.label ?? "Crossref";
   const [zotero, setZotero] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(ZOTERO_STORAGE_KEY) ?? "{}") as Record<string, unknown>;
+      const saved = JSON.parse(localStorage.getItem(ZOTERO_STORAGE_KEY) ?? "{}") as Record<
+        string,
+        unknown
+      >;
       return {
         userId: typeof saved["userId"] === "string" ? saved["userId"] : "",
         apiKey: typeof saved["apiKey"] === "string" ? saved["apiKey"] : "",
@@ -118,11 +122,14 @@ export function Sidebar(p: {
       setZoteroBusy(false);
     }
   };
-  const [folderOpen, setFolderOpen] = useState(true);
+  const [closedFolders, setClosedFolders] = useState<string[]>([]);
   const imageInput = useRef<HTMLInputElement>(null);
   const matches = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
   const sources = Object.keys(p.files).filter((name) => !isImageFile(name));
   const images = Object.keys(p.files).filter(isImageFile);
+  const folders = [
+    ...new Set(sources.filter((f) => f.includes("/")).map((f) => folderOf(f).slice(0, -1))),
+  ].sort((a, b) => a.localeCompare(b));
   const search = async () => {
     if (!query.trim()) return;
     setBusy(true);
@@ -233,16 +240,30 @@ export function Sidebar(p: {
                     {p.active === name && <span className="active-file-dot" />}
                   </button>
                 ))}
-              {sources.some((f) => f.includes("/")) && (
-                <>
-                  <button className="tree-folder" onClick={() => setFolderOpen(!folderOpen)}>
-                    {folderOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+              {folders.map((folder) => (
+                <Fragment key={folder}>
+                  <button
+                    className="tree-folder"
+                    aria-expanded={!closedFolders.includes(folder)}
+                    onClick={() =>
+                      setClosedFolders((closed) =>
+                        closed.includes(folder)
+                          ? closed.filter((name) => name !== folder)
+                          : [...closed, folder],
+                      )
+                    }
+                  >
+                    {closedFolders.includes(folder) ? (
+                      <ChevronRight size={11} />
+                    ) : (
+                      <ChevronDown size={11} />
+                    )}
                     <Folder size={14} />
-                    chapters
+                    {folder}
                   </button>
-                  {folderOpen &&
+                  {!closedFolders.includes(folder) &&
                     sources
-                      .filter((f) => f.includes("/") && matches(f))
+                      .filter((f) => folderOf(f) === `${folder}/` && matches(f))
                       .map((name) => (
                         <button
                           key={name}
@@ -253,8 +274,8 @@ export function Sidebar(p: {
                           <span>{name.split("/").pop()}</span>
                         </button>
                       ))}
-                </>
-              )}
+                </Fragment>
+              ))}
               {images.filter(matches).map((name) => (
                 <div className="tree-image" key={name}>
                   {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
@@ -357,7 +378,10 @@ export function Sidebar(p: {
             <p className="literature-hint">Suchbegriffe werden an {sourceLabel} gesendet.</p>
             {error && <p className="error-text">{error}</p>}
             {results.map((item, i) => (
-              <div className="literature-result" key={`${item.doi}-${item.arxiv ?? item.pmid ?? ""}-${i}`}>
+              <div
+                className="literature-result"
+                key={`${item.doi}-${item.arxiv ?? item.pmid ?? ""}-${i}`}
+              >
                 <h4>{item.title}</h4>
                 <p>{item.authors}</p>
                 <span>
@@ -376,7 +400,11 @@ export function Sidebar(p: {
                   </a>
                 )}
                 {item.pmid && (
-                  <a href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`} target="_blank" rel="noreferrer">
+                  <a
+                    href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     PubMed
                     <ArrowUpRight size={11} />
                   </a>
@@ -423,7 +451,11 @@ export function Sidebar(p: {
                   className="primary-button full-width"
                   disabled={zoteroBusy || !zotero.userId.trim() || !zotero.apiKey.trim()}
                 >
-                  {zoteroBusy ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
+                  {zoteroBusy ? (
+                    <LoaderCircle size={13} className="animate-spin" />
+                  ) : (
+                    <Plus size={13} />
+                  )}
                   Bibliothek in .bib übernehmen
                 </button>
                 <p className="literature-hint">
@@ -431,7 +463,8 @@ export function Sidebar(p: {
                   <a href="https://www.zotero.org/settings/keys" target="_blank" rel="noreferrer">
                     Einstellungen → Sicherheit
                   </a>
-                  . Beides bleibt nur in diesem Browser; die Bibliothek wird direkt von Zotero geladen.
+                  . Beides bleibt nur in diesem Browser; die Bibliothek wird direkt von Zotero
+                  geladen.
                 </p>
               </form>
             ) : (
@@ -440,7 +473,11 @@ export function Sidebar(p: {
                 Zotero-Bibliothek verbinden
               </button>
             )}
-            {zoteroNote && <p className="literature-hint" role="status">{zoteroNote}</p>}
+            {zoteroNote && (
+              <p className="literature-hint" role="status">
+                {zoteroNote}
+              </p>
+            )}
           </div>
         )}
       </div>

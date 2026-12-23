@@ -222,7 +222,10 @@ export function PreviewPane({
                 onJump({ file: block.dataset["file"], line: Number(block.dataset["line"]) });
             }}
           >
-            <h1 dangerouslySetInnerHTML={{ __html: document.title || "Unbenanntes Dokument" }} />
+            {/* A title page of its own already says what \maketitle would. */}
+            {(document.title || !document.body.includes("paper-titlepage")) && (
+              <h1 dangerouslySetInnerHTML={{ __html: document.title || "Unbenanntes Dokument" }} />
+            )}
             <div className="paper-authors" dangerouslySetInnerHTML={{ __html: document.author }} />
             <div className="paper-date" dangerouslySetInnerHTML={{ __html: document.date }} />
             {document.abstract && (

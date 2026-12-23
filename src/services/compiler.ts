@@ -2,6 +2,14 @@ import katex from "katex";
 import { isImageDataUrl, isPrintOnlyFigure } from "./assets";
 import { findMainFile } from "./migrate";
 import { formatBibEntry, parseBib, type BibEntry } from "./bibliography";
+import {
+  FIGURE_EXTENSIONS,
+  TEX_EXTENSIONS,
+  findInclusion,
+  folderOf,
+  graphicsFolders,
+  resolveFile,
+} from "./tex-refs";
 
 export type OutlineItem = { title: string; level: number; file: string; line: number };
 export type Diagnostic = {
@@ -107,6 +115,7 @@ type Target = { text: string; id: string };
 type Context = {
   files: Record<string, string>;
   assetUrl: (name: string) => string | undefined;
+  figureFolders: string[];
   origin: (offset: number) => Origin;
   diagnostics: Diagnostic[];
   labels: Map<string, Target>;
@@ -118,6 +127,8 @@ type Context = {
   footnotes: string[];
   toc: Array<{ level: number; number: string; title: string; id: string }>;
   sections: [number, number, number];
+  /** Books and theses count sections within chapters. */
+  chapters: boolean;
   unnumbered: number;
   equation: number;
   figure: number;
@@ -132,7 +143,11 @@ function flatten(
   files: Record<string, string>,
   seen: Set<string>,
   out: { lines: string[]; origins: Origin[]; verbatim: boolean; diagnostics: Diagnostic[] },
+  base = folderOf(name),
+  subfile = false,
 ): void {
+  // A \subfile is a small document of its own; only what is inside it belongs here.
+  let outside = subfile;
   const push = (text: string, origin: Origin) => {
     out.lines.push(text);
     out.origins.push(origin);
@@ -150,26 +165,42 @@ function flatten(
       }
       const line = raw.replace(/(^|[^\\])%.*$/, "$1");
       if (line !== raw && !line.trim()) return; // a comment-only line never breaks a paragraph
-      const input = /\\(?:input|include)\{([^}]+)\}/.exec(line);
-      if (!input) {
-        push(line, origin);
-        return;
+      if (subfile) {
+        if (line.includes("\\begin{document}")) {
+          outside = false;
+          return;
+        }
+        if (line.includes("\\end{document}")) outside = true;
+        if (outside) return;
       }
-      const path = (input[1] ?? "").trim();
-      const target = path.endsWith(".tex") ? path : `${path}.tex`;
-      const before = line.slice(0, input.index);
-      const after = line.slice(input.index + input[0].length);
-      if (before.trim()) push(before, origin);
-      if (seen.has(target))
-        out.diagnostics.push({
-          ...origin,
-          severity: "error",
-          message: `Zirkuläre Einbindung: ${target}`,
-        });
-      else if (files[target] === undefined)
-        out.diagnostics.push({ ...origin, severity: "error", message: `Datei fehlt: ${target}` });
-      else flatten(target, files, new Set([...seen, target]), out);
-      if (after.trim()) push(after, origin);
+      let rest = line;
+      for (let input = findInclusion(rest); input; input = findInclusion(rest)) {
+        const path = `${input.folder}${input.path}`;
+        const target =
+          resolveFile(files, path, TEX_EXTENSIONS, [base, folderOf(name), ""]) ??
+          (/\.\w+$/.test(path) ? path : `${path}.tex`);
+        const before = rest.slice(0, input.index);
+        rest = rest.slice(input.index + input.length);
+        if (before.trim()) push(before, origin);
+        if (seen.has(target))
+          out.diagnostics.push({
+            ...origin,
+            severity: "error",
+            message: `Zirkuläre Einbindung: ${target}`,
+          });
+        else if (files[target] === undefined)
+          out.diagnostics.push({ ...origin, severity: "error", message: `Datei fehlt: ${target}` });
+        else
+          flatten(
+            target,
+            files,
+            new Set([...seen, target]),
+            out,
+            input.folder || input.subfile ? folderOf(target) : base,
+            input.subfile,
+          );
+      }
+      if (rest === line || rest.trim()) push(rest, origin);
     });
 }
 
@@ -238,6 +269,28 @@ function readGroup(text: string, i: number): { content: string; end: number; sta
       return { content: text.slice(i + 1, j), end: j + 1, start: i + 1 };
   }
   return { content: text.slice(i + 1), end: text.length, start: i + 1 };
+}
+
+/** Takes front matter out of the text without moving anything, so lines keep their origin. */
+function withoutFrontMatter(source: string): string {
+  let text = source.replace(
+    /\\begin\{(CCSXML|keyword|IEEEkeywords|highlights|graphicalabstract)\}[\s\S]*?\\end\{\1\}/g,
+    (found) => found.replace(/[^\n]/g, " "),
+  );
+  const pattern = new RegExp(`\\\\(${Object.keys(FRONT_MATTER).join("|")})(?![a-zA-Z])\\*?`, "g");
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    let end = match.index + match[0].length;
+    const count = FRONT_MATTER[match[1] ?? ""] ?? 0;
+    for (let optional = readOptional(text, end); optional; optional = readOptional(text, end))
+      end = optional.end;
+    for (let n = 0; n < count; n++) {
+      const group = readGroup(text, skipSpace(text, end));
+      if (group) end = group.end;
+    }
+    text = blank(text, match.index, end);
+    pattern.lastIndex = end;
+  }
+  return text;
 }
 
 function readOptional(text: string, i: number): { content: string; end: number } | null {
@@ -376,6 +429,8 @@ const SYMBOLS: Record<string, string> = {
   qquad: "\u2003\u2003",
   textbar: "|",
   textasciitilde: "~",
+  ackname: "Acknowledgments",
+  discintname: "Disclosure of Interests",
 };
 const WRAPPERS: Record<string, [string, string]> = {
   textbf: ["<strong>", "</strong>"],
@@ -393,10 +448,12 @@ const WRAPPERS: Record<string, [string, string]> = {
   textup: ["", ""],
   mbox: ["", ""],
   text: ["", ""],
+  IEEEauthorblockN: ["", ""],
+  IEEEauthorblockA: ["", ""],
 };
 /** Layout switches that have no effect on the browser preview. */
 const SILENT =
-  /^(noindent|centering|raggedright|raggedleft|small|footnotesize|scriptsize|tiny|normalsize|large|Large|LARGE|huge|Huge|bfseries|itshape|mdseries|upshape|rmfamily|sffamily|ttfamily|newpage|clearpage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline)$/;
+  /^(noindent|centering|raggedright|raggedleft|small|footnotesize|scriptsize|tiny|normalsize|large|Large|LARGE|huge|Huge|bfseries|itshape|mdseries|upshape|rmfamily|sffamily|ttfamily|scshape|slshape|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline)$/;
 const SILENT_WITH_ARGS: Record<string, number> = {
   vspace: 1,
   hspace: 1,
@@ -410,6 +467,57 @@ const SILENT_WITH_ARGS: Record<string, number> = {
   setcounter: 2,
   addtocounter: 2,
   phantom: 1,
+  pagenumbering: 1,
+  hypersetup: 1,
+  rule: 2,
+  addcontentsline: 3,
+  thanks: 1,
+  inst: 1,
+  orcidID: 1,
+  corref: 1,
+  fnref: 1,
+  tnoteref: 1,
+  Description: 1,
+};
+/** What publisher classes and \maketitle need to know; it is no text of the document itself. */
+const FRONT_MATTER: Record<string, number> = {
+  title: 1,
+  subtitle: 1,
+  titlerunning: 1,
+  author: 1,
+  authorrunning: 1,
+  date: 1,
+  institute: 1,
+  affiliation: 1,
+  address: 1,
+  email: 1,
+  ead: 1,
+  orcid: 1,
+  keywords: 1,
+  journal: 1,
+  markboth: 2,
+  tnotetext: 1,
+  cortext: 1,
+  fntext: 1,
+  authornote: 1,
+  authornotemark: 0,
+  setcopyright: 1,
+  copyrightyear: 1,
+  acmYear: 1,
+  acmMonth: 1,
+  acmDOI: 1,
+  acmISBN: 1,
+  acmPrice: 1,
+  acmJournal: 1,
+  acmVolume: 1,
+  acmNumber: 1,
+  acmArticle: 1,
+  acmConference: 3,
+  ccsdesc: 1,
+  received: 1,
+  renewcommand: 2,
+  IEEEoverridecommandlockouts: 0,
+  IEEEpeerreviewmaketitle: 0,
 };
 const CITE = /^(cite[a-zA-Z]*|parencite|textcite|autocite|footcite|nocite)$/;
 const REF = /^(ref|eqref|autoref|cref|Cref|pageref|nameref)$/;
@@ -418,8 +526,9 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
   const wanted = name.trim();
   const base = wanted.split("/").pop() ?? wanted;
   const names = Object.keys(ctx.files);
+  const near = folderOf(ctx.origin(offset).file);
   const match =
-    names.find((n) => n === wanted) ??
+    resolveFile(ctx.files, wanted, FIGURE_EXTENSIONS, ["", ...ctx.figureFolders, near]) ??
     names.find((n) => /\.(png|jpe?g|svg|webp|pdf|eps)$/i.test(n) && n.replace(/\.[^.]+$/, "") === wanted) ??
     names.find((n) => (n.split("/").pop() ?? n).toLowerCase() === base.toLowerCase()) ??
     names.find(
@@ -437,7 +546,7 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
     return `<span class="paper-missing-image">Bild fehlt: ${escapeHtml(wanted)}</span>`;
   }
   if (isPrintOnlyFigure(match))
-    return `<span class="paper-missing-image paper-print-only">Abbildung ${escapeHtml(match)} – erscheint im heruntergeladenen PDF</span>`;
+    return `<span class="paper-missing-image paper-print-only" data-name="${escapeHtml(match)}">Abbildung ${escapeHtml(match)} – erscheint im heruntergeladenen PDF</span>`;
   let width = "";
   const relative = /width\s*=\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(options);
   const absolute = /width\s*=\s*([\d.]+)\s*(cm|mm|in|pt|px|em)/.exec(options);
@@ -656,7 +765,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
 // ---------------------------------------------------------------------------
 
 const BLOCK =
-  /\\begin\{([a-zA-Z]+\*?)\}|\\\[|\$\$|\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*?)\s*(?=[[{])|\\tableofcontents(?![a-zA-Z])|\\printbibliography(?![a-zA-Z])(?:\[[^\]]*\])?|\\bibliography\{[^}]*\}|\\bibliographystyle\{[^}]*\}|\\(?:maketitle|newpage|clearpage|pagebreak)(?![a-zA-Z])|\n[ \t]*\n\s*/g;
+  /\\begin\{([a-zA-Z]+\*?)\}|\\\[|\$\$|\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*?)\s*(?=[[{])|\\tableofcontents(?![a-zA-Z])|\\printbibliography(?![a-zA-Z])(?:\[[^\]]*\])?|\\bibliography\{[^}]*\}|\\bibliographystyle\{[^}]*\}|\\(?:maketitle|newpage|clearpage|pagebreak|par)(?![a-zA-Z])|\n[ \t]*\n\s*/g;
 
 const MATH_ENVS = /^(equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|cases)$/;
 const THEOREMS: Record<string, { name: string; italic: boolean; numbered: boolean }> = {
@@ -883,14 +992,9 @@ function renderHeading(
   base: number,
   offset: number,
 ): string {
+  const depth = ["section", "subsection", "subsubsection"].indexOf(kind);
   const level =
-    kind === "chapter" || kind === "section"
-      ? 1
-      : kind === "subsection"
-        ? 2
-        : kind === "subsubsection"
-          ? 3
-          : 4;
+    kind === "chapter" ? 1 : depth < 0 ? 4 : Math.min(4, depth + (ctx.chapters ? 2 : 1));
   const tag = ["h2", "h3", "h4", "h5"][level - 1] ?? "h5";
   let number = "";
   let id = `sec-u${++ctx.unnumbered}`;
@@ -952,9 +1056,17 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
         const code = content.replace(/^\s*\[[^\]]*\]/, "").replace(/^(\{[^}]*\})?[ \t]*\n/, "");
         block = `<pre class="paper-code"${attrs(ctx, offset)}><code>${escapeHtml(code.replace(/\s+$/, ""))}</code></pre>`;
       } else if (THEOREMS[name]) block = renderTheorem(ctx, env, content, offset);
+      else if (name === "titlepage")
+        block = `<div class="paper-center paper-titlepage">${renderBlocks(content, offset, ctx)}</div>`;
       else if (name === "center")
         block = `<div class="paper-center">${renderBlocks(content, offset, ctx)}</div>`;
-      else block = renderBlocks(content.replace(/^(\[[^\]]*\])/, (m) => " ".repeat(m.length)), offset, ctx);
+      else {
+        // A box takes its width as an argument; it is not part of the text.
+        const options = /^(minipage|multicols|otherlanguage)$/.test(name)
+          ? /^\s*(?:\[[^\]]*\]\s*)*(?:\{[^{}]*\})?/
+          : /^\[[^\]]*\]/;
+        block = renderBlocks(content.replace(options, (m) => m.replace(/[^\n]/g, " ")), offset, ctx);
+      }
       end = close.end;
     } else if (token === "\\[" || token === "$$") {
       const close = text.indexOf(token === "$$" ? "$$" : "\\]", end);
@@ -1045,6 +1157,7 @@ export function compileProject(
   const ctx: Context = {
     files,
     assetUrl: options.assetUrl ?? (() => undefined),
+    figureFolders: graphicsFolders(source).flatMap((folder) => [folder, `${folderOf(main)}${folder}`]),
     origin,
     diagnostics: [...flat.diagnostics, ...environmentDiagnostics(flat.lines, flat.origins)],
     labels: new Map(),
@@ -1061,6 +1174,7 @@ export function compileProject(
     footnotes: [],
     toc: [],
     sections: [0, 0, 0],
+    chapters: /\\chapter\*?\s*[[{]/.test(source),
     unnumbered: 0,
     equation: 0,
     figure: 0,
@@ -1078,20 +1192,39 @@ export function compileProject(
     return group ? inline(group.content, ctx, group.start) : "";
   };
   const title = field("title");
-  const author = field("author");
+  // Some classes take one \author per person instead of one for all.
+  const author = [...source.matchAll(/\\author\s*(?:\[[^\]]*\]\s*)?(?=\{)/g)]
+    .map((match) => readGroup(source, match.index + match[0].length))
+    .map((group) => (group ? inline(group.content, ctx, group.start).trim() : ""))
+    .filter(Boolean)
+    .join(", ");
   const date = field("date");
 
-  const abstractStart = source.indexOf("\\begin{abstract}");
-  const abstractEnd = source.indexOf("\\end{abstract}");
+  const text = withoutFrontMatter(source);
+  const abstractStart = text.indexOf("\\begin{abstract}");
+  const abstractEnd = text.indexOf("\\end{abstract}");
   const abstract =
     abstractStart >= 0 && abstractEnd > abstractStart
-      ? inline(source.slice(abstractStart + 16, abstractEnd).trim(), ctx, abstractStart + 16, false)
+      ? inline(text.slice(abstractStart + 16, abstractEnd).trim(), ctx, abstractStart + 16, false)
       : "";
+  const keywords = (
+    field("keywords") ||
+    inline(
+      /\\begin\{(keyword|IEEEkeywords)\}([\s\S]*?)\\end\{\1\}/.exec(source)?.[2]?.replace(/\\sep(?![a-zA-Z])/g, ", ") ?? "",
+      ctx,
+      0,
+      false,
+    )
+  )
+    .replace(/\s*&amp;\s*/g, ", ")
+    .replace(/\s+,/g, ",")
+    .trim();
 
-  const begin = source.indexOf("\\begin{document}");
+  const begin = text.indexOf("\\begin{document}");
   const bodyStart = begin >= 0 ? begin + 16 : 0;
-  const finish = source.indexOf("\\end{document}", bodyStart);
-  let body = renderBlocks(source.slice(bodyStart, finish < 0 ? source.length : finish), bodyStart, ctx);
+  const finish = text.indexOf("\\end{document}", bodyStart);
+  let body = renderBlocks(text.slice(bodyStart, finish < 0 ? text.length : finish), bodyStart, ctx);
+  if (keywords) body = `<p class="paper-keywords"><strong>Schlüsselwörter:</strong> ${keywords}</p>${body}`;
 
   const bibliography = renderBibliography(ctx);
   body = body.includes("\u0001BIB\u0001")

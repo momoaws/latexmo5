@@ -1558,21 +1558,6 @@ button:not([class]) {
   color: var(--destructive);
   font-size: 10px;
 }
-.export-summary {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 18px 0;
-}
-.export-summary strong {
-  font-size: 12px;
-  font-weight: 500;
-}
-.export-summary p {
-  font-size: 10px;
-  margin: 4px 0 0;
-  color: var(--muted-foreground);
-}
 .zip-badge {
   margin-left: auto;
   border: 1px solid var(--border);
@@ -3106,6 +3091,26 @@ dl.paper-list dd {
 }
 .template-card span {
   color: var(--muted-foreground);
+}
+.template-card:disabled {
+  opacity: 0.6;
+}
+.template-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+.export-card strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.export-check {
+  margin: 10px 0;
+}
+.export-check svg {
+  flex-shrink: 0;
+}
+.project-picker {
+  margin: 12px 0;
 }
 @media (max-width: 899px) {
   .collab-button,

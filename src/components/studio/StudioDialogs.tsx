@@ -36,7 +36,8 @@ import {
 import type { AiConfig } from "@/services/workspace-storage";
 import { checkSource, scanCitations, verifyDoi, type SourceCheck } from "@/services/citations";
 import { parseBib } from "@/services/bibliography";
-import { TEMPLATES, type Template } from "@/services/templates";
+import { ExportPanel, type ExportFormat } from "./ExportPanel";
+import { TEMPLATES, TEMPLATE_GROUPS, type Template } from "@/services/templates";
 import type { CompiledDocument } from "@/services/compiler";
 export function StudioDialogs(p: {
   dialog: string | null;
@@ -46,7 +47,7 @@ export function StudioDialogs(p: {
   ai: AiConfig;
   onConfig: (config: AiConfig) => void;
   onNewFile: (name: string) => void;
-  onExport: () => void;
+  onExport: (format: ExportFormat) => Promise<void>;
   onConference: (format: string) => void;
   onLiterature: (q: string) => void;
   onRepair: (issues: string[]) => void;
@@ -54,6 +55,7 @@ export function StudioDialogs(p: {
   onTemplate: (template: Template) => void;
 }) {
   const [template, setTemplate] = useState<Template | null>(null);
+  const [group, setGroup] = useState<Template["group"]>("Allgemein");
   const [checks, setChecks] = useState<Record<string, SourceCheck | "läuft">>({});
   const [checking, setChecking] = useState(false);
   const entries = parseBib(
@@ -140,19 +142,19 @@ export function StudioDialogs(p: {
     firewall: "Zitations-Firewall",
     conference: "Konferenz-Konverter",
     layout: "Layout-Check",
-    templates: "Vorlagen für deutsche Hochschulen",
+    templates: "Vorlagen",
   };
   const descriptions: Record<string, string> = {
     settings:
       "Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext.",
-    share: "Nimm alle Quellen und Review-Notizen mit — ohne Lock-in.",
-    export: "Alle LaTeX-Dateien, Literatur und Review-Notizen als portables ZIP.",
+    share: "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.",
+    export: "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.",
     newfile: "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.",
     firewall: "Deterministische Quellenprüfung über alle LaTeX-Dateien.",
     conference:
       "Lass eine neue Präambel vorschlagen und prüfe die Änderungen, bevor du sie übernimmst.",
     templates:
-      "Eine Vorlage öffnet sich als neues Projekt. Allgemeine Vorlagen nach üblichen deutschen Vorgaben – bitte mit den Richtlinien deines Instituts abgleichen.",
+      "Eine Vorlage öffnet sich als neues Projekt. Hochschulvorlagen folgen veröffentlichten Vorgaben, sind aber nicht offiziell. Bitte mit deiner Betreuung abgleichen.",
     layout:
       "Statische Prüfung des Quelltexts und der Browser-Vorschau. Keine vollständige TeX-Diagnose.",
   };
@@ -350,14 +352,7 @@ export function StudioDialogs(p: {
         )}
         {(p.dialog === "share" || p.dialog === "export") && (
           <>
-            <div className="export-summary">
-              <FilePlus2 size={23} />
-              <div>
-                <strong>Vollständiges Projekt</strong>
-                <p>{Object.keys(p.files).length} Quelldateien + review_notes.md</p>
-              </div>
-              <span className="zip-badge">.ZIP</span>
-            </div>
+            <ExportPanel files={p.files} onExport={p.onExport} />
             <div className="privacy-note">
               <Info size={16} />
               <div>
@@ -369,10 +364,6 @@ export function StudioDialogs(p: {
                 </p>
               </div>
             </div>
-            <button className="primary-button full-width" onClick={p.onExport}>
-              <Download size={15} />
-              ZIP herunterladen
-            </button>
             <button className="secondary-button full-width" onClick={() => window.print()}>
               Vorschau drucken / als PDF speichern
             </button>
@@ -546,8 +537,25 @@ export function StudioDialogs(p: {
         )}
         {p.dialog === "templates" && (
           <>
+            <div className="auth-tabs template-tabs" role="tablist" aria-label="Art der Vorlage">
+              {TEMPLATE_GROUPS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={group === name}
+                  className={group === name ? "active" : ""}
+                  onClick={() => {
+                    setGroup(name);
+                    setTemplate(null);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
             <div className="citation-list">
-              {TEMPLATES.map((template) => (
+              {TEMPLATES.filter((template) => template.group === group).map((template) => (
                 <button
                   key={template.id}
                   className={template.id === chosen?.id ? "template-card active" : "template-card"}
@@ -559,6 +567,15 @@ export function StudioDialogs(p: {
                 </button>
               ))}
             </div>
+            {chosen?.source && (
+              <p className="field-hint">
+                Grundlage:{" "}
+                <a href={chosen.source.url} target="_blank" rel="noreferrer">
+                  {chosen.source.label}
+                  <ExternalLink size={11} />
+                </a>
+              </p>
+            )}
             <button
               className="primary-button full-width"
               disabled={!chosen}
