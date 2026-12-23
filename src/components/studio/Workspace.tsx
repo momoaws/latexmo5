@@ -147,8 +147,11 @@ import {
 
 const DEFAULT_TITLE = "Neues Projekt";
 /** Free plans allow only so much per minute; the request then goes out again by itself. */
-const tellWait = (seconds: number) => {
-  toast.info(t("Das Minutenlimit deines KI-Zugangs ist erreicht. Es geht in {0} Sekunden von selbst weiter.", seconds), {
+const tellWait = (seconds: number, busy = false) => {
+  const text = busy
+    ? t("Das KI-Modell ist gerade überlastet. In {0} Sekunden versucht die App es von selbst noch einmal.", seconds)
+    : t("Das Minutenlimit deines KI-Zugangs ist erreicht. Es geht in {0} Sekunden von selbst weiter.", seconds);
+  toast.info(text, {
     id: "ai-wait",
     duration: seconds * 1000,
   });

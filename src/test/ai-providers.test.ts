@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { FREE_START, PROVIDERS, chatModels, firstModel, retrySeconds, streamChat } from "../services/ai";
-import { refused, thinkingOrder } from "../services/gemini";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FREE_START, PROVIDERS, chatModels, fetchModels, firstModel, retrySeconds, streamChat } from "../services/ai";
+import { AiError, refused, thinkingOrder } from "../services/gemini";
+import { FREE_MODELS, explain, minuteLimit } from "../services/openrouter";
 
 describe("AI providers", () => {
   const original = globalThis.fetch;
@@ -15,6 +16,65 @@ describe("AI providers", () => {
         { id: "b/free:free", pricing: { prompt: "0", completion: "0" } },
       ]),
     ).toEqual(["b/free:free"]);
+    const tested = FREE_MODELS[0]!.id;
+    const free = { prompt: "0", completion: "0" };
+    const listed = chatModels("openrouter", [
+      { id: "z/overloaded:free", pricing: free },
+      { id: tested, pricing: free },
+    ]);
+    expect(listed).toEqual([tested]);
+  });
+
+  const refusal = (message: string, metadata: object) =>
+    new Response(JSON.stringify({ error: { message, metadata } }), { status: 429 });
+
+  it("asks an overloaded OpenRouter model again, with limited thinking and enough room", async () => {
+    vi.useFakeTimers();
+    try {
+      const bodies: Array<Record<string, unknown>> = [];
+      const waits: unknown[] = [];
+      const model = FREE_MODELS[0]!.id;
+      globalThis.fetch = async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return bodies.length === 1
+          ? refusal("Provider returned error", { limit_source: "upstream_provider_shared_pool" })
+          : new Response(answer);
+      };
+      const done = streamChat({
+        ...request,
+        provider: "openrouter",
+        model,
+        onWait: (seconds, busy) => waits.push([seconds, busy]),
+      });
+      await vi.runAllTimersAsync();
+      await done;
+      expect(waits).toEqual([[3, true]]);
+      expect(bodies.map((body) => body["model"])).toEqual([model, model]);
+      expect(bodies[0]).toMatchObject({ reasoning: { effort: "low" }, max_tokens: 8192 });
+      const single = streamChat({ ...request, provider: "openrouter", model, system: "x" });
+      await vi.runAllTimersAsync();
+      await single;
+      expect(bodies[2]).toMatchObject({ reasoning: { effort: "none" } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the real reason when OpenRouter refuses", async () => {
+    const error = (status: number, message: string, metadata = {}) =>
+      new AiError("", status, JSON.stringify({ error: { message, metadata } }));
+    const overloaded = error(429, "Provider returned error", { limit_source: "upstream_provider_shared_pool" });
+    expect(explain(overloaded, FREE_MODELS[0]!.id).message).toContain("nicht betroffen");
+    expect(explain(overloaded, "other:free").message).toContain("getestete Modell");
+    expect(explain(error(404, "No endpoints found matching your data policy"), "x").message).toContain("trainieren");
+    const daily = error(429, "Rate limit exceeded: free-models-per-day. ");
+    expect(explain(daily, "x").message).toContain("aufgebraucht");
+    expect(minuteLimit(daily)).toBeNull();
+    const headers = { "X-RateLimit-Reset": "31000" };
+    expect(minuteLimit(error(429, "Rate limit exceeded: free-models-per-min. ", { headers }), 1000)).toBe(30);
+    // Anyone may list the models, so the key is checked on its own.
+    globalThis.fetch = async (url) => new Response("{}", { status: String(url).endsWith("/key") ? 401 : 200 });
+    await expect(fetchModels("openrouter", "wrong")).rejects.toThrow("kennt diesen Schlüssel nicht");
   });
 
   it("drops speech and safety models and lists small fast models first", () => {

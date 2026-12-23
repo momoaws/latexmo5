@@ -1212,8 +1212,8 @@ export const en: Record<string, string> = {
   "Googles Modelle, auch für angehängte Bilder.": "Google's models, also for attached images.",
   "In der EU, der Schweiz und Großbritannien erlaubt Google die Nutzung in Apps wie dieser nur mit bezahltem Zugang.":
     "In the EU, Switzerland and the UK, Google allows use in apps like this one only with paid access.",
-  "Viele Modelle verschiedener Hersteller; hier werden nur die kostenlosen gelistet.":
-    "Many models from different makers; only the free ones are listed here.",
+  "Zeigt nur kostenlose Modelle, die mit dieser App getestet sind. Deren Anbieter dürfen mit deinen Texten trainieren. Für vertrauliche Arbeiten nimm Groq.":
+    "Lists only free models tested with this app. Their providers may train on your texts. For confidential work, use Groq.",
   "Ohne Guthaben 50 Anfragen am Tag.": "50 requests a day without credit.",
   "Europäische Modelle von Mistral.": "European models from Mistral.",
   "Kostenloser Testzugang mit bestätigter Telefonnummer. Mistral darf mit diesen Anfragen trainieren.":
@@ -1255,8 +1255,8 @@ export const en: Record<string, string> = {
   "Erlaubt die Nutzung in Apps für Menschen in der EU, der Schweiz und Großbritannien nur mit bezahltem Zugang. Protokolliert Anfragen laut Google für begrenzte Zeit, um Missbrauch zu erkennen. Verarbeitung ist in jedem Land mit Google-Standort möglich.":
     "Allows use in apps for people in the EU, Switzerland and the UK only with paid access. According to Google, requests are logged for a limited time to detect abuse. Processing is possible in any country with a Google location.",
   wechselnd: "varies",
-  "Reicht Anfragen an wechselnde Anbieter weiter. Einzelne dürfen damit trainieren; das lässt sich im OpenRouter-Konto ausschließen.":
-    "Passes requests on to changing providers. Some of them may train on them; you can rule this out in your OpenRouter account.",
+  "Reicht Anfragen an den Anbieter des gewählten Modells weiter. Die Anbieter der kostenlosen Modelle, die diese App empfiehlt, dürfen damit trainieren. Das lässt sich im OpenRouter-Konto ausschließen, dann antworten diese Modelle aber nicht mehr.":
+    "Passes requests on to the provider of the chosen model. The providers of the free models this app recommends may train on them. You can rule this out in your OpenRouter account, but then these models no longer answer.",
   "nicht festgelegt": "not specified",
   "Französischer Anbieter. Für den hier genutzten Zugang sagt Mistral keinen festen Verarbeitungsort zu. Anfragen aus dem kostenlosen Testzugang können ins Training fließen; im Mistral-Konto gibt es dafür einen Schalter.":
     "French provider. For the access used here, Mistral does not guarantee a fixed processing location. Requests from the free trial access can be used for training; there is a switch for this in your Mistral account.",
@@ -1332,6 +1332,18 @@ export const en: Record<string, string> = {
     "This model probably can't read images. Please choose one that can under “AI & privacy”, for example from Groq.",
   "Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken.":
     "Your key's quota is used up right now. Free access has limits per minute and per day: please wait a moment or send less context.",
+  "Das KI-Modell ist gerade überlastet. In {0} Sekunden versucht die App es von selbst noch einmal.":
+    "The AI model is overloaded right now. The app will try again by itself in {0} seconds.",
+  "Dieses Modell ist bei OpenRouter gerade überlastet. Dein Kontingent ist davon nicht betroffen. Unter „KI & Datenschutz“ kannst du „Modelle laden“ und das getestete Modell wählen.":
+    "This model is overloaded at OpenRouter right now. Your own quota is not affected. Under “AI & privacy” you can load the models and choose the tested one.",
+  "Das kostenlose Modell bei OpenRouter ist gerade überlastet. Dein Kontingent ist davon nicht betroffen. Bitte in ein paar Minuten noch einmal versuchen oder unter „KI & Datenschutz“ zu Groq wechseln.":
+    "The free model at OpenRouter is overloaded right now. Your own quota is not affected. Please try again in a few minutes or switch to Groq under “AI & privacy”.",
+  "Dein OpenRouter-Konto schließt Anbieter aus, die mit Anfragen trainieren dürfen, und dieses Modell gibt es nur bei solchen. Ändern kannst du das unter openrouter.ai/settings/privacy, oder du wählst ein anderes Modell.":
+    "Your OpenRouter account rules out providers that may train on requests, and this model is only available from such providers. You can change that at openrouter.ai/settings/privacy, or choose another model.",
+  "OpenRouter kennt diesen Schlüssel nicht. Vielleicht wurde er gelöscht.":
+    "OpenRouter doesn't know this key. It may have been deleted.",
+  "Deine kostenlosen Anfragen bei OpenRouter sind für heute aufgebraucht. Um 0 Uhr UTC gibt es neue.":
+    "Your free requests at OpenRouter are used up for today. New ones arrive at midnight UTC.",
   "Modell, Schlüssel und Kontingent prüfen.": "Check the model, key and quota.",
   "Unbekannter Befehl {0}: Tippfehler oder fehlendes Paket.":
     "Unknown command {0}: typo or missing package.",

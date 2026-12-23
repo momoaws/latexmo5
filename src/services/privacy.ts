@@ -38,7 +38,7 @@ const AI: Record<ProviderId, Pick<Recipient, "place" | "note"> & { source: strin
   },
   openrouter: {
     place: { kind: "outside", label: "wechselnd" },
-    note: "Reicht Anfragen an wechselnde Anbieter weiter. Einzelne dürfen damit trainieren; das lässt sich im OpenRouter-Konto ausschließen.",
+    note: "Reicht Anfragen an den Anbieter des gewählten Modells weiter. Die Anbieter der kostenlosen Modelle, die diese App empfiehlt, dürfen damit trainieren. Das lässt sich im OpenRouter-Konto ausschließen, dann antworten diese Modelle aber nicht mehr.",
     source: "https://openrouter.ai/docs/guides/privacy/provider-logging",
   },
   mistral: {
