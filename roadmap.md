@@ -57,6 +57,5 @@
 - [ ] Live-Anzeige von Cursor und Speicherhinweisen in zwei geöffneten Browsern beobachten; Zotero mit eigenem Schlüssel; echter Prism-Export (wartet auf eine Datei vom Nutzer).
 - [x] Vorlagen für TU München, LMU München, RWTH Aachen, HU Berlin und Universität Heidelberg (inoffiziell: nur Hochschulname auf dem Titelblatt, keine geprüften Formatvorgaben).
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
-- [ ] Automatisches Einsetzen live mit Groq testen – wartet darauf, dass der Nutzer den Groq-Schlüssel in den App-Einstellungen einträgt (der gespeicherte Schlüssel ist in der Testumgebung nicht lesbar).
 - [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
 - [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.
