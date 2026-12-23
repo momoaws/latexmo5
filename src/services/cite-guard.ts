@@ -90,7 +90,8 @@ export function newSources(
   for (const { file, text } of texts)
     if (!/\.bib$/i.test(file))
       for (const key of citedKeys(text))
-        if (!known.has(key) && !result.has(key))
+        // "\cite{...}" in an explanation names no source.
+        if (/[\p{L}\p{N}]/u.test(key) && !known.has(key) && !result.has(key))
           result.set(
             key,
             claimed.find((source) => source.key === key) ?? {

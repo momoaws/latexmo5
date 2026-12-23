@@ -70,6 +70,7 @@ import {
 import { exampleDiff, starterProject } from "@/services/starter";
 import {
   applyDiff,
+  exactDiff,
   parseAssistant,
   revertDiff,
   type Message,
@@ -134,6 +135,13 @@ import {
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
+/** Free plans allow only so much per minute; the request then goes out again by itself. */
+const tellWait = (seconds: number) => {
+  toast.info(t("Das Minutenlimit deines KI-Zugangs ist erreicht. Es geht in {0} Sekunden von selbst weiter.", seconds), {
+    id: "ai-wait",
+    duration: seconds * 1000,
+  });
+};
 /** Most characters of the project that go along with a request to repair LaTeX errors. */
 const REPAIR_CONTEXT = 30_000;
 const DEFAULT_MODE = "Gutachter (Streng)";
@@ -998,6 +1006,7 @@ export default function Workspace() {
         messages: history,
         image,
         signal: controller.signal,
+        onWait: tellWait,
         onToken: (content: string) => {
           latest = content;
           if (!frame) frame = window.requestAnimationFrame(show);
@@ -1066,6 +1075,7 @@ export default function Workspace() {
               messages: [{ role: "user", content: prompt }],
               image: null,
               signal,
+              onWait: tellWait,
               onToken: (text) => {
                 answer = text;
               },
@@ -1286,6 +1296,7 @@ export default function Workspace() {
         mode,
         image: null,
         signal: new AbortController().signal,
+        onWait: tellWait,
         onToken: (text) => {
           answer = text;
         },
@@ -1303,8 +1314,9 @@ export default function Workspace() {
     for (const diff of diffs) {
       if (diff.file !== thread.file || !diff.original.trim()) continue;
       try {
-        next = applyDiff(next, diff);
-        done.push(diff);
+        const exact = exactDiff(next, diff);
+        next = applyDiff(next, exact);
+        done.push(exact);
       } catch {
         /* The passage it wants to change is not there; nothing is changed for it. */
       }
@@ -1428,7 +1440,7 @@ export default function Workspace() {
       }
       files={shown}
       aiReady={Boolean(apiKey && model)}
-      onAsk={(request) => askOnce({ ...request, provider, apiKey, model })}
+      onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
       onAiSettings={() => setDialog("settings")}
       onCite={citeSource}
       onPatch={patchFile}
@@ -2034,7 +2046,7 @@ export default function Workspace() {
         ready={Boolean(apiKey && model)}
         company={PROVIDERS[provider].company}
         onSettings={() => setDialog("settings")}
-        onAsk={(request) => askOnce({ ...request, provider, apiKey, model })}
+        onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
         onInsert={insertLatex}
       />
       <CollabPanel

@@ -360,6 +360,8 @@ export const en: Record<string, string> = {
     "Free access currently allows 100 requests a day, with long texts about one a minute. After that you have to wait; nothing is charged as long as you don't book a paid plan at {0}. According to its terms, {1} does not train on your texts, but processes them in the US. The offer is for people aged 18 or over and, according to its terms, not for consumers. If your thesis is under a confidentiality agreement, check with your supervisor first.",
   "{0} von 3 Literaturdiensten haben nicht geantwortet.":
     "{0} of 3 literature services did not respond.",
+  "Das Minutenlimit deines KI-Zugangs ist erreicht. Es geht in {0} Sekunden von selbst weiter.":
+    "Your AI access has reached its limit per minute. It continues by itself in {0} seconds.",
   "KI-Anfrage fehlgeschlagen.": "The AI request failed.",
   "Beschreibe zuerst, was entstehen soll.": "Describe what you want to create first.",
   "Markiere zuerst eine Stelle.": "Select a passage first.",
@@ -1309,8 +1311,8 @@ export const en: Record<string, string> = {
   "Quelle fehlt in references.bib": "Source missing from references.bib",
   "TikZ-Grafik – erscheint im echten PDF": "TikZ graphic, appears in the real PDF",
   "Label nicht definiert": "Label not defined",
-  "Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Gemini.":
-    "This model probably can't read images. Please choose one that can under “AI & privacy”, for example from Gemini.",
+  "Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Groq.":
+    "This model probably can't read images. Please choose one that can under “AI & privacy”, for example from Groq.",
   "Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken.":
     "Your key's quota is used up right now. Free access has limits per minute and per day: please wait a moment or send less context.",
   "Modell, Schlüssel und Kontingent prüfen.": "Check the model, key and quota.",
