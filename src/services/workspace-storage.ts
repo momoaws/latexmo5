@@ -2,6 +2,7 @@ import { WORKSPACE_STORAGE_KEY } from "@/lib/storage-keys";
 import { PROVIDER_IDS, isProvider, type ProviderId } from "./ai";
 import { isImageDataUrl, isImageFile, splitFiles } from "./assets";
 import { readImages, removeImages, writeImages } from "./asset-store";
+import { clearLocalProjects } from "./local-projects";
 import type { CloudLink } from "./cloud";
 import type { Message } from "./gemini";
 
@@ -23,6 +24,8 @@ export type SavedWorkspace = {
   title: string;
   messages: Message[];
   mode: string;
+  /** The project's id in the list of local projects; null for a cloud project or a first one. */
+  localId?: string | null;
 };
 export type SavedLayout = { dock: "bottom" | "right"; swapped: boolean; sidebar: boolean };
 
@@ -53,6 +56,7 @@ export function loadWorkspace(): Partial<SavedWorkspace> | null {
     if (typeof title === "string" && title.trim()) result.title = title;
     const mode = parsed["mode"];
     if (typeof mode === "string" && mode) result.mode = mode;
+    if (typeof parsed["localId"] === "string") result.localId = parsed["localId"];
     const messages = parsed["messages"];
     if (Array.isArray(messages))
       result.messages = messages.filter(
@@ -198,6 +202,7 @@ export function clearWorkspace(): void {
 /** Removes everything the app keeps in this browser: project, keys, settings and stored images. */
 export async function clearBrowserData(): Promise<void> {
   await removeImages().catch(() => undefined);
+  await clearLocalProjects();
   try {
     for (const key of Object.keys(localStorage))
       if (key.startsWith("latex-studio")) localStorage.removeItem(key);

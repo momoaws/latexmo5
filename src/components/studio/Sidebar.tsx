@@ -8,6 +8,7 @@ import {
   FileCode2,
   FileImage,
   Folder,
+  FolderOpen,
   MessageSquare,
   PanelLeftClose,
   Plus,
@@ -47,6 +48,12 @@ export function Sidebar(p: {
   onSettings: () => void;
   onCollapse: () => void;
   onShare: () => void;
+  /** Opens the list of projects. */
+  onProjects: () => void;
+  /** Always in view, whichever tab is open; the open project comes first. */
+  projects: { id: string; title: string; open: boolean; onOpen: () => void }[];
+  projectsBusy: boolean;
+  onNewProject: () => void;
   onNewFile: () => void;
   onAddCitation: (item: LiteratureResult) => void;
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
@@ -79,6 +86,7 @@ export function Sidebar(p: {
   const [error, setError] = useState("");
   const [source, setSource] = useState<LiteratureSource>("crossref");
   const sourceLabel = LITERATURE_SOURCES.find((item) => item.id === source)?.label ?? "Crossref";
+  const [outlineOpen, setOutlineOpen] = useState(true);
   const [closedFolders, setClosedFolders] = useState<string[]>([]);
   const imageInput = useRef<HTMLInputElement>(null);
   const matches = (name: string) =>
@@ -122,12 +130,48 @@ export function Sidebar(p: {
             value={p.title}
             onChange={(e) => p.onTitle(e.target.value)}
           />
-          <ChevronDown size={12} />
+          <button
+            className="icon-button"
+            aria-label={t("Projekt wechseln")}
+            title={t("Projekt wechseln")}
+            onClick={p.onProjects}
+          >
+            <ChevronDown size={12} />
+          </button>
         </div>
         <button className="share-button" onClick={p.onShare}>{t("Teilen")}<ArrowUpRight size={11} />
         </button>
       </div>
-      <div className="project-meta">{t("PERSÖNLICHER ARBEITSBEREICH")}</div>
+      <div className="project-meta">
+        <button title={t("Meine Projekte")} onClick={p.onProjects}>
+          {t("PERSÖNLICHER ARBEITSBEREICH")}
+          <ChevronRight size={10} />
+        </button>
+        <button
+          className="icon-button"
+          aria-label={t("Neues Projekt")}
+          title={t("Neues Projekt")}
+          disabled={p.projectsBusy}
+          onClick={p.onNewProject}
+        >
+          <Plus size={14} />
+        </button>
+      </div>
+      <div className="workspace-projects" role="group" aria-label={t("Meine Projekte")}>
+        {p.projects.map((project) => (
+          <button
+            key={project.id}
+            className={`tree-file ${project.open ? "active" : ""}`}
+            aria-current={project.open || undefined}
+            title={project.title}
+            disabled={p.projectsBusy}
+            onClick={() => !project.open && project.onOpen()}
+          >
+            {project.open ? <FolderOpen size={14} /> : <Folder size={14} />}
+            <span>{project.title}</span>
+          </button>
+        ))}
+      </div>
       <div className="sidebar-tabs">
         {["Dateien", "Chats", "Literatur"].map((tab) => (
           <button key={tab} className={p.tab === tab ? "active" : ""} onClick={() => p.onTab(tab)}>
@@ -411,11 +455,15 @@ export function Sidebar(p: {
         )}
       </div>
       <div className="document-outline">
-        <div className="outline-heading">
+        <button
+          className="outline-heading"
+          aria-expanded={outlineOpen}
+          onClick={() => setOutlineOpen(!outlineOpen)}
+        >
           <span>{t("DOKUMENTSTRUKTUR")}</span>
-          <ChevronDown size={12} />
-        </div>
-        {p.outline.map((item, index) => (
+          {outlineOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </button>
+        {outlineOpen && p.outline.map((item, index) => (
           <button
             key={`${item.file}-${index}`}
             className={`outline-item level-${item.level}`}

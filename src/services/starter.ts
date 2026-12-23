@@ -169,6 +169,37 @@ export const starterProject = (): Record<string, string> => ({
   ...(language() === "en" ? starterFilesEn : starterFiles),
 });
 
+/** What a new project starts with: a frame to write in, without the example's text. */
+export const blankProject = (): Record<string, string> => {
+  const english = language() === "en";
+  return {
+    "main.tex": String.raw`\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[${english ? "english" : "ngerman"}]{babel}
+\usepackage{amsmath,graphicx}
+\usepackage{natbib}
+\usepackage[margin=2.5cm]{geometry}
+
+\title{${english ? "Title of your paper" : "Titel deiner Arbeit"}}
+\author{${english ? "Your name" : "Dein Name"}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{${english ? "Introduction" : "Einleitung"}}
+${english ? "Start writing here." : "Hier beginnt dein Text."}
+
+% ${english ? "Remove the percent signs once you cite something:" : "Sobald du etwas zitierst, die Prozentzeichen entfernen:"}
+% \bibliographystyle{plainnat}
+% \bibliography{references}
+\end{document}
+`,
+    "references.bib": "",
+  };
+};
+
 /** Whether these files are still an example nobody has written in. */
 export const isStarter = (files: Record<string, string>): boolean =>
   [starterFiles, starterFilesEn].some((example) => {

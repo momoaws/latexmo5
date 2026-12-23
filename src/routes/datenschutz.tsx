@@ -109,7 +109,7 @@ function PrivacyPage() {
 
       <section>
         <h2>{t("In deinem Browser")}</h2>
-        <p>{t("Projekt, Bilder, Chatverlauf und Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch ein nur lokal gespeichertes Projekt.")}</p>
+        <p>{t("Deine Projekte mit Bildern und Chatverlauf und deine Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch alle nur lokal gespeicherten Projekte.")}</p>
         <p>{t("Deine API-Schlüssel, dein Zotero-Schlüssel und deine Zugangsschlüssel für GitHub und GitLab bleiben ebenfalls hier. Sie gehen nur an den Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.")}</p>
         <p>{t("Dieser Speicher ist nötig, damit die App deine Arbeit behält, dich angemeldet lässt und ohne Internet startet (§ 25 Abs. 2 Nr. 2 TDDDG). Werbung gibt es nicht. Eine Besuchsstatistik führt Lovable, sie steht unten unter „Auslieferung der App“.")}</p>
       </section>

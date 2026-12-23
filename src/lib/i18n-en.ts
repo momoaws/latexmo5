@@ -110,8 +110,8 @@ export const en: Record<string, string> = {
   "Lade andere ein und arbeitet gemeinsam an diesem Projekt.":
     "Invite others and work on this project together.",
   "ODER EIN CLOUD-PROJEKT ÖFFNEN": "OR OPEN A CLOUD PROJECT",
-  "Beim Öffnen wird das lokale Projekt in diesem Browser ersetzt.":
-    "Opening one replaces the local project in this browser.",
+  "Das lokale Projekt bleibt in diesem Browser und steht danach unter „Meine Projekte“.":
+    "The local project stays in this browser and is then listed under “My projects”.",
   "Später – vorerst nur lokal weiterarbeiten": "Later, keep working locally for now",
   "Prüfung momentan nicht möglich.": "Can't check right now.",
   "{0} ungenutzte Einträge entfernt": "{0} unused entries removed",
@@ -1419,8 +1419,8 @@ export const en: Record<string, string> = {
   "Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.":
     "If you want to keep something, export it as a ZIP under “Export” first.",
   "Passwort zur Bestätigung": "Password to confirm",
-  "Auch alles in diesem Browser löschen: das geöffnete Projekt, API-Schlüssel und Einstellungen":
-    "Also delete everything in this browser: the open project, API keys and settings",
+  "Auch alles in diesem Browser löschen: alle lokalen Projekte, API-Schlüssel und Einstellungen":
+    "Also delete everything in this browser: all local projects, API keys and settings",
   "Konto endgültig löschen": "Delete account permanently",
   "Das lässt sich nicht rückgängig machen.": "This can't be undone.",
   "Dein Konto ist gelöscht. Das geöffnete Projekt bleibt in diesem Browser.":
@@ -1641,8 +1641,8 @@ export const en: Record<string, string> = {
     "You can only read or comment on this project.",
   "Wechsle vom Vorschlagen zum Bearbeiten, um abzugleichen.":
     "Switch from Suggest to Edit to sync.",
-  "Projekt, Bilder, Chatverlauf und Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch ein nur lokal gespeichertes Projekt.":
-    "Project, images, chat history and settings are stored by this browser. The preview, the spell check, the search in your files and the ZIP export run there too. Clearing the browser data also deletes a project that is only stored locally.",
+  "Deine Projekte mit Bildern und Chatverlauf und deine Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch alle nur lokal gespeicherten Projekte.":
+    "Your projects with their images and chat history, and your settings, are stored by this browser. The preview, the spell check, the search in your files and the ZIP export run there too. Clearing the browser data also deletes all projects that are only stored locally.",
   "Deine API-Schlüssel, dein Zotero-Schlüssel und deine Zugangsschlüssel für GitHub und GitLab bleiben ebenfalls hier. Sie gehen nur an den Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.":
     "Your API keys, your Zotero key and your access tokens for GitHub and GitLab stay here as well. They only go to the provider they belong to, never to this app's server and never to the cloud.",
   "Die Verbindung ist freiwillig. Dein Browser spricht direkt mit dem Dienst, die Daten laufen nicht über einen Server dieser App.":
@@ -1733,4 +1733,14 @@ export const en: Record<string, string> = {
   "Dieses Cloud-Projekt wurde gelöscht oder ist nicht mehr für dich freigegeben. Dein Stand bleibt lokal erhalten.":
     "This cloud project was deleted or is no longer shared with you. Your version stays available locally.",
   "KI & Datenschutz": "AI & privacy",
+  "Geöffnet": "Open",
+  "„{0}“ angelegt": "“{0}” created",
+  "NUR IN DIESEM BROWSER": "ONLY IN THIS BROWSER",
+  "Anmelden oder Konto erstellen": "Sign in or create an account",
+  "Diese Projekte liegen nur in diesem Browser. Mit einem Konto hast du sie auf jedem Gerät.":
+    "These projects are only in this browser. With an account you have them on every device.",
+  "Die Bilder werden noch geladen. Bitte gleich noch einmal versuchen.":
+    "The images are still loading. Please try again in a moment.",
+  "Der Browser konnte das geöffnete Projekt nicht aufbewahren. Bitte sichere es zuerst über „Exportieren“ als ZIP.":
+    "The browser couldn't keep the open project. Please save it as a ZIP under “Export” first.",
 };

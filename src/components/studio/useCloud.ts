@@ -26,7 +26,8 @@ import {
 import { baseFromDirtyParts, changedParts, mergeProject } from "@/services/collab";
 import { imageSignature, splitFiles } from "@/services/assets";
 import { clearLiveStores } from "@/services/live-store";
-import { starterProject } from "@/services/starter";
+import { freeTitle } from "@/services/local-projects";
+import { blankProject } from "@/services/starter";
 import { loadCloudLink, saveCloudLink } from "@/services/workspace-storage";
 
 export type CloudStatus = "local" | "saving" | "saved" | "error";
@@ -84,6 +85,8 @@ export function useCloud(options: {
   onSignal?: (event: ChannelEvent, payload: unknown) => void;
   /** Sends live changes that still wait, before the project is left. */
   beforeLeave?: () => Promise<void>;
+  /** Stores an open local project before a cloud project takes its place. Rejects when it cannot. */
+  keepLocal?: () => Promise<void>;
   /** False while the local copy is still being read; nothing is compared or synced until then. */
   ready?: boolean;
 }) {
@@ -94,6 +97,8 @@ export function useCloud(options: {
   signalRef.current = options.onSignal;
   const leaveRef = useRef(options.beforeLeave);
   leaveRef.current = options.beforeLeave;
+  const keepRef = useRef(options.keepLocal);
+  keepRef.current = options.keepLocal;
   const [live, setLiveState] = useState<LiveMode>("off");
   const liveRef = useRef<LiveMode>("off");
   /** The start of the session (what is in the cloud, what is only here) is settled. */
@@ -560,6 +565,7 @@ export function useCloud(options: {
         setProjects((list) => list.filter((item) => item.id !== id));
         throw new Error(t("Dieses Projekt existiert nicht mehr."));
       }
+      await keepRef.current?.();
       const next = content(project);
       synced.current = next;
       applyRef.current(next);
@@ -572,6 +578,7 @@ export function useCloud(options: {
     run(async () => {
       if (replace) await settle();
       else await flush();
+      if (replace) await keepRef.current?.();
       const meta = await createProject(project);
       synced.current = project;
       if (replace) applyRef.current(project);
@@ -623,10 +630,18 @@ export function useCloud(options: {
     profile,
     /** Saves the project that is open right now as a new cloud project. */
     saveCurrent: () => adopt(dataRef.current, false),
-    /** Starts an empty example project in the cloud and opens it. */
+    /** Starts an empty project in the cloud and opens it. */
     create: () =>
       adopt(
-        { title: t("Neues Projekt"), files: starterProject(), active: "main.tex", messages: [] },
+        {
+          title: freeTitle(
+            t("Neues Projekt"),
+            projects.map((project) => project.title),
+          ),
+          files: blankProject(),
+          active: "main.tex",
+          messages: [],
+        },
         true,
       ),
     /** Offers to save the project that was just put into the workspace (after a ZIP import). */
