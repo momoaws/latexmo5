@@ -373,7 +373,7 @@ button:not([class]) {
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  padding: 0 13px 2px 15px;
+  padding: 10px 13px 2px 15px;
 }
 .project-meta > button:first-child {
   display: flex;
@@ -389,17 +389,63 @@ button:not([class]) {
 .project-meta > button:first-child:hover {
   color: var(--foreground);
 }
-.workspace-projects {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: 2px;
-  max-height: min(136px, 22vh);
-  padding: 0 9px 10px;
+/* Projects with the files of the open one; stays in view beside chats and literature. */
+.workspace-tree {
+  flex: 1;
+  min-height: 110px;
+  padding: 2px 9px 10px;
   overflow-y: auto;
 }
-.workspace-projects .tree-file {
+.workspace-tree.shared {
+  flex: 0 1 auto;
+  max-height: 40%;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-tree .file-tree {
+  margin: 0 0 6px 16px;
+  padding: 2px 0 2px 5px;
+  border-left: 1px solid var(--border);
+}
+.workspace-tree .tree-file,
+.workspace-tree .tree-folder {
+  min-height: 29px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.tree-project {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 31px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  text-align: left;
+}
+.tree-project span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-project svg {
   flex-shrink: 0;
+}
+.tree-project.active {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.tree-project:not(.active):hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.tree-context {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 .sidebar-tabs {
   display: flex;
@@ -488,14 +534,6 @@ button:not([class]) {
 }
 .tree-file.nested {
   padding-left: 33px;
-}
-.active-file-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--foreground);
-  margin-left: auto;
-  opacity: 0.5;
 }
 .tree-placeholder {
   opacity: 0.65;
