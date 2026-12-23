@@ -18,7 +18,7 @@ import {
   Square,
 } from "lucide-react";
 import type { CompiledDocument } from "@/services/compiler";
-import type { LatexProblem } from "@/services/latex-log";
+import { canRepair, type LatexProblem } from "@/services/latex-log";
 import type { SyncPoint } from "@/services/synctex";
 import { PdfPages } from "./PdfPages";
 import type { PdfFocus, PdfReport, PreviewMode } from "./useRealPdf";
@@ -273,7 +273,7 @@ export function PreviewPane({
                           {item.line !== undefined && `:${item.line}`}
                         </code>
                       </button>
-                      {!pdf.fixing && (
+                      {!pdf.fixing && canRepair(item) && (
                         <FixButton
                           fixing={false}
                           onStop={pdf.onStop}

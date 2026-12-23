@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPdfRequest, pickCompiler, syncPreamble, takeRecords } from "../services/pdf";
-import { parseLatexLog, repairPrompt } from "../services/latex-log";
+import { canRepair, parseLatexLog, repairPrompt } from "../services/latex-log";
 import { areaOf, parseSyncTex, sourceAt } from "../services/synctex";
 import { currentLine } from "../components/studio/useRealPdf";
 
@@ -155,6 +155,14 @@ describe("LaTeX-Fehler", () => {
     const [problem] = parseLatexLog(foreign, files, "main.tex");
     expect(problem).toMatchObject({ file: "main.tex", raw: "Package x Error: Falsche Option." });
     expect(problem?.line).toBeUndefined();
+  });
+
+  it("reports a missing source but never asks the AI to make one up", () => {
+    const log =
+      "(./chapters/a.tex\nPackage natbib Warning: Citation `x2020' on page 1 undefined on input line 2.\n";
+    const [problem] = parseLatexLog(log, files, "main.tex");
+    expect(problem).toMatchObject({ severity: "warning", file: "chapters/a.tex", line: 2 });
+    expect(problem && canRepair(problem)).toBe(false);
   });
 
   it("points a missing package at the line that loads it", () => {

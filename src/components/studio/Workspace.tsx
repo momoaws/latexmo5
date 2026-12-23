@@ -32,7 +32,7 @@ import { people, peerInitials } from "@/services/presence";
 import { PdfConsentDialog } from "./PdfDialogs";
 import { currentLine, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
-import { repairPrompt, type LatexProblem } from "@/services/latex-log";
+import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
 import type { ProjectData } from "@/services/cloud";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
@@ -630,7 +630,7 @@ export default function Workspace() {
                 line,
                 message: problem.message,
                 severity: problem.severity,
-                onFix: () => void fixRef.current([problem]),
+                ...(canRepair(problem) ? { onFix: () => void fixRef.current([problem]) } : {}),
               },
             ];
       }),

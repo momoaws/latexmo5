@@ -6,7 +6,8 @@ export type ErrorMark = {
   line: number;
   message: string;
   severity: "error" | "warning";
-  onFix: () => void;
+  /** Missing where the AI should not try. */
+  onFix?: () => void;
 };
 
 export const setErrorMarks = StateEffect.define<ErrorMark[]>();
@@ -24,11 +25,13 @@ class ErrorNote extends WidgetType {
     note.setAttribute("role", "note");
     const text = document.createElement("span");
     text.textContent = this.mark.message;
+    note.append(text);
+    if (!this.mark.onFix) return note;
     const fix = document.createElement("button");
     fix.type = "button";
     fix.textContent = "Von KI beheben lassen";
     fix.addEventListener("click", this.mark.onFix);
-    note.append(text, fix);
+    note.append(fix);
     return note;
   }
   override ignoreEvent(): boolean {

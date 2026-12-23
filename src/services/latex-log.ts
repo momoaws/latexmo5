@@ -224,6 +224,11 @@ export function parseLatexLog(
   return problems.slice(0, MAX_PROBLEMS);
 }
 
+/** A missing source is for the author to add: an AI asked to "fix" it might invent one. */
+export function canRepair(problem: LatexProblem): boolean {
+  return !/Warning: Citation /.test(problem.raw);
+}
+
 /** The request behind "Von KI beheben lassen": the errors, each with the lines around it. */
 export function repairPrompt(problems: LatexProblem[], files: Record<string, string>): string {
   const list = problems.map((problem) => {
