@@ -138,7 +138,7 @@ This thesis examines how language models change the way students write thier pap
       const language = documentLanguage(main);
       if (language === "other") throw new Error(name);
       const found = await find(main, language);
-      expect(found, name).toEqual(["of", "Ruprecht-Karls-Universität"].filter((word) => found.includes(word)));
+      expect(found.filter((word) => word !== "Ruprecht-Karls-Universität"), name).toEqual([]);
     }
   });
 });

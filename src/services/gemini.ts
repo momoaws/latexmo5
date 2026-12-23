@@ -35,7 +35,9 @@ export async function refused(label: string, response: Response, image: boolean)
   const hint =
     image && [400, 404, 415, 422].includes(response.status)
       ? "Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Gemini."
-      : "Modell, Schlüssel und Kontingent prüfen.";
+      : response.status === 429
+        ? "Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken."
+        : "Modell, Schlüssel und Kontingent prüfen.";
   return new AiError(`${label}-Anfrage fehlgeschlagen (${response.status}). ${hint}`, response.status, detail);
 }
 export type ImageInput = { mimeType: string; data: string };

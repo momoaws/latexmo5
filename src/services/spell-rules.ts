@@ -12,7 +12,7 @@ export const EXTRA_WORDS: Record<SpellLanguage, string[]> = {
     "Signifikanzniveau", "reproduzierbar", "Reproduzierbarkeit", "Generalisierbarkeit",
     "Operationalisierung", "operationalisiert", "Triangulation", "Validität", "Reliabilität",
     "z.B", "d.h", "u.a", "bzw", "vgl", "ca", "etc", "ggf", "usw", "Abb", "Tab", "Kap", "Abs", "Hrsg",
-    "Aufl", "Nr", "bspw", "sog", "evtl", "inkl", "Prof", "Dr", "Sc", "Science", "Bd", "Jg", "Mio", "Mrd", "ff",
+    "Aufl", "Nr", "bspw", "sog", "evtl", "inkl", "Prof", "Dr", "Bachelor", "Master", "of", "Science", "Sc", "Bd", "Jg", "Mio", "Mrd", "ff",
   ],
   en: [
     "dataset", "datasets", "preprint", "preprints", "benchmarking", "overfitting", "pretrained",

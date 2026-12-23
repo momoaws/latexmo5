@@ -3,7 +3,14 @@ import { toast } from "sonner";
 import { locateComment } from "@/services/comments";
 import { parseLatexLog, type LatexProblem } from "@/services/latex-log";
 import { findMainFile } from "@/services/migrate";
-import { PdfError, compilePdf, hasPdfConsent, savePdfConsent, type RealPdf } from "@/services/pdf";
+import {
+  PdfError,
+  compilePdf,
+  hasPdfConsent,
+  savePdfConsent,
+  withdrawPdfConsent,
+  type RealPdf,
+} from "@/services/pdf";
 import { areaOf, sourceAt, type SyncArea, type SyncPoint } from "@/services/synctex";
 import type { SourceLocation } from "./PreviewPane";
 
@@ -117,6 +124,14 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
     decline() {
       setAsking(false);
       if (!built) setMode("draft");
+    },
+    /** Takes the consent back: nothing goes out until the visitor agrees again. */
+    withdraw() {
+      withdrawPdfConsent();
+      running.current?.abort();
+      running.current = null;
+      setBusy(false);
+      setMode("draft");
     },
     /** Another project was opened: nothing of the old one may stay. */
     reset: useCallback(() => {

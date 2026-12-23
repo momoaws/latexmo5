@@ -111,3 +111,9 @@
 - [x] Abgleich mit GitHub und GitLab (auch eigene Server von Hochschulen): öffnen, holen, als Commit übertragen, Zusammenführen und Entscheidung bei Konflikten. Geprüft mit nachgebauten Schnittstellen.
 - [ ] Mit einem echten GitHub- und GitLab-Repository und eigenem Zugangsschlüssel ausprobieren.
 - [ ] Anmeldung bei GitHub ohne Zugangsschlüssel (braucht eine eigene GitHub-App und einen kleinen Serverteil).
+
+## Kostenloser Einstieg
+
+- [x] Anleitung zum eigenen, kostenlosen KI-Schlüssel (Groq) in „KI & Datenschutz“, erreichbar aus dem leeren Chat; nach dem Einfügen lädt die App die Modelle und wählt eines aus.
+- [x] Dauerhafter Hinweis auf den externen PDF-Dienst über dem echten PDF, Zustimmung dort widerrufbar.
+- [ ] Anleitung mit einem echten neuen Groq-Konto durchgehen.

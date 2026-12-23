@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex, latexCompletionSource } from "codemirror-lang-latex";
-import { vscodeDark } from "@uiw/codemirror-theme-vscode";
+import { vscodeDark, vscodeLight } from "@uiw/codemirror-theme-vscode";
+import { useTheme } from "@/lib/theme";
 import {
   autocompletion,
   completionKeymap,
@@ -221,6 +222,7 @@ export function EditorPane(p: EditorProps) {
   const view = useRef<View | null>(null);
   const cites = useRef(p.citeOptions);
   cites.current = p.citeOptions;
+  const theme = useTheme();
   const [created, setCreated] = useState<View | null>(null);
   const [shortcut, setShortcut] = useState(0);
   const labels = useRef(p.labels);
@@ -524,7 +526,7 @@ export function EditorPane(p: EditorProps) {
         <CodeMirror
           value={initial ?? p.content}
           readOnly={p.readOnly}
-          theme={vscodeDark}
+          theme={theme === "light" ? vscodeLight : vscodeDark}
           extensions={extensions}
           height="100%"
           {...(live ? {} : { onChange: p.onChange })}

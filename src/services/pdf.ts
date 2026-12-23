@@ -250,6 +250,13 @@ export function hasPdfConsent(): boolean {
     return false;
   }
 }
+export function withdrawPdfConsent(): void {
+  try {
+    localStorage.removeItem(CONSENT_KEY);
+  } catch {
+    /* Without storage nothing was kept. */
+  }
+}
 export function savePdfConsent(): void {
   try {
     localStorage.setItem(CONSENT_KEY, "yes");

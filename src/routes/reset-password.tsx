@@ -75,7 +75,7 @@ function ResetPassword() {
               Dieser Link ist ungültig oder abgelaufen. Fordere in der Anmeldung unter „Passwort
               vergessen?“ einen neuen an.
             </p>
-            <Link to="/" className="primary-button full-width mt-4">
+            <Link to="/studio" className="primary-button full-width mt-4">
               Zum Studio
             </Link>
           </>
@@ -85,7 +85,7 @@ function ResetPassword() {
             <p className="mt-3 text-muted-foreground" role="status">
               Dein Passwort ist geändert und du bist angemeldet.
             </p>
-            <Link to="/" className="primary-button full-width mt-4">
+            <Link to="/studio" className="primary-button full-width mt-4">
               Weiter zum Studio
             </Link>
           </>
