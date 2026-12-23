@@ -4190,3 +4190,50 @@ dl.paper-list dd {
 .bib-check .auth-tabs {
   grid-template-columns: repeat(3, 1fr);
 }
+/* PDF-Prüfung: Ablauf der Korrekturen bis zum fertigen PDF */
+.pdf-check {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.pdf-check li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.pdf-check svg {
+  flex-shrink: 0;
+  position: relative;
+  top: 1px;
+}
+.pdf-check .discarded {
+  color: var(--muted-foreground);
+}
+.pdf-check-live {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--secondary);
+  padding: 4px 10px;
+  margin: 10px 0;
+  font-size: 10px;
+}
+.pdf-check-live > p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.pdf-check-live button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--foreground);
+  padding: 3px 7px;
+  font-size: 10px;
+}
