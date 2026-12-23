@@ -28,7 +28,7 @@
 ## Prioritäten des Nutzers (in dieser Reihenfolge, nach dem Import)
 
 - [x] 1. Umzug in einem Klick: Prism- oder Overleaf-Export hochladen wird sofort ein Projekt; Seite „Prism schließt – hier weiterschreiben“ unter /umzug (PDF-/EPS-Abbildungen werden noch nicht übernommen; ein echter Prism-Export lag nicht zum Testen vor).
-- [x] 2. Echtes PDF: „PDF herunterladen“ übersetzt das Projekt mit echtem LaTeX über den externen Dienst latex.ytotech.com (Einwilligung vor dem ersten Mal). Offen: Die Vorschau im Editor ist weiterhin die Browser-Annäherung; PDF-/EPS-Abbildungen fehlen; Datenschutz/Standort des Dienstes ungeprüft.
+- [x] 2. Echtes PDF: „PDF herunterladen“ übersetzt das Projekt mit echtem LaTeX über den externen Dienst latex.ytotech.com (Einwilligung vor dem ersten Mal). Das echte PDF lässt sich auch im Vorschaufenster anzeigen (Umschalter „Entwurf | PDF“, Klick springt per SyncTeX zur Quellzeile), Fehler stehen an ihrer Zeile und lassen sich von der KI beheben. Offen: Datenschutz/Standort des Dienstes ungeprüft.
 - [x] 3. KI nur mit eigenem API-Schlüssel (Knopf „Put API Key“); die eingebaute KI wurde auf Wunsch des Nutzers entfernt.
 - [x] 4. Zusammenarbeit wie Google Docs: Anwesenheit und Live-Cursor, Kommentare, Versionsverlauf mit Wiederherstellen und Passwort vergessen sind implementiert. Ein Test mit zwei echten Konten steht aus; automatische Einladungs-E-Mails benötigen eine eingerichtete Absender-Domain.
 - [x] 5. Literatur: Zotero-Import, arXiv- und PubMed-Suche neben Crossref sowie Prüfung jeder Quelle gegen Crossref und arXiv sind implementiert und lokal getestet. Live-Dienste wurden in diesem Durchgang nicht aufgerufen.
@@ -36,11 +36,11 @@
 
 ## Boundaries
 
-- AI answers only with the visitor's own provider key; there is no built-in AI. The unused `ai_usage` table and `claim_ai_request` function are still in the database.
+- AI answers only with the visitor's own provider key; there is no built-in AI. The leftover `ai_usage` table and `claim_ai_request` function do not exist in the current Supabase project; only the former Lovable Cloud database still has them (and the drizzle history, which stays unchanged).
 - Invitations are not emailed by the app: the owner copies the invitation text or opens it in their own mail program until a sender domain is configured. Live collaboration still needs validation with two accounts.
 - New accounts confirm their email before they are signed in. Password reset is implemented but depends on the deployed Supabase email configuration.
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.
-- The in-editor preview is a browser approximation; real PDF compilation uses an external TeX service. Collaboration syncs the whole project and presence, not individual keystrokes.
+- The draft preview is a browser approximation; the real PDF comes from an external TeX service and is only typeset on request. Collaboration merges text per character; images, title and chat still sync as a whole.
 - Crossref DOI reachability was checked in a previous pass. This pass tests literature integrations with mocked responses only.
 - The starter paper, authors, study sample and example proposed change are demonstration content.
 
@@ -59,3 +59,48 @@
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
 - [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
 - [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.
+
+## Zusammenarbeit wie Google Docs
+
+- [x] Live-Tippen mit Zeichen-Merge (Yjs), auch nach Arbeit ohne Verbindung; Rückgängig nimmt nur eigene Änderungen zurück.
+- [x] Rollen „Darf bearbeiten“, „Nur kommentieren“, „Nur lesen“, in der Datenbank durchgesetzt.
+- [x] Modus „Vorschlagen“ mit Annehmen und Ablehnen je Änderung.
+- [x] „Kommentar umsetzen“ mit dem eigenen KI-Schlüssel, mit Rückgängig.
+- [ ] Automatische Einladungs-E-Mails: Funktion `send-invite` ist bereitgestellt, wartet auf eine Absender-Domain (Geheimnisse `RESEND_API_KEY` und `INVITE_FROM` in Supabase).
+- [ ] Mit zwei echten Konten in der veröffentlichten App ausprobieren (bisher mit zwei Browsern gegen eine lokale Kopie der Datenbank geprüft).
+
+## Aufräumen & Vertrauen
+
+- [x] Tageslimit der früheren eingebauten KI: in der neuen Datenbank nicht vorhanden, Typen im Code bereinigt.
+- [ ] Tageslimit-Tabelle in der alten Lovable-Cloud-Datenbank löschen (erst nach dem Veröffentlichen, über Lovable).
+- [x] Restliche englische Texte übersetzt, auch Suchfeld des Editors, Fehlerseite und Verbindungsfehler.
+- [x] Offline: App startet ohne Verbindung, große Bilder bleiben lokal erhalten, Änderungen ohne Verbindung werden später zusammengeführt statt überschrieben, die Cloud wird von selbst erneut versucht.
+- [x] Suche im Text aller Dateien (Strg+Umschalt+F).
+- [x] Seite „Wohin gehen meine Daten?“ unter /datenschutz.
+- [ ] EU-Compiler: sobald er belegt ist, `PDF_SERVICE.location` auf "eu" setzen; Seite und Einwilligung werben dann damit.
+- [ ] Rechtliche Datenschutzerklärung und Impressum (brauchen Angaben des Betreibers).
+
+## KI-Schreibfluss
+
+- [x] Zeilengenaue Änderungsansicht über mehrere Dateien, jede Stelle einzeln übernehmbar oder zurücknehmbar; wahlweise „Direkt einsetzen“ oder „Erst prüfen“.
+- [x] Automatischer Kontext aus \input-Kapiteln, \ref-Zielen, Gliederung und .bib; lange Arbeiten gehen in passenden Abschnitten statt ganz mit.
+- [x] KI-Aktionen am markierten Text und per ⌘K/Strg+K: umschreiben, kürzen, akademischer, DE↔EN, Beleg suchen, TikZ, Tabelle.
+- [x] Bild oder Skizze in LaTeX/TikZ umwandeln (braucht ein Modell mit Bildverständnis).
+- [x] Neue \cite-Schlüssel gegen .bib, Crossref, arXiv und PubMed prüfen; fehlende Schlüssel sind im Editor unterstrichen.
+- [ ] Mit echten KI-Schlüsseln und echten Skizzen ausprobieren (bisher nur mit simulierten Antworten im Browser geprüft).
+
+## Literatur und wissenschaftliche Qualität
+
+- [x] Ausgewählte Zotero- und Mendeley-Sammlungen gleichen sich automatisch mit der .bib-Datei ab (beim Öffnen, alle 5 Minuten, auf Knopfdruck), mit PDF-Links und Duplikaterkennung.
+- [x] Prüfung der Literaturdatei: zurückgezogene Studien, fehlende Angaben (aus Crossref ergänzbar), Zitierstil APA/IEEE/DIN mit Umstellung, doppelte und ungenutzte Einträge. Crossref und OpenAlex live geprüft.
+- [ ] Persönliches Zotero-Konto (Schlüssel, PDFs) und Mendeley-Anmeldung ausprobieren; geprüft ist bisher eine öffentliche Zotero-Bibliothek ohne Schlüssel.
+- [ ] Mendeley-App unter dev.mendeley.com anlegen (Weiterleitung `<Adresse der App>/mendeley.html`) und ihre ID als `VITE_MENDELEY_CLIENT_ID` eintragen; bis dahin trägt jeder Nutzer eine eigene App-ID ein.
+
+## Vorlagen, Umzug und Alltagstauglichkeit
+
+- [x] Vorlagen für IEEE, ACM, Springer LNCS und Elsevier in den Originalklassen; mit TeX Live 2023 übersetzt.
+- [x] Hochschulvorlagen nach veröffentlichten Vorgaben: TUM Informatik, LMU Medieninformatik, RWTH Informatik, HU Informatik (nach einer veröffentlichten Arbeit, das Merkblatt war nicht abrufbar), Heidelberg Mathematik und Informatik.
+- [x] Export als Abgabe-ZIP, arXiv-Paket, Word und Markdown.
+- [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
+- [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
+- [ ] Neue Vorlagen über den LaTeX-Dienst latex.ytotech.com übersetzen (von der Entwicklungsumgebung nicht erreichbar).

@@ -1,7 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileArchive, LoaderCircle, TriangleAlert, Upload } from "lucide-react";
-import { readExport, setPendingImport, type ImportedProject } from "@/services/migrate";
+import { ProjectPicker } from "@/components/studio/ProjectPicker";
+import {
+  findProjects,
+  setPendingImport,
+  type ExportedProject,
+  type ImportedProject,
+} from "@/services/migrate";
 import { starterFiles } from "@/services/starter";
 import { loadCloudLink, loadWorkspace, saveCloudLink } from "@/services/workspace-storage";
 
@@ -42,7 +48,7 @@ function unsavedLocalProject(): string | null {
 const steps = [
   {
     title: "Export herunterladen",
-    text: "In Prism das Projekt als ZIP herunterladen. In Overleaf: Menü → Download → Source.",
+    text: "Prism: im Menü am Projekttitel „Export (zip)“, oder alle Projekte unter Settings → Data Controls. Overleaf: Menü → Download → Source.",
   },
   {
     title: "Hier hochladen",
@@ -50,7 +56,7 @@ const steps = [
   },
   {
     title: "Weiterschreiben",
-    text: "Dein Projekt öffnet sich mit Editor, Vorschau und KI-Review – ohne Konto.",
+    text: "Dein Projekt öffnet sich mit Editor, Vorschau und KI-Unterstützung – ohne Konto.",
   },
 ];
 
@@ -64,6 +70,7 @@ function MovePage() {
   const [waiting, setWaiting] = useState<{ project: ImportedProject; replaces: string } | null>(
     null,
   );
+  const [choices, setChoices] = useState<ExportedProject[]>([]);
   useEffect(() => setHydrated(true), []);
 
   const open = (project: ImportedProject) => {
@@ -72,16 +79,32 @@ function MovePage() {
     void navigate({ to: "/" });
   };
 
+  const pick = async (choice: ExportedProject) => {
+    setError("");
+    setReading(true);
+    try {
+      const project = await choice.load();
+      const replaces = unsavedLocalProject();
+      if (replaces) setWaiting({ project, replaces });
+      else open(project);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.");
+    } finally {
+      setReading(false);
+    }
+  };
+
   const take = async (uploads: File[]) => {
     if (!uploads.length || reading) return;
     setError("");
     setWaiting(null);
+    setChoices([]);
     setReading(true);
     try {
-      const project = await readExport(uploads);
-      const replaces = unsavedLocalProject();
-      if (replaces) setWaiting({ project, replaces });
-      else open(project);
+      const projects = await findProjects(uploads);
+      const [only, ...more] = projects;
+      if (only && !more.length) await pick(only);
+      else setChoices(projects);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.");
     } finally {
@@ -125,7 +148,7 @@ function MovePage() {
         >
           <FileArchive size={26} aria-hidden="true" />
           <strong>Export hier ablegen</strong>
-          <span>ZIP aus Prism oder Overleaf, oder einzelne .tex- und .bib-Dateien · bis 25 MB</span>
+          <span>ZIP aus Prism oder Overleaf, auch mit mehreren Projekten, oder einzelne Dateien</span>
           <button
             className="move-button"
             disabled={!hydrated || reading}
@@ -138,7 +161,7 @@ function MovePage() {
             ref={input}
             type="file"
             multiple
-            accept=".zip,.tex,.bib,.cls,.sty,.bst,.png,.jpg,.jpeg,.svg,.webp"
+            accept=".zip,.tex,.bib,.cls,.sty,.bst,.png,.jpg,.jpeg,.svg,.webp,.pdf,.eps"
             className="hidden"
             aria-label="Export aus Prism oder Overleaf"
             onChange={(e) => {
@@ -153,6 +176,20 @@ function MovePage() {
             <TriangleAlert size={14} />
             {error}
           </p>
+        )}
+
+        {choices.length > 0 && !waiting && (
+          <section aria-label="Projekt auswählen">
+            <p className="move-lead">
+              Der Export enthält {choices.length} Projekte. Welches möchtest du öffnen? Die anderen
+              holst du später mit derselben Datei.
+            </p>
+            <ProjectPicker
+              projects={choices}
+              busy={reading}
+              onPick={(project) => void pick(project)}
+            />
+          </section>
         )}
 
         {waiting && (
@@ -188,21 +225,24 @@ function MovePage() {
           <div>
             <h2>Das kommt mit</h2>
             <ul>
-              <li>Alle .tex-Dateien samt Ordnern, die Hauptdatei wird erkannt</li>
+              <li>Alle .tex-Dateien samt Ordnern und verschachtelten Kapiteln, die Hauptdatei wird erkannt</li>
               <li>Literatur (.bib) sowie eigene Klassen und Stile (.cls, .sty, .bst)</li>
-              <li>Bilder als PNG, JPG, SVG und WebP</li>
+              <li>Bilder als PNG, JPG, SVG, WebP, PDF und EPS</li>
               <li>Der Titel deines Dokuments als Projektname</li>
             </ul>
           </div>
           <div>
             <h2>Gut zu wissen</h2>
             <ul>
-              <li>Abbildungen als PDF oder EPS kommen mit und erscheinen im heruntergeladenen PDF, nicht in der Vorschau</li>
+              <li>Abbildungen als PDF oder EPS erscheinen im heruntergeladenen PDF, nicht in der Vorschau</li>
               <li>Kommentare und Versionsverlauf aus dem alten Werkzeug stecken nicht im Export</li>
               <li>Mit einem Konto liegt dein Projekt zusätzlich in der Cloud und lässt sich teilen</li>
             </ul>
           </div>
         </section>
+        <p className="privacy-foot">
+          <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
+        </p>
       </main>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Cloud,
@@ -12,11 +12,12 @@ import {
   ArrowUpRight,
   MessageSquare,
   History,
+  PencilLine,
 } from "lucide-react";
 import { EditorView } from "@codemirror/view";
 import { Toaster, toast } from "sonner";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { EditorPane } from "./EditorPane";
+import { EditorPane, acceptLatex } from "./EditorPane";
 import { PreviewPane, type SourceLocation } from "./PreviewPane";
 import { Sidebar, StudioLogo } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
@@ -24,14 +25,27 @@ import { StudioDialogs } from "./StudioDialogs";
 import { MathFonts } from "./MathFonts";
 import { AccountDialogs, AccountMenu, type AccountDialog } from "./AccountDialogs";
 import { useCloud } from "./useCloud";
+import { useLibrarySync } from "./useLibrarySync";
+import { mainBib } from "@/services/bib-edit";
 import { useCollab, type CollabSignal } from "./useCollab";
+import { useDraft, useLive } from "./useLive";
+import { ModeControl } from "./ModeControl";
 import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
-import { locateComment } from "@/services/comments";
-import { people, peerInitials } from "@/services/presence";
-import { PdfDialogs, type PdfState } from "./PdfDialogs";
-import { PdfError, compilePdf, hasPdfConsent, savePdfConsent } from "@/services/pdf";
+import { locateComment, type Thread } from "@/services/comments";
+import { commentRequest } from "@/services/comment-ai";
+import { LOCAL, type LiveDoc } from "@/services/live-doc";
+import type { Json } from "@/integrations/supabase/types";
+import { saveLiveMarker } from "@/services/live-store";
+import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
+import { people, peerInitials, type Peer } from "@/services/presence";
+import { PdfConsentDialog } from "./PdfDialogs";
+import { currentLine, useRealPdf } from "./useRealPdf";
+import type { ErrorMark } from "./error-marks";
+import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
+import { useOnline } from "@/hooks/use-online";
+import { readableError } from "@/lib/readable-error";
 import type { ProjectData } from "@/services/cloud";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
 import { parseBib } from "@/services/bibliography";
@@ -44,6 +58,7 @@ import {
   isImageFile,
   readImageFile,
   safeImageName,
+  splitFiles,
 } from "@/services/assets";
 import { starterFiles, introductionOriginal, introductionImproved } from "@/services/starter";
 import {
@@ -54,29 +69,69 @@ import {
   type ProposedDiff,
   type ImageInput,
 } from "@/services/gemini";
-import { PROVIDERS, streamChat } from "@/services/ai";
+import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai";
+import { buildContext, contextBudget } from "@/services/ai-context";
+import { planChanges, setHunk, type Hunk } from "@/services/changes";
+import {
+  addSource,
+  bibFile,
+  newSources,
+  projectBib,
+  removeCitation,
+  verifySource,
+  type CiteCheck,
+} from "@/services/cite-guard";
+import { preparePreamble } from "@/services/inline-actions";
+import { SketchDialog } from "./SketchDialog";
 import { supabase } from "@/integrations/supabase/client";
-import { mergeBib, toBibTex, type LiteratureResult } from "@/services/citations";
+import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
+import { buildSubmission, zipSubmission } from "@/services/submission";
+import type { ExportFormat } from "./ExportPanel";
+import { ProjectPicker } from "./ProjectPicker";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   clearPendingImport,
+  findMainFile,
   peekPendingImport,
-  readExport,
-  skippedNotice,
+  findProjects,
+  importNotice,
+  type ExportedProject,
 } from "@/services/migrate";
 import {
+  WORKSPACE_STORAGE_KEY,
+  assetsElsewhere,
   clearWorkspace,
+  distrustCloudLink,
+  loadCloudLink,
   loadAiConfig,
+  loadAiPrefs,
   loadLayout,
+  loadStoredAssets,
   loadWorkspace,
-  saveAssets,
   saveAiConfig,
+  saveAiPrefs,
   saveLayout,
   saveWorkspace,
+  storeAssets,
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
 const DEFAULT_MODE = "Gutachter (Streng)";
+
+/** Where a person's cursor is in this copy of the document, if it knows the place. */
+function exact(doc: LiveDoc | null, file: string, peer: Peer) {
+  if (!doc || !peer.anchor || !peer.head) return {};
+  const anchor = doc.resolve(file, { from: peer.anchor, to: peer.anchor });
+  const head = doc.resolve(file, { from: peer.head, to: peer.head });
+  return anchor && head ? { at: { anchor: anchor.from, head: head.from } } : {};
+}
 
 const exampleDiff: ProposedDiff = {
   file: "main.tex",
@@ -100,7 +155,7 @@ export default function Workspace() {
   useEffect(() => {
     if (!handedOver) return;
     clearPendingImport();
-    const notice = skippedNotice(handedOver.skipped);
+    const notice = importNotice(handedOver);
     if (notice) toast.warning(notice, { duration: 12_000 });
     else toast.success("Projekt importiert");
   }, [handedOver]);
@@ -108,6 +163,7 @@ export default function Workspace() {
   const [files, setFiles] = useState<Record<string, string>>(
     () => saved?.files ?? { ...starterFiles },
   );
+  const [restoring, setRestoring] = useState(() => !handedOver && assetsElsewhere());
   const [active, setActive] = useState(saved?.active ?? "main.tex");
   const [title, setTitle] = useState(saved?.title ?? DEFAULT_TITLE);
   const [sidebarTab, setSidebarTab] = useState("Dateien");
@@ -149,6 +205,11 @@ export default function Workspace() {
   const [selected, setSelected] = useState("");
   const [chatSelection, setChatSelection] = useState("");
   const [context, setContext] = useState(["main.tex", "references.bib"]);
+  const [prefs, setPrefs] = useState(loadAiPrefs);
+  useEffect(() => saveAiPrefs(prefs), [prefs]);
+  /** Files that take priority while the assistant picks its own context. */
+  const [pinned, setPinned] = useState<string[]>([]);
+  const [checking, setChecking] = useState(false);
   const [mode, setMode] = useState(saved?.mode ?? DEFAULT_MODE);
   const [messages, setMessages] = useState<Message[]>(saved?.messages ?? []);
   const [busy, setBusy] = useState(false);
@@ -157,6 +218,7 @@ export default function Workspace() {
   const apiKey = ai.keys[provider] ?? "";
   const model = ai.models[provider] ?? "";
   const [accountDialog, setAccountDialog] = useState<AccountDialog>(null);
+  const [searchRequest, setSearchRequest] = useState(0);
   const [literatureQuery, setLiteratureQuery] = useState("");
   const [compact, setCompact] = useState(false);
   const editor = useRef<EditorView | null>(null);
@@ -201,26 +263,53 @@ export default function Workspace() {
   // Persist uploaded images separately, only when one is added, replaced or removed
   const images = imageSignature(files);
   useEffect(() => {
-    const ok = saveAssets(filesRef.current);
-    if (!ok && storageOk.current.images)
-      toast.warning(
-        "Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren.",
-      );
-    storageOk.current.images = ok;
-  }, [images]);
+    if (restoring) return;
+    void storeAssets(filesRef.current).then((ok) => {
+      if (!ok && storageOk.current.images)
+        toast.warning(
+          "Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren.",
+        );
+      storageOk.current.images = ok;
+    });
+  }, [images, restoring]);
 
-  // Auto-compile live preview on edit (debounced 400ms)
+  // Large images live in IndexedDB, which can only be read after the start. Until they are back,
+  // nothing is saved or synced, so the project never counts as "without images".
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setCompiled(build(files));
-      setDirty(false);
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, [files, build]);
+    if (!restoring) return;
+    let cancelled = false;
+    void loadStoredAssets().then((stored) => {
+      if (cancelled) return;
+      if (stored) setFiles((current) => ({ ...stored, ...current }));
+      else {
+        distrustCloudLink();
+        toast.warning("Die Bilder dieses Projekts waren nicht mehr im Browser gespeichert.");
+      }
+      setRestoring(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [restoring]);
+
+  // Two tabs share one local copy: the one edited last would silently replace the other's text.
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== WORKSPACE_STORAGE_KEY || !event.newValue) return;
+      toast.warning(
+        "Das Studio ist in einem zweiten Tab geöffnet. Lokal bleibt nur der Stand, der zuletzt bearbeitet wurde. Bitte nur in einem Tab schreiben.",
+        { id: "second-tab", duration: 12_000 },
+      );
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
 
   // Replaces the open project (cloud project opened, new project, ZIP import, reset). `soft`
   // only merges in what other people saved: the answer in progress, the open file and the
   // selection stay as they are.
+  const stopLive = useRef<() => void>(() => undefined);
+  const resetPdf = useRef<() => void>(() => undefined);
   const applyProject = useCallback(
     (project: ProjectData, soft = false) => {
       if (soft) {
@@ -232,7 +321,9 @@ export default function Workspace() {
         setMessages(project.messages);
         return;
       }
+      stopLive.current();
       abort.current?.abort();
+      resetPdf.current();
       filesRef.current = project.files;
       setFiles(project.files);
       setActive(project.active);
@@ -251,6 +342,7 @@ export default function Workspace() {
     [build],
   );
   const { user, ready: authReady } = useAuth();
+  const online = useOnline();
   const projectData = useMemo(
     () => ({ title, files, active, messages }),
     [title, files, active, messages],
@@ -258,22 +350,112 @@ export default function Workspace() {
   // Presence, comments and versions of the open cloud project. The live channel belongs to
   // useCloud, which hands over what it hears.
   const collabSignal = useRef<CollabSignal>(() => undefined);
-  const [othersHere, setOthersHere] = useState(false);
+  const liveRef = useRef<Pick<ReturnType<typeof useLive>, "signal" | "flush"> | null>(null);
   const cloud = useCloud({
     user,
     data: projectData,
     apply: applyProject,
-    onSignal: (event, payload) => collabSignal.current(event, payload),
-    fast: othersHere,
+    onSignal: (event, payload) => {
+      if (event === "presence" || event === "comment" || event === "suggestion")
+        collabSignal.current(event, payload);
+      else liveRef.current?.signal(event, payload);
+    },
+    beforeLeave: async () => liveRef.current?.flush(),
+    ready: !restoring,
   });
-  const collab = useCollab({ projectId: cloud.projectId, title, files });
+  // The texts of an open cloud project live in a shared document (Yjs); `files` mirrors it.
+  const live = useLive({
+    projectId: cloud.projectId,
+    userId: user?.id ?? null,
+    local: () => filesRef.current,
+    base: cloud.savedFiles,
+    onAttach: (next, canEdit) => {
+      filesRef.current = next;
+      setFiles(next);
+      cloud.attachLive(next, canEdit);
+    },
+    onText: (texts, mine) => {
+      const before = filesRef.current;
+      const after = { ...texts, ...splitFiles(before).images };
+      filesRef.current = after;
+      setFiles(after);
+      setDirty(true);
+      cloud.noteText(before, after, mine);
+    },
+  });
+  liveRef.current = live;
+  stopLive.current = live.stop;
+  const { detachLive } = cloud;
+  useEffect(() => {
+    if (live.state !== "live") detachLive();
+  }, [live.state, detachLive]);
+  // A file someone else deleted cannot stay open.
+  useEffect(() => {
+    if (files[active] === undefined) setActive(findMainFile(files));
+  }, [files, active]);
+
+  // Suggest mode: everything typed goes into a private copy until it is handed in.
+  const [suggestMode, setSuggestMode] = useState(false);
+  const [handingIn, setHandingIn] = useState(false);
+  const suggesting =
+    live.state === "live" && (live.role === "commenter" || (live.canEdit && suggestMode));
+  const draft = useDraft({
+    doc: live.doc,
+    enabled: suggesting,
+    userId: user?.id ?? null,
+    projectId: cloud.projectId,
+  });
+  const draftDoc = suggesting ? (draft.draft?.copy ?? null) : null;
+  /** What this person sees: the project, or their private copy of it. */
+  const shown = useMemo(
+    () => (draftDoc ? { ...files, ...draft.texts } : files),
+    [draftDoc, draft.texts, files],
+  );
+  /** The files that edits are based on: the project, or the private copy in suggest mode. */
+  const working = () => (draftDoc ? { ...filesRef.current, ...draftDoc.files() } : filesRef.current);
+
+  // Real PDF: typeset by an outside LaTeX service, after the visitor agreed once.
+  const workingRef = useRef(working);
+  workingRef.current = working;
+  const pdf = useRealPdf(workingRef, shown);
+  const { compile: compilePdf } = pdf;
+  resetPdf.current = pdf.reset;
+
+  const [linked] = useState(() => loadCloudLink() !== null);
+  const starting = linked && !cloud.started && (!authReady || user !== null);
+  const locked =
+    starting ||
+    handingIn ||
+    live.state === "connecting" ||
+    (live.state === "live"
+      ? suggesting
+        ? !draftDoc
+        : !live.canEdit
+      : live.state === "waiting" && !live.canEdit && !cloud.owner);
+  /** Title, images and versions belong to the project itself, not to a suggestion. */
+  const canEditProject = !cloud.projectId || live.canEdit || (!live.role && cloud.owner);
+
+  const cloudStatus =
+    cloud.projectId && (live.state === "waiting" || !live.online) ? "error" : cloud.status;
+  const collab = useCollab({
+    projectId: cloud.projectId,
+    title,
+    files,
+    canEdit: live.state === "live" && live.canEdit,
+  });
   collabSignal.current = collab.signal;
   const here = useMemo(() => people(collab.peers), [collab.peers]);
-  useEffect(() => setOthersHere(here.length > 0), [here.length]);
   const [collabView, setCollabView] = useState<CollabView>(null);
   const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
   const openComments = collab.comments.filter((item) => !item.parent_id && !item.resolved_at);
-  const activeText = files[active] ?? "";
+  const activeText = shown[active] ?? "";
+  const editorDoc = draftDoc ?? live.doc;
+  const suggestions = useMemo(
+    () => (live.doc ? placeSuggestions(live.doc, collab.suggestions) : []),
+    // `files` changes with every edit of the document, and with it the places.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [live.doc, collab.suggestions, files],
+  );
   const marks = useMemo<RemoteMarks>(
     () => ({
       cursors: collab.peers
@@ -286,12 +468,19 @@ export default function Workspace() {
           col: peer.col,
           toLine: peer.toLine,
           toCol: peer.toCol,
+          ...exact(editorDoc, active, peer),
         })),
+      suggestions: (draftDoc ? placeSuggestions(draftDoc, collab.suggestions) : suggestions).flatMap(
+        (item) =>
+          item.at && item.file === active
+            ? [{ id: item.id, ...item.at, replacement: item.replacement, name: item.author_name }]
+            : [],
+      ),
       commentLines: collab.comments
         .filter((item) => !item.parent_id && !item.resolved_at && item.file === active)
         .map((item) => locateComment(activeText, item.line, item.quote)),
     }),
-    [collab.peers, collab.comments, active, activeText],
+    [collab.peers, collab.comments, collab.suggestions, suggestions, active, activeText, editorDoc, draftDoc],
   );
 
   useEffect(() => {
@@ -301,8 +490,19 @@ export default function Workspace() {
     setAccountDialog(user ? "projects" : "auth");
   }, [authReady, user]);
 
+  // Auto-compile live preview on edit (debounced 400ms)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCompiled(build(shown));
+      setDirty(false);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [shown, build]);
+
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const compile = useCallback(() => {
-    setCompiled(build(filesRef.current));
+    setCompiled(build(shownRef.current));
     setDirty(false);
   }, [build]);
 
@@ -322,35 +522,29 @@ export default function Workspace() {
     };
   }, []);
 
+  const pdfMode = pdf.mode;
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         compile();
-        toast.success("Browser-Vorschau aktualisiert");
+        if (pdfMode === "pdf") void compilePdf();
+        else toast.success("Browser-Vorschau aktualisiert");
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSidebarTab("Dateien");
+        setSidebar(true);
+        setMobileTab("Dateien");
+        setSearchRequest((count) => count + 1);
       }
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [compile]);
+  }, [compile, compilePdf, pdfMode]);
 
-  // Real PDF: the project is typeset by an outside LaTeX service, after the visitor agreed once.
-  const [pdf, setPdf] = useState<PdfState>({ step: "idle" });
-  const makePdf = async () => {
-    setPdf({ step: "working" });
-    try {
-      const blob = await compilePdf(filesRef.current);
-      const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
-      await deliverFile(blob, `${name}.pdf`);
-      setPdf({ step: "idle" });
-      toast.success("PDF erstellt");
-    } catch (error) {
-      setPdf({
-        step: "failed",
-        message: error instanceof Error ? error.message : "Das PDF konnte nicht erstellt werden.",
-        log: error instanceof PdfError ? error.log : "",
-      });
-    }
+  const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
+    const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
+    await deliverFile(new Blob([data], { type: "application/pdf" }), `${name}.pdf`);
   };
 
   const outline = useMemo(() => parseOutline(files), [files]);
@@ -373,9 +567,45 @@ export default function Workspace() {
   const view = filesBeside && mobileTab === "Dateien" ? "Editor & KI" : mobileTab;
   const editorVisible = !compact || view === "Editor & KI";
 
-  const updateFiles = (next: Record<string, string>) => {
-    setFiles(next);
+  /** Every change that does not come from typing goes through here. False when it is not allowed. */
+  const updateFiles = (next: Record<string, string>): boolean => {
+    if (locked) {
+      toast.info(
+        live.role === "viewer"
+          ? "Du kannst dieses Projekt nur lesen."
+          : "Das Projekt wird gerade verbunden. Bitte gleich noch einmal versuchen.",
+      );
+      return false;
+    }
+    const current = working();
+    const { text, images: pictures } = splitFiles(next);
+    if (draftDoc) {
+      if (
+        imageSignature(current) !== imageSignature(next) ||
+        Object.keys(draftDoc.files()).some((name) => text[name] === undefined) ||
+        Object.keys(text).some((name) => current[name] === undefined)
+      ) {
+        toast.info("Dateien und Bilder lassen sich nicht vorschlagen, nur Änderungen am Text.");
+        return false;
+      }
+      draftDoc.setFiles(text);
+    } else if (live.docRef.current) {
+      if (imageSignature(current) !== imageSignature(next)) {
+        filesRef.current = { ...splitFiles(current).text, ...pictures };
+        setFiles(filesRef.current);
+      }
+      live.docRef.current.setFiles(text);
+    } else {
+      if (loadCloudLink()) {
+        // Edited without the shared document: useCloud notes what changed, and it is merged in as
+        // soon as the document is reachable.
+        saveLiveMarker(null);
+      }
+      filesRef.current = next;
+      setFiles(next);
+    }
     setDirty(true);
+    return true;
   };
 
   const onFile = (name: string) => {
@@ -409,8 +639,19 @@ export default function Workspace() {
     }
   };
 
+  const editorFile = useRef("");
   const onView = (view: EditorView) => {
+    const previous = editorFile.current === active ? editor.current?.state.selection.main : null;
     editor.current = view;
+    editorFile.current = active;
+    // The same file in a new editor (project connected, mode switched): stay at the same place.
+    if (previous?.head && !pendingJump.current) {
+      const at = (position: number) => Math.min(position, view.state.doc.length);
+      view.dispatch({
+        selection: { anchor: at(previous.anchor), head: at(previous.head) },
+        effects: EditorView.scrollIntoView(at(previous.head), { y: "center" }),
+      });
+    }
     if (pendingJump.current) {
       const location = pendingJump.current;
       pendingJump.current = null;
@@ -438,7 +679,7 @@ export default function Workspace() {
     }
     const names = Object.keys(added);
     if (!names.length) return;
-    updateFiles({ ...filesRef.current, ...added });
+    if (!updateFiles({ ...working(), ...added })) return;
     toast.success(names.length === 1 ? `${names[0]} hochgeladen` : `${names.length} Bilder hochgeladen`);
   };
 
@@ -446,6 +687,10 @@ export default function Workspace() {
     const snippet = figureSnippet(name);
     const target = active.endsWith(".tex") ? active : "main.tex";
     const view = editor.current;
+    if (locked) {
+      updateFiles(filesRef.current);
+      return;
+    }
     if (target === active && editorVisible && view) {
       const line = view.state.doc.lineAt(view.state.selection.main.head);
       view.dispatch({
@@ -456,11 +701,11 @@ export default function Workspace() {
       });
       view.focus();
     } else {
-      const content = filesRef.current[target] ?? "";
+      const content = working()[target] ?? "";
       const end = content.indexOf("\\end{document}");
       const position = end >= 0 ? end : content.length;
       updateFiles({
-        ...filesRef.current,
+        ...working(),
         [target]: `${content.slice(0, position)}${snippet}\n${content.slice(position)}`,
       });
       pendingJump.current = { file: target, line: content.slice(0, position).split("\n").length };
@@ -470,20 +715,22 @@ export default function Workspace() {
   };
 
   const deleteImage = (name: string) => {
-    updateFiles(Object.fromEntries(Object.entries(filesRef.current).filter(([n]) => n !== name)));
+    if (!updateFiles(Object.fromEntries(Object.entries(working()).filter(([n]) => n !== name))))
+      return;
     toast.success(`${name} gelöscht`);
   };
 
-  const commit = (next: Record<string, string>) => {
-    filesRef.current = next;
-    updateFiles(next);
+  const commit = (next: Record<string, string>): boolean => {
+    if (!updateFiles(next)) return false;
+    if (next[active] === undefined) setActive(findMainFile(next));
     setCompiled(build(next));
     setDirty(false);
+    return true;
   };
 
   const apply = (diff: ProposedDiff): boolean => {
     try {
-      commit(applyDiff(filesRef.current, diff));
+      if (!commit(applyDiff(working(), diff))) return false;
       toast.success("Änderung übernommen");
       return true;
     } catch (error) {
@@ -496,7 +743,7 @@ export default function Workspace() {
 
   const revert = (diff: ProposedDiff): boolean => {
     try {
-      commit(revertDiff(filesRef.current, diff));
+      if (!commit(revertDiff(working(), diff))) return false;
       toast.success("Änderung zurückgenommen");
       return true;
     } catch (error) {
@@ -507,26 +754,130 @@ export default function Workspace() {
     }
   };
 
-  /** Puts every edit of a finished answer into the files; the ones that do not fit stay as cards. */
-  const applyAll = (diffs: ProposedDiff[]) => {
-    if (!diffs.length) return;
-    let next = filesRef.current;
-    let done = 0;
-    for (const diff of diffs) {
+  /**
+   * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
+   * and looks up every source the answer brings in. Returns how many edits went into the files.
+   */
+  const finish = (history: Message[], content: string): number => {
+    const { diffs, sources, text } = parseAssistant(content);
+    const before = working();
+    const plan = planChanges(before, diffs);
+    const answer: Message = {
+      role: "assistant",
+      content,
+      ...(plan.hunks.length ? { changes: plan.hunks } : {}),
+      ...(plan.failed.length ? { failed: plan.failed.map((diff) => diffs.indexOf(diff)) } : {}),
+    };
+    setMessages([...history, answer]);
+    const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
+    const done = plan.hunks.length === 1 ? "1 Änderung eingesetzt" : `${plan.hunks.length} Änderungen eingesetzt`;
+    if (plan.failed.length)
+      toast.warning(
+        `${placed ? `${done}. ` : ""}${plan.failed.length} von ${diffs.length} Vorschlägen passten nicht zur Datei und stehen noch im Chat.`,
+      );
+    else if (placed) toast.success(done);
+    const claims = newSources(
+      before,
+      [...diffs.map((diff) => ({ file: diff.file, text: diff.replacement })), { file: "", text }],
+      sources,
+    ).slice(0, 12);
+    const count = placed ? plan.hunks.length : 0;
+    if (!claims.length) return count;
+    setChecking(true);
+    void Promise.all(claims.map((claim) => verifySource(claim)))
+      .then((checks) => {
+        setMessages((all) =>
+          all.map((m) => (m.role === "assistant" && m.content === content ? { ...m, checks } : m)),
+        );
+        const doubtful = checks.filter((check) => check.status !== "bestätigt").length;
+        if (doubtful)
+          toast.warning(
+            doubtful === 1 ? "Eine neue Quelle ist nicht bestätigt." : `${doubtful} neue Quellen sind nicht bestätigt.`,
+          );
+      })
+      .finally(() => setChecking(false));
+    return count;
+  };
+
+  // The answer arrives long after the question: by then the project may be in another mode.
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+
+  const setHunks = (hunks: Hunk[], applied: boolean) => {
+    const before = working();
+    let next = before;
+    let failed = 0;
+    for (const hunk of hunks) {
       try {
-        next = applyDiff(next, diff);
-        done += 1;
+        next = setHunk(next, hunk, applied);
       } catch {
-        /* Stays visible as a proposal the user can retry. */
+        failed++;
       }
     }
-    if (done) commit(next);
-    if (done === diffs.length)
-      toast.success(done === 1 ? "Änderung automatisch eingesetzt" : `${done} Änderungen automatisch eingesetzt`);
-    else
-      toast.warning(
-        `${diffs.length - done} von ${diffs.length} Änderungen passten nicht zur Datei und wurden nicht eingesetzt.`,
-      );
+    if (next !== before && !commit(next)) return;
+    if (failed) toast.error("Eine Stelle wurde inzwischen bearbeitet und blieb unverändert.");
+  };
+
+  /** Adds a found source, or returns the key it already has in the project. Empty when it could not be added. */
+  const citeSource = (item: LiteratureResult): string => {
+    const current = working();
+    const bib = projectBib(current);
+    const existing = parseBib(bib).find((entry) => {
+      const doi = entry.fields["doi"]?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").toLowerCase();
+      if (doi && item.doi) return doi === item.doi.toLowerCase();
+      return entry.fields["year"] === item.year && titleSimilarity(entry.fields["title"] ?? "", item.title) === 1;
+    });
+    if (existing) return existing.key;
+    const name = bibFile(current);
+    const { key, entry } = toBibTex(item, bib);
+    const old = (current[name] ?? "").trimEnd();
+    return updateFiles({ ...current, [name]: `${old}${old ? "\n\n" : ""}${entry}\n` }) ? key : "";
+  };
+
+  const patchFile = (file: string, at: number, insert: string): boolean => {
+    const current = working();
+    const source = current[file] ?? "";
+    return updateFiles({ ...current, [file]: source.slice(0, at) + insert + source.slice(at) });
+  };
+
+  /** Puts generated LaTeX at the cursor, or at the end of the document when no .tex file is open. */
+  const insertLatex = (latex: string) => {
+    const view = editor.current;
+    if (locked) {
+      updateFiles(working());
+      return;
+    }
+    if (active.endsWith(".tex") && editorVisible && view) {
+      const at = view.state.selection.main.head;
+      acceptLatex(view, active, working(), { from: at, to: at }, latex, patchFile);
+    } else {
+      const pre = preparePreamble(working(), latex);
+      if (pre.insert) patchFile(pre.file, pre.at, pre.insert);
+      const target = active.endsWith(".tex") ? active : pre.file;
+      const source = working()[target] ?? "";
+      const end = source.lastIndexOf("\\end{document}");
+      const position = end >= 0 ? end : source.length;
+      patchFile(target, position, `${position && source[position - 1] !== "\n" ? "\n" : ""}${pre.snippet}\n`);
+      pendingJump.current = { file: target, line: source.slice(0, position).split("\n").length };
+      onFile(target);
+    }
+    toast.success("LaTeX-Code eingefügt");
+  };
+
+  const contextFor = (question: string, budget: number, extra: string[]) => {
+    const view = editor.current;
+    const line =
+      view && editorVisible && active.endsWith(".tex")
+        ? view.state.doc.lineAt(view.state.selection.main.head).number
+        : undefined;
+    return buildContext(working(), {
+      active,
+      ...(line ? { line } : {}),
+      question,
+      budget,
+      pinned: [...(prefs.autoContext ? pinned : context), ...extra],
+      only: !prefs.autoContext,
+    });
   };
 
   const openLiterature = (query: string) => {
@@ -537,11 +888,16 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  const send = async (text: string, image: ImageInput | null) => {
-    if (busy) return;
+  /** Asks the AI; `extra` files join the chosen context. Returns how many edits were applied. */
+  const send = async (
+    text: string,
+    image: ImageInput | null,
+    extra: string[] = [],
+  ): Promise<number> => {
+    if (busy) return 0;
     if (!apiKey || !model) {
       setDialog("settings");
-      return;
+      return 0;
     }
     const history: Message[] = [...messages, { role: "user", content: text }];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
@@ -562,11 +918,6 @@ export default function Workspace() {
       const request = {
         mode,
         messages: history,
-        files: Object.fromEntries(
-          context
-            .filter((name) => files[name] !== undefined)
-            .map((name) => [name, files[name] ?? ""]),
-        ),
         image,
         signal: controller.signal,
         onToken: (content: string) => {
@@ -574,16 +925,19 @@ export default function Workspace() {
           if (!frame) frame = window.requestAnimationFrame(show);
         },
       };
-      await streamChat({ ...request, provider, apiKey, model });
+      const asked = history.filter((m) => m.role === "user").slice(-2);
+      const question = asked.map((m) => m.content).join("\n");
+      await streamWithContext({ ...request, provider, apiKey, model }, (budget) =>
+        contextFor(question, budget, extra),
+      );
       if (frame) window.cancelAnimationFrame(frame);
-      show();
-      applyAll(parseAssistant(latest).diffs);
+      return finishRef.current(history, latest);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();
       if (error instanceof Error && error.name === "AbortError") toast.info("Antwort gestoppt");
       else {
-        const message = error instanceof Error ? error.message : "KI-Anfrage fehlgeschlagen.";
+        const message = readableError(error, "KI-Anfrage fehlgeschlagen.");
         toast.error(message);
         setMessages((prev) =>
           prev.map((m, index) =>
@@ -597,22 +951,97 @@ export default function Workspace() {
       setBusy(false);
       abort.current = null;
     }
+    return 0;
   };
 
-  const exportZip = async () => {
+  /** Lets the AI repair errors of the real LaTeX run, then typesets again to check the result. */
+  const fixProblems = async (problems: LatexProblem[]) => {
+    const now = working();
+    const placed = problems.map((problem) => {
+      const line = currentLine(problem, now[problem.file]);
+      return line === undefined ? problem : { ...problem, line };
+    });
+    const applied = await send(
+      repairPrompt(placed, now),
+      null,
+      placed.map((problem) => problem.file),
+    );
+    if (applied) void compilePdf();
+  };
+  // The marks in the editor outlive a render, so their buttons always call the newest version.
+  const fixRef = useRef(fixProblems);
+  fixRef.current = fixProblems;
+  const pdfProblems = pdf.report?.problems;
+  const errorMarks = useMemo<ErrorMark[]>(
+    () =>
+      (pdfProblems ?? []).flatMap((problem) => {
+        const line = problem.file === active ? currentLine(problem, activeText) : undefined;
+        return line === undefined
+          ? []
+          : [
+              {
+                line,
+                message: problem.message,
+                severity: problem.severity,
+                ...(canRepair(problem) ? { onFix: () => void fixRef.current([problem]) } : {}),
+              },
+            ];
+      }),
+    [pdfProblems, active, activeText],
+  );
+
+  const exportAs = async (format: ExportFormat) => {
+    const name = title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "projekt";
     try {
-      const blob = await exportProject(files, messages);
-      await deliverFile(blob, `${title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "projekt"}.zip`);
+      let notes: string[] = [];
+      if (format === "projekt") await deliverFile(await exportProject(files, messages), `${name}.zip`);
+      else if (format === "word") {
+        const { exportDocx } = await import("@/services/docx");
+        const result = await exportDocx(files);
+        notes = result.notes;
+        await deliverFile(result.blob, `${name}.docx`);
+      } else if (format === "markdown") {
+        const { exportMarkdown } = await import("@/services/markdown");
+        const result = await exportMarkdown(files);
+        notes = result.notes;
+        await deliverFile(result.blob, result.extension === "md" ? `${name}.md` : `${name}-markdown.zip`);
+      } else {
+        const blob = await zipSubmission(buildSubmission(files, format).files);
+        await deliverFile(blob, `${name}-${format}.zip`);
+      }
+      if (notes.length) toast.warning(notes.slice(0, 3).join(" "), { duration: 12_000 });
     } catch {
       toast.error("Export fehlgeschlagen. Bitte erneut versuchen.");
     }
   };
 
+  const [importChoices, setImportChoices] = useState<ExportedProject[]>([]);
+  const [importing, setImporting] = useState(false);
+  const openImport = async (project: ExportedProject) => {
+    setImporting(true);
+    try {
+      const next = await project.load();
+      // An import opens as its own project instead of overwriting the open cloud project.
+      if (!(await cloud.detach())) return;
+      applyProject({ title: next.title, files: next.files, active: next.active, messages: [] });
+      setImportChoices([]);
+      const notice = importNotice(next);
+      if (notice) toast.warning(notice, { duration: 12_000 });
+      else toast.success("Projekt importiert");
+      if (user) void cloud.saveCurrentSoon();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Import fehlgeschlagen.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const addCitation = (item: LiteratureResult) => {
-    const { key, entry } = toBibTex(item, files["references.bib"] ?? "");
+    const current = working();
+    const { key, entry } = toBibTex(item, current["references.bib"] ?? "");
     const next: Record<string, string> = {
-      ...files,
-      "references.bib": `${files["references.bib"] ?? ""}\n\n${entry}`,
+      ...current,
+      "references.bib": `${current["references.bib"] ?? ""}\n\n${entry}`,
     };
     const target = active.endsWith(".tex") ? active : "main.tex";
     const content = next[target] ?? "";
@@ -623,8 +1052,7 @@ export default function Workspace() {
           ? content.indexOf("\\end{document}")
           : content.length;
     next[target] = `${content.slice(0, position)}\\cite{${key}}${content.slice(position)}`;
-    updateFiles(next);
-    toast.success(`Quelle ${key} eingefügt`);
+    if (updateFiles(next)) toast.success(`Quelle ${key} eingefügt`);
   };
 
   const tool = (value: string) => {
@@ -633,19 +1061,159 @@ export default function Workspace() {
     else setDialog(value);
   };
 
+  // The notification with "Rückgängig" outlives this render.
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  // Only people who may edit let the linked library write into the project on its own.
+  const library = useLibrarySync({
+    files: shown,
+    read: workingRef,
+    commit,
+    paused: locked || suggesting || !canEditProject,
+  });
+
   const importBib = (bibtex: string) => {
-    const name = files["references.bib"] !== undefined ? "references.bib" : (Object.keys(files).find((file) => file.endsWith(".bib")) ?? "references.bib");
-    const merged = mergeBib(filesRef.current[name] ?? "", bibtex);
-    if (merged.added) updateFiles({ ...filesRef.current, [name]: merged.text });
+    const current = working();
+    const name = mainBib(current);
+    const merged = mergeBib(current[name] ?? "", bibtex);
+    if (merged.added && !updateFiles({ ...current, [name]: merged.text }))
+      return { added: 0, skipped: merged.skipped };
     return { added: merged.added, skipped: merged.skipped };
   };
 
+  /** Repairs from the bibliography check, with a way back as long as those files stay untouched. */
+  const applyChecked = (next: Record<string, string>, message: string) => {
+    const before = working();
+    const changed = Object.keys(next).filter((name) => next[name] !== before[name]);
+    if (!changed.length) return;
+    if (!commit(next)) return;
+    toast.success(message, {
+      duration: 10_000,
+      action: {
+        label: "Rückgängig",
+        onClick: () => {
+          const now = workingRef.current();
+          if (changed.some((name) => now[name] !== next[name]))
+            toast.error("Die Dateien wurden inzwischen geändert.");
+          else commitRef.current({ ...now, ...Object.fromEntries(changed.map((name) => [name, before[name] ?? ""])) });
+        },
+      },
+    });
+  };
+
+  /** Lets the AI carry out a comment. Returns the changes it made, null when nothing was asked. */
+  const solveComment = async (thread: Thread): Promise<ProposedDiff[] | null> => {
+    if (!apiKey || !model) {
+      setCollabView(null);
+      setDialog("settings");
+      return null;
+    }
+    const request = commentRequest(thread, working());
+    let answer = "";
+    try {
+      await streamChat({
+        ...request,
+        mode,
+        image: null,
+        signal: new AbortController().signal,
+        onToken: (text) => {
+          answer = text;
+        },
+        provider,
+        apiKey,
+        model,
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "KI-Anfrage fehlgeschlagen.");
+      return null;
+    }
+    const { diffs, text } = parseAssistant(answer);
+    let next = working();
+    const done: ProposedDiff[] = [];
+    for (const diff of diffs) {
+      if (diff.file !== thread.file || !diff.original.trim()) continue;
+      try {
+        next = applyDiff(next, diff);
+        done.push(diff);
+      } catch {
+        /* The passage it wants to change is not there; nothing is changed for it. */
+      }
+    }
+    if (!done.length) {
+      toast.warning(
+        diffs.length
+          ? "Die Änderung der KI passte nicht zum Text. Bitte versuche es noch einmal."
+          : text.slice(0, 300) || "Die KI hat keine Änderung vorgeschlagen.",
+        { duration: 10_000 },
+      );
+      return null;
+    }
+    if (!commit(next)) return null;
+    if (done.length < diffs.length)
+      toast.warning(`${diffs.length - done.length} von ${diffs.length} Änderungen passten nicht und wurden ausgelassen.`);
+    return done;
+  };
+
+  const decide = async (item: Suggestion, accept: boolean): Promise<void> => {
+    const doc = live.docRef.current;
+    if (!doc) return;
+    if (accept && !placeSuggestions(doc, [item])[0]?.at) {
+      toast.warning("Diese Stelle wurde inzwischen geändert. Der Vorschlag passt nicht mehr.");
+      return;
+    }
+    // Decide first, so two people accepting at once do not put the text in twice.
+    const first = await collab.decide(item.id, accept ? "accepted" : "rejected");
+    if (first === false) toast.info("Darüber hat schon jemand anderes entschieden.");
+    else if (first && accept && !applySuggestion(doc, item, LOCAL))
+      toast.error(`Die Stelle wurde gerade geändert. Vorgeschlagen war: ${item.replacement}`, {
+        duration: 20_000,
+      });
+  };
+
+  const handIn = async () => {
+    const changes = draft.draft?.changes() ?? [];
+    if (!changes.length) return;
+    setHandingIn(true);
+    if (await collab.suggest(changes)) {
+      await draft.reset();
+      toast.success(
+        changes.length === 1 ? "Änderung vorgeschlagen" : `${changes.length} Änderungen vorgeschlagen`,
+      );
+    }
+    setHandingIn(false);
+  };
+
+  // A new editor whenever it has to work on another document.
+  const editorKey = useMemo(
+    () => (editorDoc ? crypto.randomUUID() : "local"),
+    [editorDoc],
+  );
   const editorPane = (
     <EditorPane
-      key={active}
+      key={`${active}:${editorKey}`}
       file={active}
-      content={files[active] ?? ""}
+      content={shown[active] ?? ""}
       onChange={(value) => updateFiles({ ...filesRef.current, [active]: value })}
+      live={
+        editorDoc
+          ? { doc: editorDoc, ...(draftDoc && live.doc ? { original: live.doc } : {}) }
+          : undefined
+      }
+      readOnly={locked}
+      modeControl={
+        cloud.projectId ? (
+          <ModeControl
+            role={live.role}
+            state={live.state}
+            suggesting={suggesting}
+            count={draft.count}
+            busy={handingIn}
+            onMode={setSuggestMode}
+            onHandIn={() => void handIn()}
+            onDiscard={() => void draft.reset()}
+          />
+        ) : null
+      }
       onView={onView}
       selected={selected}
       onSelection={setSelected}
@@ -666,28 +1234,52 @@ export default function Workspace() {
       citeOptions={citeOptions}
       labels={labels}
       onShowInPreview={(line) => {
-        setPreviewFocus({ file: active, line, nonce: Date.now() });
+        if (pdf.mode === "draft") setPreviewFocus({ file: active, line, nonce: Date.now() });
+        else if (!pdf.reveal(active, line)) toast.info("Diese Stelle steht nicht im PDF.");
         if (compact) setMobileTab("Vorschau");
       }}
       marks={marks}
-      onCursor={(cursor) => collab.announce({ file: active, ...cursor })}
+      errors={errorMarks}
+      onCursor={(cursor, anchor, head) => {
+        const place = (at: number) => editorDoc?.anchor(active, at, at).from as Json;
+        collab.announce({
+          file: active,
+          ...cursor,
+          ...(editorDoc ? { anchor: place(anchor), head: place(head) } : {}),
+        });
+      }}
       onComment={
-        cloud.projectId
+        cloud.projectId && live.role !== "viewer"
           ? (line, quote) => {
               setCommentDraft({ file: active, line, quote });
               setCollabView("comments");
             }
           : undefined
       }
+      files={shown}
+      aiReady={Boolean(apiKey && model)}
+      onAsk={(request) => askOnce({ ...request, provider, apiKey, model })}
+      onAiSettings={() => setDialog("settings")}
+      onCite={citeSource}
+      onPatch={patchFile}
     />
   );
 
+  // Shown under the chat: what a question asked right now would send along.
+  const settledFiles = useDeferredValue(shown);
+  const autoContext = useMemo(
+    () =>
+      prefs.autoContext
+        ? buildContext(settledFiles, { active, question: "", budget: contextBudget(provider), pinned })
+        : null,
+    [prefs.autoContext, settledFiles, active, provider, pinned],
+  );
   const chatPane = (
     <ChatPane
-      files={files}
-      context={context}
+      files={shown}
+      context={prefs.autoContext ? pinned : context}
       onContext={(name) =>
-        setContext((prev) =>
+        (prefs.autoContext ? setPinned : setContext)((prev) =>
           prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name],
         )
       }
@@ -705,6 +1297,22 @@ export default function Workspace() {
       apiReady={Boolean(apiKey && model)}
       onSettings={() => setDialog("settings")}
       selection={chatSelection}
+      auto={autoContext}
+      onAuto={(on) => setPrefs({ ...prefs, autoContext: on })}
+      reviewFirst={prefs.reviewFirst}
+      onReviewFirst={(on) => setPrefs({ ...prefs, reviewFirst: on })}
+      onSetHunks={setHunks}
+      onJump={(file, line) => jumpTo({ file, line })}
+      checking={checking}
+      onAddSource={(check: CiteCheck) => {
+        if (!check.record) return;
+        if (commit(addSource(working(), check.key, check.record)))
+          toast.success(`Quelle ${check.key} steht jetzt in der .bib-Datei`);
+      }}
+      onRemoveCite={(key) => {
+        if (commit(removeCitation(working(), key)))
+          toast.success(`Beleg ${key} entfernt`);
+      }}
     />
   );
 
@@ -716,14 +1324,41 @@ export default function Workspace() {
       focus={previewFocus}
       onCompile={() => {
         compile();
-        toast.success("Browser-Vorschau aktualisiert");
+        if (pdf.mode === "pdf") void compilePdf();
+        else toast.success("Browser-Vorschau aktualisiert");
       }}
       onCheck={() => {
-        setCompiled(build(filesRef.current));
+        compile();
         setDialog("layout");
       }}
-      pdfBusy={pdf.step === "working"}
-      onPdf={() => (hasPdfConsent() ? void makePdf() : setPdf({ step: "ask" }))}
+      onPdf={() => {
+        if (pdf.current && pdf.built) void savePdf(pdf.built.data);
+        else void compilePdf((built) => void savePdf(built.data));
+      }}
+      pdf={{
+        mode: pdf.mode,
+        onMode: pdf.show,
+        data: pdf.built?.data ?? null,
+        synced: Boolean(pdf.built?.sync),
+        current: pdf.current,
+        busy: pdf.busy,
+        report: pdf.report,
+        focus: pdf.focus,
+        onPick: (at) => {
+          const location = pdf.locate(at);
+          if (location) jumpTo(location);
+          else if (pdf.built?.sync)
+            toast.info("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis.");
+        },
+        onJump: (problem) =>
+          jumpTo({
+            file: problem.file,
+            line: currentLine(problem, shown[problem.file]) ?? problem.line ?? 1,
+          }),
+        onFix: (problems) => void fixProblems(problems),
+        fixing: busy,
+        onStop: () => abort.current?.abort(),
+      }}
     />
   );
 
@@ -759,7 +1394,7 @@ export default function Workspace() {
     <Sidebar
       key={literatureQuery}
       title={title}
-      onTitle={setTitle}
+      onTitle={(next) => canEditProject && setTitle(next)}
       tab={sidebarTab}
       onTab={setSidebarTab}
       files={files}
@@ -781,6 +1416,9 @@ export default function Workspace() {
       onDeleteImage={deleteImage}
       messages={messages}
       literatureQuery={literatureQuery}
+      searchRequest={searchRequest}
+      inCloud={Boolean(cloud.projectId)}
+      library={library}
     />
   );
 
@@ -849,17 +1487,22 @@ export default function Workspace() {
         </div>
         <div className="header-actions">
           <span className="session-note" role="status">
-            {cloud.status === "saving" ? (
+            {!online ? (
+              <>
+                <CloudOff size={13} />
+                Offline · lokal gespeichert
+              </>
+            ) : cloudStatus === "saving" ? (
               <>
                 <LoaderCircle size={13} className="animate-spin" />
                 Speichert…
               </>
-            ) : cloud.status === "saved" ? (
+            ) : cloudStatus === "saved" ? (
               <>
                 <Cloud size={13} />
                 In Cloud gespeichert
               </>
-            ) : cloud.status === "error" ? (
+            ) : cloudStatus === "error" ? (
               <>
                 <CloudAlert size={13} />
                 Cloud nicht erreichbar · lokal gespeichert
@@ -887,6 +1530,10 @@ export default function Workspace() {
                 <MessageSquare size={13} />
                 {openComments.length > 0 && <span>{openComments.length}</span>}
               </button>
+              <button className="privacy-button collab-button" title="Vorgeschlagene Änderungen" aria-label="Vorgeschlagene Änderungen" onClick={() => setCollabView("suggestions")}>
+                <PencilLine size={13} />
+                {suggestions.length > 0 && <span>{suggestions.length}</span>}
+              </button>
               <button className="privacy-button collab-button" title="Versionsverlauf" aria-label="Versionsverlauf" onClick={() => setCollabView("versions")}>
                 <History size={13} />
               </button>
@@ -894,7 +1541,7 @@ export default function Workspace() {
           )}
           <button className="privacy-button" onClick={() => setDialog("settings")}>
             <ShieldCheck size={13} />
-            <span>Put API Key</span>
+            <span>API-Schlüssel</span>
             <span className={apiKey ? "online-dot" : "offline-dot"} />
           </button>
           <button className="header-share" onClick={() => setDialog("share")}>
@@ -985,9 +1632,9 @@ export default function Workspace() {
         )}
       </main>
       <StudioDialogs
-        dialog={dialog}
+        dialog={dialog === "sketch" ? null : dialog}
         onClose={() => setDialog(null)}
-        files={files}
+        files={shown}
         document={compiled}
         ai={ai}
         onConfig={(next) => {
@@ -1007,11 +1654,11 @@ export default function Workspace() {
             toast.error("Diese Datei existiert bereits.");
             return;
           }
-          updateFiles({ ...files, [name]: "" });
+          if (!updateFiles({ ...files, [name]: "" })) return;
           onFile(name);
           setDialog(null);
         }}
-        onExport={() => void exportZip()}
+        onExport={exportAs}
         onConference={(format) => {
           setDialog(null);
           if (!apiKey) {
@@ -1019,14 +1666,15 @@ export default function Workspace() {
             toast.info("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen.");
           } else
             void send(
-              `Konvertiere die Präambel von main.tex für ${format}. Gib eine reviewbare diff-json Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,
+              `Konvertiere die Präambel von main.tex für ${format}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,
               null,
             );
         }}
         onLiterature={openLiterature}
         onTemplate={(template) => {
           // A template opens as its own project instead of overwriting the open cloud project.
-          void cloud.detach().then(() => {
+          void cloud.detach().then((free) => {
+            if (!free) return;
             applyProject({
               title: template.title,
               files: { ...template.files },
@@ -1038,9 +1686,11 @@ export default function Workspace() {
             if (user) void cloud.saveCurrentSoon();
           });
         }}
+        onFiles={applyChecked}
         onReset={() => {
           // A reset never overwrites a cloud project: it is detached first and stays in the cloud.
-          void cloud.detach().then(() => {
+          void cloud.detach().then((free) => {
+            if (!free) return;
             clearWorkspace();
             applyProject({
               title: DEFAULT_TITLE,
@@ -1061,21 +1711,18 @@ export default function Workspace() {
           );
         }}
       />
-      <PdfDialogs
-        state={pdf}
-        onClose={() => setPdf({ step: "idle" })}
+      <PdfConsentDialog
+        open={pdf.asking}
+        onClose={pdf.decline}
         onPrint={() => {
-          setPdf({ step: "idle" });
+          pdf.decline();
           window.print();
         }}
-        onAgree={() => {
-          savePdfConsent();
-          void makePdf();
-        }}
+        onAgree={pdf.agree}
       />
       <input
         type="file"
-        accept=".zip,.tex,.bib,.cls,.sty,.bst"
+        accept=".zip,.tex,.bib,.cls,.sty,.bst,.png,.jpg,.jpeg,.svg,.webp,.pdf,.eps"
         multiple
         className="hidden"
         ref={importInput}
@@ -1083,20 +1730,12 @@ export default function Workspace() {
         onChange={(e) => {
           const uploads = Array.from(e.target.files ?? []);
           if (!uploads.length) return;
-          void readExport(uploads)
-            .then(async (next) => {
-              // An import opens as its own project instead of overwriting the open cloud project.
-              await cloud.detach();
-              applyProject({
-                title: next.title,
-                files: next.files,
-                active: next.active,
-                messages: [],
-              });
-              const notice = skippedNotice(next.skipped);
-              if (notice) toast.warning(notice, { duration: 12_000 });
-              else toast.success("Projekt importiert");
-              if (user) void cloud.saveCurrentSoon();
+          void findProjects(uploads)
+            .then((projects) => {
+              const [only, ...more] = projects;
+              if (only && !more.length) return openImport(only);
+              setImportChoices(projects);
+              return undefined;
             })
             .catch((error) =>
               toast.error(error instanceof Error ? error.message : "Import fehlgeschlagen."),
@@ -1104,6 +1743,22 @@ export default function Workspace() {
           e.target.value = "";
         }}
       />
+      <Dialog open={importChoices.length > 0} onOpenChange={(open) => !open && setImportChoices([])}>
+        <DialogContent className="studio-dialog">
+          <DialogHeader>
+            <DialogTitle>Welches Projekt möchtest du öffnen?</DialogTitle>
+            <DialogDescription>
+              Der Export enthält {importChoices.length} Projekte. Für ein weiteres lädst du dieselbe
+              Datei später noch einmal hoch.
+            </DialogDescription>
+          </DialogHeader>
+          <ProjectPicker
+            projects={importChoices}
+            busy={importing}
+            onPick={(project) => void openImport(project)}
+          />
+        </DialogContent>
+      </Dialog>
       <div className="print-document">
         <article className="print-paper">
           <h1 dangerouslySetInnerHTML={{ __html: compiled.title }} />
@@ -1135,11 +1790,20 @@ export default function Workspace() {
         onOpenProject={(id) => void cloud.open(id).then(() => setAccountDialog(null))}
         onCreateProject={() => void cloud.create().then(() => setAccountDialog(null))}
         onRenameProject={(id, next) => {
-          if (id === cloud.projectId) setTitle(next.trim() || DEFAULT_TITLE);
+          if (id === cloud.projectId && canEditProject) setTitle(next.trim() || DEFAULT_TITLE);
           void cloud.rename(id, next);
         }}
         onDeleteProject={(id) => void cloud.remove(id)}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
+      />
+      <SketchDialog
+        open={dialog === "sketch"}
+        onClose={() => setDialog((current) => (current === "sketch" ? null : current))}
+        ready={Boolean(apiKey && model)}
+        company={PROVIDERS[provider].company}
+        onSettings={() => setDialog("settings")}
+        onAsk={(request) => askOnce({ ...request, provider, apiKey, model })}
+        onInsert={insertLatex}
       />
       <CollabPanel
         view={collabView}
@@ -1152,6 +1816,15 @@ export default function Workspace() {
         files={files}
         userId={user?.id ?? ""}
         owner={cloud.owner}
+        canEdit={live.canEdit}
+        canComment={live.role !== "viewer"}
+        canRestore={live.state === "live" && live.canEdit && !suggesting}
+        suggesting={suggesting}
+        suggestions={suggestions}
+        onDecide={decide}
+        onWithdraw={async (id) => void (await collab.withdraw(id))}
+        onSolve={locked ? undefined : solveComment}
+        onRevert={revert}
         comments={collab.comments}
         draft={commentDraft}
         onDraftDone={() => setCommentDraft(null)}
@@ -1165,8 +1838,7 @@ export default function Workspace() {
         }}
         onRestore={(restored) => {
           const nextActive = restored[active] !== undefined ? active : "main.tex";
-          filesRef.current = restored;
-          updateFiles(restored);
+          if (!updateFiles(restored)) return;
           if (nextActive !== active) onFile(nextActive);
           setCompiled(build(restored));
           setCollabView(null);

@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
   ChevronDown,
@@ -23,13 +24,15 @@ import { IMAGE_ACCEPT, isImageFile, isPrintOnlyFigure } from "@/services/assets"
 import type { OutlineItem } from "@/services/compiler";
 import {
   LITERATURE_SOURCES,
-  ZOTERO_STORAGE_KEY,
-  fetchZotero,
   searchLiterature,
   type LiteratureResult,
   type LiteratureSource,
 } from "@/services/citations";
 import type { Message } from "@/services/gemini";
+import { searchFiles } from "@/services/search";
+import { readableError } from "@/lib/readable-error";
+import { LibraryPanel } from "./LibraryPanel";
+import type { LibrarySync } from "./useLibrarySync";
 export function StudioLogo({ small = false }: { small?: boolean }) {
   return (
     <span className={small ? "studio-logo small" : "studio-logo"}>
@@ -58,7 +61,7 @@ export function Sidebar(p: {
   active: string;
   onFile: (name: string) => void;
   outline: OutlineItem[];
-  onJump: (item: OutlineItem) => void;
+  onJump: (place: { file: string; line: number }) => void;
   onSettings: () => void;
   onCollapse: () => void;
   onShare: () => void;
@@ -71,57 +74,37 @@ export function Sidebar(p: {
   onDeleteImage: (name: string) => void;
   messages: Message[];
   literatureQuery: string;
+  /** Counts the requests (shortcut) to search in all files. */
+  searchRequest: number;
+  /** True while the open project is synced with the cloud. */
+  inCloud: boolean;
+  library: LibrarySync;
 }) {
   const [filter, setFilter] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(p.searchRequest > 0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!p.searchRequest) return;
+    setSearchOpen(true);
+    searchInput.current?.focus();
+    searchInput.current?.select();
+  }, [p.searchRequest]);
+  const searched = useDeferredValue(searchOpen ? filter : "");
+  const found = useMemo(() => searchFiles(p.files, searched), [p.files, searched]);
   const [query, setQuery] = useState(p.literatureQuery);
   const [results, setResults] = useState<LiteratureResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [source, setSource] = useState<LiteratureSource>("crossref");
   const sourceLabel = LITERATURE_SOURCES.find((item) => item.id === source)?.label ?? "Crossref";
-  const [zotero, setZotero] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(ZOTERO_STORAGE_KEY) ?? "{}") as Record<string, unknown>;
-      return {
-        userId: typeof saved["userId"] === "string" ? saved["userId"] : "",
-        apiKey: typeof saved["apiKey"] === "string" ? saved["apiKey"] : "",
-      };
-    } catch {
-      return { userId: "", apiKey: "" };
-    }
-  });
-  const [zoteroOpen, setZoteroOpen] = useState(false);
-  const [zoteroBusy, setZoteroBusy] = useState(false);
-  const [zoteroNote, setZoteroNote] = useState("");
-  const importZotero = async () => {
-    setZoteroBusy(true);
-    setZoteroNote("");
-    try {
-      const bibtex = await fetchZotero(zotero.userId, zotero.apiKey);
-      try {
-        localStorage.setItem(ZOTERO_STORAGE_KEY, JSON.stringify(zotero));
-      } catch {
-        /* The connection still works for this visit. */
-      }
-      const { added, skipped } = p.onImportBib(bibtex);
-      setZoteroNote(
-        added
-          ? `${added} Einträge aus Zotero übernommen${skipped ? `, ${skipped} waren schon da` : ""}.`
-          : skipped
-            ? "Alle Einträge aus Zotero sind schon in der Literaturdatei."
-            : "Die Zotero-Bibliothek enthält keine Einträge.",
-      );
-    } catch (e) {
-      setZoteroNote(e instanceof Error ? e.message : "Zotero-Import fehlgeschlagen.");
-    } finally {
-      setZoteroBusy(false);
-    }
-  };
-  const [folderOpen, setFolderOpen] = useState(true);
+  const [closedFolders, setClosedFolders] = useState<string[]>([]);
   const imageInput = useRef<HTMLInputElement>(null);
-  const matches = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
+  const matches = (name: string) =>
+    !searchOpen || name.toLowerCase().includes(filter.trim().toLowerCase());
   const sources = Object.keys(p.files).filter((name) => !isImageFile(name));
+  const folders = [
+    ...new Set(sources.filter((f) => f.includes("/")).map((f) => f.slice(0, f.lastIndexOf("/")))),
+  ].sort();
   const images = Object.keys(p.files).filter(isImageFile);
   const search = async () => {
     if (!query.trim()) return;
@@ -130,7 +113,7 @@ export function Sidebar(p: {
     try {
       setResults(await searchLiterature(query, source));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Suche fehlgeschlagen.");
+      setError(readableError(e, "Suche fehlgeschlagen."));
     } finally {
       setBusy(false);
     }
@@ -176,8 +159,13 @@ export function Sidebar(p: {
           <>
             <button
               className="icon-button"
-              aria-label="Dateien durchsuchen"
-              onClick={() => setSearchOpen(!searchOpen)}
+              aria-label="In allen Dateien suchen"
+              title="In allen Dateien suchen (⌘⇧F · Strg+Umschalt+F)"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                setSearchOpen(!searchOpen);
+                setFilter("");
+              }}
             >
               <Search size={13} />
             </button>
@@ -212,9 +200,16 @@ export function Sidebar(p: {
           <>
             {searchOpen && (
               <input
+                ref={searchInput}
+                autoFocus
                 className="field file-search"
-                aria-label="Dateien filtern"
-                placeholder="Datei suchen …"
+                aria-label="In allen Dateien suchen"
+                placeholder="Text oder Dateiname …"
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  setSearchOpen(false);
+                  setFilter("");
+                }}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
@@ -233,17 +228,29 @@ export function Sidebar(p: {
                     {p.active === name && <span className="active-file-dot" />}
                   </button>
                 ))}
-              {sources.some((f) => f.includes("/")) && (
-                <>
-                  <button className="tree-folder" onClick={() => setFolderOpen(!folderOpen)}>
-                    {folderOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <Folder size={14} />
-                    chapters
-                  </button>
-                  {folderOpen &&
-                    sources
-                      .filter((f) => f.includes("/") && matches(f))
-                      .map((name) => (
+              {folders.map((folder) => {
+                const inside = sources.filter(
+                  (f) => f.slice(0, Math.max(0, f.lastIndexOf("/"))) === folder && matches(f),
+                );
+                const open = !closedFolders.includes(folder);
+                if (!inside.length) return null;
+                return (
+                  <Fragment key={folder}>
+                    <button
+                      className="tree-folder"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setClosedFolders((list) =>
+                          open ? [...list, folder] : list.filter((name) => name !== folder),
+                        )
+                      }
+                    >
+                      {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                      <Folder size={14} />
+                      {folder}
+                    </button>
+                    {open &&
+                      inside.map((name) => (
                         <button
                           key={name}
                           className={`tree-file nested ${p.active === name ? "active" : ""}`}
@@ -253,8 +260,9 @@ export function Sidebar(p: {
                           <span>{name.split("/").pop()}</span>
                         </button>
                       ))}
-                </>
-              )}
+                  </Fragment>
+                );
+              })}
               {images.filter(matches).map((name) => (
                 <div className="tree-image" key={name}>
                   {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
@@ -277,7 +285,7 @@ export function Sidebar(p: {
                   </button>
                 </div>
               ))}
-              {images.length === 0 && (
+              {images.length === 0 && !filter && (
                 <button
                   className="tree-placeholder"
                   title="Bild hochladen (PNG, JPG, SVG, WebP)"
@@ -288,6 +296,34 @@ export function Sidebar(p: {
                 </button>
               )}
             </div>
+            {searched.trim().length > 1 && (
+              <div className="search-results">
+                <p className="search-summary" role="status">
+                  {found.total
+                    ? `${found.total} Treffer in ${found.files} ${found.files === 1 ? "Datei" : "Dateien"}${
+                        found.total > found.hits.length ? `, die ersten ${found.hits.length} werden gezeigt` : ""
+                      }`
+                    : "Kein Treffer im Text."}
+                </p>
+                {found.hits.map((hit, index) => (
+                  <Fragment key={index}>
+                    {found.hits[index - 1]?.file !== hit.file && (
+                      <p className="search-file" title={hit.file}>
+                        {hit.file}
+                      </p>
+                    )}
+                    <button className="search-hit" onClick={() => p.onJump(hit)}>
+                      <span>{hit.line}</span>
+                      <code>
+                        {hit.before}
+                        <mark>{hit.match}</mark>
+                        {hit.after}
+                      </code>
+                    </button>
+                  </Fragment>
+                ))}
+              </div>
+            )}
           </>
         )}
         {p.tab === "Chats" && (
@@ -357,7 +393,10 @@ export function Sidebar(p: {
             <p className="literature-hint">Suchbegriffe werden an {sourceLabel} gesendet.</p>
             {error && <p className="error-text">{error}</p>}
             {results.map((item, i) => (
-              <div className="literature-result" key={`${item.doi}-${item.arxiv ?? item.pmid ?? ""}-${i}`}>
+              <div
+                className="literature-result"
+                key={`${item.doi}-${item.arxiv ?? item.pmid ?? ""}-${i}`}
+              >
                 <h4>{item.title}</h4>
                 <p>{item.authors}</p>
                 <span>
@@ -376,7 +415,11 @@ export function Sidebar(p: {
                   </a>
                 )}
                 {item.pmid && (
-                  <a href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`} target="_blank" rel="noreferrer">
+                  <a
+                    href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     PubMed
                     <ArrowUpRight size={11} />
                   </a>
@@ -394,53 +437,7 @@ export function Sidebar(p: {
                 <span>Finde Literatur und übernimm echte Quellen in dein Paper.</span>
               </div>
             )}
-            <div className="sidebar-section-label">ZOTERO</div>
-            {zoteroOpen ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void importZotero();
-                }}
-              >
-                <input
-                  className="field"
-                  aria-label="Zotero-Benutzer-ID"
-                  placeholder="Benutzer-ID (Ziffern)"
-                  inputMode="numeric"
-                  value={zotero.userId}
-                  onChange={(e) => setZotero({ ...zotero, userId: e.target.value })}
-                />
-                <input
-                  className="field"
-                  type="password"
-                  autoComplete="off"
-                  aria-label="Zotero-Schlüssel"
-                  placeholder="Zotero-Schlüssel (Lesezugriff)"
-                  value={zotero.apiKey}
-                  onChange={(e) => setZotero({ ...zotero, apiKey: e.target.value })}
-                />
-                <button
-                  className="primary-button full-width"
-                  disabled={zoteroBusy || !zotero.userId.trim() || !zotero.apiKey.trim()}
-                >
-                  {zoteroBusy ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
-                  Bibliothek in .bib übernehmen
-                </button>
-                <p className="literature-hint">
-                  ID und Schlüssel findest du in Zotero unter{" "}
-                  <a href="https://www.zotero.org/settings/keys" target="_blank" rel="noreferrer">
-                    Einstellungen → Sicherheit
-                  </a>
-                  . Beides bleibt nur in diesem Browser; die Bibliothek wird direkt von Zotero geladen.
-                </p>
-              </form>
-            ) : (
-              <button className="secondary-button full-width" onClick={() => setZoteroOpen(true)}>
-                <BookOpen size={13} />
-                Zotero-Bibliothek verbinden
-              </button>
-            )}
-            {zoteroNote && <p className="literature-hint" role="status">{zoteroNote}</p>}
+            <LibraryPanel sync={p.library} files={p.files} onImportBib={p.onImportBib} />
           </div>
         )}
       </div>
@@ -470,10 +467,12 @@ export function Sidebar(p: {
       <div className="sidebar-bottom">
         <span className="local-badge">
           <span className="online-dot" />
-          Lokales Projekt
+          {p.inCloud ? "Cloud-Projekt" : "Lokales Projekt"}
         </span>
-        <ShieldCheck size={13} />
-        <span className="user-avatar">AW</span>
+        <Link to="/datenschutz" className="privacy-link">
+          <ShieldCheck size={13} />
+          Datenschutz
+        </Link>
       </div>
     </aside>
   );

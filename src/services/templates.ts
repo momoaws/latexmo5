@@ -1,10 +1,18 @@
-/** Starting points in German for theses and term papers; every one is a complete project. */
+import { PUBLISHER_TEMPLATES } from "./templates-publishers";
+import { UNIVERSITY_TEMPLATES } from "./templates-universities";
+
+export const TEMPLATE_GROUPS = ["Allgemein", "Hochschule", "Verlag"] as const;
+
+/** Starting points for theses, term papers and papers; every one is a complete project. */
 export type Template = {
   id: string;
+  group: (typeof TEMPLATE_GROUPS)[number];
   name: string;
   description: string;
   title: string;
   files: Record<string, string>;
+  /** Where the layout comes from. */
+  source?: { label: string; url: string };
 };
 
 const BIB = String.raw`@book{eco2020,
@@ -125,35 +133,10 @@ Beantworte die Forschungsfrage und zeige, welche Fragen offen bleiben.
   "references.bib": BIB,
 });
 
-/** Unofficial starting points: the general thesis with the university's name on the title page. */
-const UNIVERSITIES = [
-  { id: "tum", name: "Technische Universität München", unit: "TUM School · Lehrstuhl" },
-  { id: "lmu", name: "Ludwig-Maximilians-Universität München", unit: "Fakultät · Institut oder Lehrstuhl" },
-  { id: "rwth", name: "RWTH Aachen University", unit: "Fakultät · Lehrstuhl oder Institut" },
-  { id: "hu-berlin", name: "Humboldt-Universität zu Berlin", unit: "Fakultät · Institut" },
-  { id: "heidelberg", name: "Ruprecht-Karls-Universität Heidelberg", unit: "Fakultät · Institut" },
-] as const;
-
-const universityTemplates: Template[] = UNIVERSITIES.map((university) => {
-  const files = thesis("Abschlussarbeit", "zur Erlangung des akademischen Grades Bachelor of Science (B.\\,Sc.)");
-  return {
-    id: `uni-${university.id}`,
-    name: `Abschlussarbeit · ${university.name}`,
-    description:
-      "Titelblatt mit Hochschulnamen vorausgefüllt, Grad anpassbar. Inoffiziell – Vorgaben von Prüfungsamt und Lehrstuhl prüfen.",
-    title: `Abschlussarbeit ${university.name}`,
-    files: {
-      ...files,
-      "main.tex": (files["main.tex"] ?? "")
-        .replace("Name der Hochschule", university.name)
-        .replace("Fakultät · Institut oder Lehrstuhl", university.unit),
-    },
-  };
-});
-
 const GENERAL_TEMPLATES: Template[] = [
   {
     id: "bachelor",
+    group: "Allgemein",
     name: "Bachelorarbeit",
     description: "Titelblatt mit Gutachten, Zusammenfassung, Kapitel in eigenen Dateien, eidesstattliche Erklärung.",
     title: "Bachelorarbeit",
@@ -161,6 +144,7 @@ const GENERAL_TEMPLATES: Template[] = [
   },
   {
     id: "master",
+    group: "Allgemein",
     name: "Masterarbeit",
     description: "Wie die Bachelorarbeit, mit Mastergrad auf dem Titelblatt.",
     title: "Masterarbeit",
@@ -168,6 +152,7 @@ const GENERAL_TEMPLATES: Template[] = [
   },
   {
     id: "dissertation",
+    group: "Allgemein",
     name: "Dissertation",
     description: "Monografie mit Titelblatt, Verzeichnissen, Kapiteln und Erklärung.",
     title: "Dissertation",
@@ -175,6 +160,7 @@ const GENERAL_TEMPLATES: Template[] = [
   },
   {
     id: "hausarbeit",
+    group: "Allgemein",
     name: "Haus- oder Seminararbeit",
     description: "Kurze Arbeit in einer Datei: Titelblatt, Gliederung, Literatur, Erklärung.",
     title: "Hausarbeit",
@@ -226,6 +212,7 @@ als die angegebenen Quellen und Hilfsmittel benutzt habe.
   },
   {
     id: "expose",
+    group: "Allgemein",
     name: "Exposé",
     description: "Vorhaben auf wenigen Seiten: Fragestellung, Forschungsstand, Methode, Zeitplan.",
     title: "Exposé",
@@ -275,4 +262,8 @@ Wie wird die Frage beantwortet, und welche Daten oder Quellen werden genutzt?
   },
 ];
 
-export const TEMPLATES: Template[] = [...GENERAL_TEMPLATES, ...universityTemplates];
+export const TEMPLATES: Template[] = [
+  ...GENERAL_TEMPLATES,
+  ...UNIVERSITY_TEMPLATES,
+  ...PUBLISHER_TEMPLATES,
+];

@@ -38,7 +38,7 @@ export async function exportProject(
   zip.file(
     "review_notes.md",
     messages
-      .map((m) => `## ${m.role === "user" ? "Frage" : "KI-Review"}\n\n${m.content}`)
+      .map((m) => `## ${m.role === "user" ? "Frage" : "KI-Antwort"}\n\n${m.content}`)
       .join("\n\n"),
   );
   zip.file(

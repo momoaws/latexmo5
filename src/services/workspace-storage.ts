@@ -1,11 +1,16 @@
 import { PROVIDER_IDS, isProvider, type ProviderId } from "./ai";
 import { isImageDataUrl, isImageFile, splitFiles } from "./assets";
+import { readImages, removeImages, writeImages } from "./asset-store";
 import type { CloudLink } from "./cloud";
 import type { Message } from "./gemini";
 
 export const WORKSPACE_STORAGE_KEY = "latex-studio-workspace";
 /** Images are kept under their own key so typing never rewrites megabytes of image data. */
 export const ASSETS_STORAGE_KEY = "latex-studio-assets";
+/** Where the images are when they are not under their own key: "db" (IndexedDB) or "lost". */
+export const ASSETS_PLACE_KEY = "latex-studio-assets-place";
+/** Above this many characters images move to IndexedDB, so the text always has room to be saved. */
+const LOCAL_IMAGES_LIMIT = 2_000_000;
 /** The visitor's own AI keys: kept in this browser only, never sent to the cloud database. */
 export const GEMINI_STORAGE_KEY = "latex-studio-gemini";
 export const CLOUD_LINK_STORAGE_KEY = "latex-studio-cloud-link";
@@ -62,18 +67,21 @@ export function loadWorkspace(): Partial<SavedWorkspace> | null {
   }
 }
 
-function loadAssets(): Record<string, string> {
+function toImages(value: unknown): Record<string, string> {
   const images: Record<string, string> = {};
+  if (isRecord(value))
+    for (const [name, data] of Object.entries(value))
+      if (isImageFile(name) && typeof data === "string" && isImageDataUrl(data)) images[name] = data;
+  return images;
+}
+
+function loadAssets(): Record<string, string> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(ASSETS_STORAGE_KEY) ?? "{}");
-    if (isRecord(parsed))
-      for (const [name, value] of Object.entries(parsed))
-        if (isImageFile(name) && typeof value === "string" && isImageDataUrl(value))
-          images[name] = value;
+    return toImages(JSON.parse(localStorage.getItem(ASSETS_STORAGE_KEY) ?? "{}"));
   } catch {
     /* Damaged image data must not block the text project. */
+    return {};
   }
-  return images;
 }
 
 /** Saves the text project (never the images, see saveAssets). False when the browser refused. */
@@ -107,6 +115,76 @@ export function saveAssets(files: Record<string, string>): boolean {
   }
 }
 
+function setAssetsPlace(place: "db" | "lost" | null): void {
+  try {
+    if (place) localStorage.setItem(ASSETS_PLACE_KEY, place);
+    else localStorage.removeItem(ASSETS_PLACE_KEY);
+  } catch {
+    /* Without storage there is nothing to find again. */
+  }
+}
+
+let assetQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves the uploaded images: small sets in localStorage, where the next visit reads them at once,
+ * larger ones in IndexedDB. Calls are queued so an older set never overwrites a newer one.
+ * False when the browser could keep them nowhere.
+ */
+export function storeAssets(files: Record<string, string>): Promise<boolean> {
+  const { images } = splitFiles(files);
+  const next = assetQueue.then(async () => {
+    const size = Object.values(images).reduce((sum, data) => sum + data.length, 0);
+    if (size <= LOCAL_IMAGES_LIMIT && saveAssets(images)) {
+      const moved = assetsElsewhere();
+      setAssetsPlace(null);
+      if (moved) await removeImages().catch(() => undefined);
+      return true;
+    }
+    try {
+      await writeImages(images);
+      setAssetsPlace("db");
+      localStorage.removeItem(ASSETS_STORAGE_KEY);
+      return true;
+    } catch {
+      const saved = saveAssets(images);
+      setAssetsPlace(saved ? null : "lost");
+      return saved;
+    }
+  });
+  assetQueue = next;
+  return next;
+}
+
+/** True when loadWorkspace could not return the project's images and loadStoredAssets has to. */
+export function assetsElsewhere(): boolean {
+  try {
+    return localStorage.getItem(ASSETS_PLACE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The images kept in IndexedDB, or null when they could not be saved or read. */
+export async function loadStoredAssets(): Promise<Record<string, string> | null> {
+  try {
+    if (localStorage.getItem(ASSETS_PLACE_KEY) !== "db") return null;
+    const stored = await readImages();
+    return stored === undefined ? null : toImages(stored);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Makes the next cloud sync take missing files from the cloud. Without this a project whose images
+ * could not be read back would be saved without them, deleting them for everyone.
+ */
+export function distrustCloudLink(): void {
+  const link = loadCloudLink();
+  if (link) saveCloudLink({ ...link, syncedAt: new Date(0).toISOString() });
+}
+
 export function clearWorkspace(): void {
   try {
     localStorage.removeItem(ASSETS_STORAGE_KEY);
@@ -138,6 +216,32 @@ export function saveLayout(layout: SavedLayout): void {
     localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout));
   } catch {
     /* Layout stays usable without storage. */
+  }
+}
+
+/** How the assistant works with the project: what it reads and when its edits go in. */
+export type AiPrefs = { autoContext: boolean; reviewFirst: boolean };
+const AI_PREFS_STORAGE_KEY = "latex-studio-ai-prefs";
+
+export function loadAiPrefs(): AiPrefs {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(AI_PREFS_STORAGE_KEY) ?? "{}");
+    if (isRecord(parsed))
+      return {
+        autoContext: parsed["autoContext"] !== false,
+        reviewFirst: parsed["reviewFirst"] === true,
+      };
+  } catch {
+    /* The defaults work without storage. */
+  }
+  return { autoContext: true, reviewFirst: false };
+}
+
+export function saveAiPrefs(prefs: AiPrefs): void {
+  try {
+    localStorage.setItem(AI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    /* The choice still holds for this visit. */
   }
 }
 

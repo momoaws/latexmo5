@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   Check,
   ChevronDown,
@@ -33,10 +34,12 @@ import {
   fetchModels,
   type ProviderId,
 } from "@/services/ai";
+import { readableError } from "@/lib/readable-error";
 import type { AiConfig } from "@/services/workspace-storage";
-import { checkSource, scanCitations, verifyDoi, type SourceCheck } from "@/services/citations";
-import { parseBib } from "@/services/bibliography";
-import { TEMPLATES, type Template } from "@/services/templates";
+import { scanCitations, verifyDoi } from "@/services/citations";
+import { BibliographyCheck } from "./BibliographyCheck";
+import { ExportPanel, type ExportFormat } from "./ExportPanel";
+import { TEMPLATES, TEMPLATE_GROUPS, type Template } from "@/services/templates";
 import type { CompiledDocument } from "@/services/compiler";
 export function StudioDialogs(p: {
   dialog: string | null;
@@ -46,44 +49,18 @@ export function StudioDialogs(p: {
   ai: AiConfig;
   onConfig: (config: AiConfig) => void;
   onNewFile: (name: string) => void;
-  onExport: () => void;
+  onExport: (format: ExportFormat) => Promise<void>;
   onConference: (format: string) => void;
   onLiterature: (q: string) => void;
   onRepair: (issues: string[]) => void;
   onReset: () => void;
   onTemplate: (template: Template) => void;
+  /** Takes over a repaired bibliography; the message says what changed. */
+  onFiles: (files: Record<string, string>, message: string) => void;
 }) {
   const [template, setTemplate] = useState<Template | null>(null);
-  const [checks, setChecks] = useState<Record<string, SourceCheck | "läuft">>({});
-  const [checking, setChecking] = useState(false);
-  const entries = parseBib(
-    Object.entries(p.files)
-      .filter(([name]) => name.endsWith(".bib"))
-      .map(([, text]) => text)
-      .join("\n"),
-  );
-  /** Looks every bibliography entry up, one after the other (the registers ask for polite use). */
-  const checkAll = async () => {
-    setChecking(true);
-    setChecks({});
-    for (const entry of entries) {
-      setChecks((prev) => ({ ...prev, [entry.key]: "läuft" }));
-      let result: SourceCheck;
-      try {
-        result = await checkSource(entry);
-      } catch (e) {
-        result = {
-          status: "nicht prüfbar",
-          detail: e instanceof Error ? e.message : "Prüfung momentan nicht möglich.",
-        };
-      }
-      setChecks((prev) => ({ ...prev, [entry.key]: result }));
-    }
-    setChecking(false);
-  };
+  const [group, setGroup] = useState<Template["group"]>("Allgemein");
   const chosen = template;
-  const done = Object.values(checks).filter((check): check is SourceCheck => check !== "läuft");
-  const doubtful = done.filter((check) => check.status === "nicht gefunden" || check.status === "abweichend");
   const [provider, setChoice] = useState<ProviderId>(p.ai.provider);
   const [key, setKey] = useState(p.ai.keys[provider] ?? "");
   const [model, setModel] = useState(p.ai.models[provider] ?? "");
@@ -125,7 +102,7 @@ export function StudioDialogs(p: {
       if (!available.length)
         setError("Keine unterstützten Modelle gefunden. Eigene Modell-ID eingeben.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Verbindung fehlgeschlagen.");
+      setError(readableError(e, "Verbindung fehlgeschlagen."));
     } finally {
       setLoading(false);
     }
@@ -139,20 +116,20 @@ export function StudioDialogs(p: {
     newfile: "Neue Datei",
     firewall: "Zitations-Firewall",
     conference: "Konferenz-Konverter",
-    layout: "Layout-Check",
-    templates: "Vorlagen für deutsche Hochschulen",
+    layout: "Layout prüfen",
+    templates: "Vorlagen",
   };
   const descriptions: Record<string, string> = {
     settings:
       "Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext.",
-    share: "Nimm alle Quellen und Review-Notizen mit — ohne Lock-in.",
-    export: "Alle LaTeX-Dateien, Literatur und Review-Notizen als portables ZIP.",
+    share: "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.",
+    export: "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.",
     newfile: "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.",
-    firewall: "Deterministische Quellenprüfung über alle LaTeX-Dateien.",
+    firewall: "Prüft Zitate im Text und jeden Eintrag der Literaturdatei.",
     conference:
       "Lass eine neue Präambel vorschlagen und prüfe die Änderungen, bevor du sie übernimmst.",
     templates:
-      "Eine Vorlage öffnet sich als neues Projekt. Allgemeine Vorlagen nach üblichen deutschen Vorgaben – bitte mit den Richtlinien deines Instituts abgleichen.",
+      "Eine Vorlage öffnet sich als neues Projekt. Hochschulvorlagen folgen veröffentlichten Vorgaben, sind aber nicht offiziell. Bitte mit deiner Betreuung abgleichen.",
     layout:
       "Statische Prüfung des Quelltexts und der Browser-Vorschau. Keine vollständige TeX-Diagnose.",
   };
@@ -163,7 +140,13 @@ export function StudioDialogs(p: {
         if (!open) p.onClose();
       }}
     >
-      <DialogContent className="studio-dialog">
+      <DialogContent
+        className="studio-dialog"
+        onInteractOutside={(e) => {
+          // "Rückgängig" in a notification must not close the dialog it belongs to.
+          if (e.target instanceof Element && e.target.closest("[data-sonner-toaster]")) e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <div className="dialog-symbol">
             {p.dialog === "settings" ? (
@@ -264,17 +247,18 @@ export function StudioDialogs(p: {
             <div className="privacy-note">
               <ShieldCheck size={17} />
               <div>
-                <strong>BYOK · Schlüssel nur in diesem Browser</strong>
+                <strong>Eigener Schlüssel · nur in diesem Browser</strong>
                 <p>
                   Der Schlüssel wird nur lokal in diesem Browser gespeichert und nie in die Cloud
                   übertragen – auch nicht, wenn du angemeldet bist. „Verbindung entfernen“ löscht
-                  ihn. Nur aktivierte Kontextdateien,
-                  Gesprächsnachrichten und ausdrücklich angehängte Bilder werden beim Senden an
-                  {" "}{current.company} übertragen.
+                  ihn. Beim Senden gehen deine Nachricht, markierter Text, angehängte Bilder und der
+                  Kontext an {current.company}. Im automatischen Kontext sind das passende
+                  Abschnitte aus allen .tex-Dateien, die Gliederung und die Literaturliste; unter
+                  dem Chat steht, was mitgeht, und du kannst dort auf eigene Auswahl umstellen.
                 </p>
                 <p>
-                  EU-Verarbeitung und Zero-Data-Retention sind nicht verifiziert und werden hier
-                  nicht zugesichert.
+                  Eine Verarbeitung in der EU wird nicht zugesichert.{" "}
+                  <Link to="/datenschutz">Was mit deinen Daten passiert, je Anbieter</Link>
                 </p>
               </div>
             </div>
@@ -284,7 +268,7 @@ export function StudioDialogs(p: {
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
               />
-              Ich möchte den ausgewählten Kontext bei KI-Anfragen an {current.company} senden.
+              Ich möchte den automatisch oder von mir gewählten Kontext bei KI-Anfragen an {current.company} senden.
             </label>
             {error && <p className="error-text">{error}</p>}
             <div className="dialog-actions">
@@ -350,14 +334,7 @@ export function StudioDialogs(p: {
         )}
         {(p.dialog === "share" || p.dialog === "export") && (
           <>
-            <div className="export-summary">
-              <FilePlus2 size={23} />
-              <div>
-                <strong>Vollständiges Projekt</strong>
-                <p>{Object.keys(p.files).length} Quelldateien + review_notes.md</p>
-              </div>
-              <span className="zip-badge">.ZIP</span>
-            </div>
+            <ExportPanel files={p.files} onExport={p.onExport} />
             <div className="privacy-note">
               <Info size={16} />
               <div>
@@ -369,10 +346,6 @@ export function StudioDialogs(p: {
                 </p>
               </div>
             </div>
-            <button className="primary-button full-width" onClick={p.onExport}>
-              <Download size={15} />
-              ZIP herunterladen
-            </button>
             <button className="secondary-button full-width" onClick={() => window.print()}>
               Vorschau drucken / als PDF speichern
             </button>
@@ -394,7 +367,7 @@ export function StudioDialogs(p: {
                 className="field"
                 autoFocus
                 aria-label="Neuer Dateiname"
-                placeholder="chapters/diskussion.tex"
+                placeholder="kapitel/diskussion.tex"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -474,80 +447,30 @@ export function StudioDialogs(p: {
               ))}
               {!citations.length && <p>Keine Zitationen im Projekt gefunden.</p>}
             </div>
-            <div className="reset-section">
-              <div>
-                <strong>Gibt es jede Quelle wirklich?</strong>
-                <p>
-                  Schlägt alle {entries.length} Einträge der Literaturdatei bei Crossref und arXiv
-                  nach: Kennung (DOI, arXiv-Nummer) und Titel müssen zusammenpassen. Dazu werden
-                  Titel, Erstautor und Kennungen an diese Dienste gesendet.
-                </p>
-              </div>
-              <button
-                className="primary-button full-width"
-                disabled={checking || !entries.length}
-                onClick={() => void checkAll()}
-              >
-                {checking ? <LoaderCircle size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-                {checking ? `Prüfe ${Object.keys(checks).length} von ${entries.length} …` : "Alle Quellen prüfen"}
-              </button>
-              {done.length > 0 && !checking && (
-                <div className="firewall-summary">
-                  <span className="verified-tag">
-                    <Check size={12} />
-                    {done.filter((check) => check.status === "bestätigt").length} bestätigt
-                  </span>
-                  <span className={doubtful.length ? "warning-tag" : "verified-tag"}>
-                    <ShieldAlert size={12} />
-                    {doubtful.length} fraglich
-                  </span>
-                </div>
-              )}
-              <div className="citation-list">
-                {entries.map((entry) => {
-                  const check = checks[entry.key];
-                  if (!check) return null;
-                  const bad = check !== "läuft" && (check.status === "nicht gefunden" || check.status === "abweichend");
-                  return (
-                    <div className="citation-row" key={entry.key}>
-                      <div className="citation-key">
-                        {check === "läuft" ? (
-                          <LoaderCircle size={16} className="animate-spin" />
-                        ) : bad ? (
-                          <ShieldAlert size={16} className="removed" />
-                        ) : check.status === "bestätigt" ? (
-                          <ShieldCheck size={16} className="added" />
-                        ) : (
-                          <Info size={16} />
-                        )}
-                        <strong>{entry.key}</strong>
-                      </div>
-                      {check !== "läuft" && (
-                        <span className={bad ? "missing-label" : "bib-label"}>
-                          {check.status === "bestätigt"
-                            ? "Bestätigt"
-                            : check.status === "abweichend"
-                              ? "Kennung passt nicht zum Titel"
-                              : check.status === "nicht gefunden"
-                                ? "Nicht gefunden"
-                                : "Nicht prüfbar"}{" "}
-                          · {check.detail}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <p className="field-hint">
-              Eine bestätigte Quelle existiert – ob sie deine Aussage belegt, musst du selbst prüfen.
-            </p>
+            <BibliographyCheck files={p.files} onFiles={p.onFiles} />
           </>
         )}
         {p.dialog === "templates" && (
           <>
+            <div className="auth-tabs template-tabs" role="tablist" aria-label="Art der Vorlage">
+              {TEMPLATE_GROUPS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={group === name}
+                  className={group === name ? "active" : ""}
+                  onClick={() => {
+                    setGroup(name);
+                    setTemplate(null);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
             <div className="citation-list">
-              {TEMPLATES.map((template) => (
+              {TEMPLATES.filter((template) => template.group === group).map((template) => (
                 <button
                   key={template.id}
                   className={template.id === chosen?.id ? "template-card active" : "template-card"}
@@ -559,6 +482,15 @@ export function StudioDialogs(p: {
                 </button>
               ))}
             </div>
+            {chosen?.source && (
+              <p className="field-hint">
+                Grundlage:{" "}
+                <a href={chosen.source.url} target="_blank" rel="noreferrer">
+                  {chosen.source.label}
+                  <ExternalLink size={11} />
+                </a>
+              </p>
+            )}
             <button
               className="primary-button full-width"
               disabled={!chosen}
@@ -588,10 +520,10 @@ export function StudioDialogs(p: {
                     {f === "IEEE"
                       ? "Technik & Informatik"
                       : f === "NeurIPS"
-                        ? "Machine Learning"
+                        ? "Maschinelles Lernen"
                         : f === "APA"
                           ? "Psychologie & Sozialforschung"
-                          : "Computer Science"}
+                          : "Informatik"}
                   </span>
                 </button>
               ))}

@@ -1,3 +1,6 @@
+import type { Hunk } from "./changes";
+import type { CiteCheck, ClaimedSource } from "./cite-guard";
+
 export type ProposedDiff = {
   file: string;
   title: string;
@@ -5,7 +8,36 @@ export type ProposedDiff = {
   replacement: string;
   reason: string;
 };
-export type Message = { role: "user" | "assistant"; content: string };
+export type Message = {
+  role: "user" | "assistant";
+  content: string;
+  /** What the edits of this answer change in the files, place by place. */
+  changes?: Hunk[];
+  /** Positions of the edits in the answer that did not fit the files. */
+  failed?: number[];
+  /** Look-ups of the sources this answer brought in. */
+  checks?: CiteCheck[];
+};
+
+/** A refused request; the status tells whether a shorter one could still work. */
+export class AiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function refused(label: string, response: Response, image: boolean): Promise<AiError> {
+  const detail = await response.text().catch(() => "");
+  const hint =
+    image && [400, 404, 415, 422].includes(response.status)
+      ? "Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Gemini."
+      : "Modell, Schlüssel und Kontingent prüfen.";
+  return new AiError(`${label}-Anfrage fehlgeschlagen (${response.status}). ${hint}`, response.status, detail);
+}
 export type ImageInput = { mimeType: string; data: string };
 
 const DIFF_KEYS = ["file", "title", "original", "replacement", "reason"];
@@ -30,13 +62,41 @@ export function parseAssistant(text: string): {
   text: string;
   suggestions: string[];
   diffs: ProposedDiff[];
+  /** Details the model gives about sources it cites; unverified. */
+  sources: ClaimedSource[];
+  /** The answer stopped in the middle of an edit. */
+  incomplete: boolean;
 } {
   const suggestions: string[] = [];
   const diffs: ProposedDiff[] = [];
+  const sources: ClaimedSource[] = [];
   /** Keeps an edit or a list of follow-up questions; false for anything else. */
   const take = (value: string): boolean => {
     try {
       const data: unknown = JSON.parse(value);
+      const claimed = Array.isArray(data)
+        ? data
+        : typeof data === "object" && data !== null
+          ? (data as Record<string, unknown>)["sources"]
+          : null;
+      if (Array.isArray(claimed) && claimed.some((v) => typeof v === "object" && v !== null && "key" in v)) {
+        for (const item of claimed as Array<Record<string, unknown> | null>) {
+          const field = (name: string) => {
+            const content = item?.[name];
+            return typeof content === "string" || typeof content === "number" ? String(content) : "";
+          };
+          if (field("key"))
+            sources.push({
+              key: field("key"),
+              title: field("title"),
+              author: field("author"),
+              year: field("year"),
+              doi: field("doi"),
+              arxiv: field("arxiv"),
+            });
+        }
+        return true;
+      }
       const list = Array.isArray(data)
         ? data
         : typeof data === "object" && data !== null
@@ -59,25 +119,29 @@ export function parseAssistant(text: string): {
     return false;
   };
   let cleaned = text.replace(
-    /```(suggestions-json|diff-json|json)?\s*([\s\S]*?)```/g,
+    /```(suggestions-json|diff-json|sources-json|json)?\s*([\s\S]*?)```/g,
     (block, type: string | undefined, value: string) =>
-      take(value) || type === "suggestions-json" || type === "diff-json" ? "" : block,
+      take(value) || (type && type !== "json") ? "" : block,
   );
   // Some models leave out the fence and write the edit as plain JSON in the answer.
   let from = 0;
-  while ((from = cleaned.search(/\{\s*"(?:file|suggestions)"/)) >= 0) {
+  let incomplete = /```diff-json(?![\s\S]*```)/.test(cleaned);
+  while ((from = cleaned.search(/\{\s*"(?:file|suggestions|sources)"/)) >= 0) {
     const end = objectEnd(cleaned, from);
     // Still streaming, or not an edit after all: hide the raw JSON rather than show it.
     if (end < 0 || !take(cleaned.slice(from, end))) {
+      incomplete ||= end < 0 && /^\{\s*"file"/.test(cleaned.slice(from));
       cleaned = cleaned.slice(0, from);
       break;
     }
     cleaned = cleaned.slice(0, from) + cleaned.slice(end);
   }
   return {
-    text: cleaned.replace(/```(?:diff-json|suggestions-json)[\s\S]*$/, "").trim(),
+    text: cleaned.replace(/```(?:diff-json|suggestions-json|sources-json)[\s\S]*$/, "").trim(),
     suggestions,
     diffs,
+    sources,
+    incomplete,
   };
 }
 
@@ -220,8 +284,8 @@ function rememberThinking(model: string, config: Thinking): void {
 /** Longest context sent per file; more makes every answer start later. */
 const CONTEXT_LIMIT = 60_000;
 
-export function systemPrompt(mode: string, files: Record<string, string>): string {
-  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf Deutsch. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${Object.entries(
+export function systemPrompt(mode: string, files: Record<string, string>, context?: string): string {
+  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf Deutsch. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${context ?? Object.entries(
     files,
   )
     .map(
@@ -230,7 +294,7 @@ export function systemPrompt(mode: string, files: Record<string, string>): strin
     )
     .join(
       "\n",
-    )}\nVerlangt der Nutzer eine Änderung am Dokument (z. B. „mach eine Section mit Titel 1“), setze sie sofort um, ohne nachzufragen: liefere je Änderung einen eingezäunten diff-json Block mit {"file":"main.tex","title":"...","original":"exakte eindeutige Teilzeichenfolge der Datei","replacement":"...","reason":"..."}. Der Block wird automatisch in die Datei eingesetzt; schreibe den Code deshalb nicht zusätzlich in den Antworttext und fasse nur in einem Satz zusammen, was du geändert hast. Für neuen Inhalt ohne passende Originalstelle setze "original" auf "": er wird dann vor \\end{document} eingefügt, oder die Datei wird neu angelegt. Nenne als "file" nur Dateien aus dem Kontext oder eine neue Datei. Bei reinen Fragen liefere keinen diff-json Block. Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array.`;
+    )}\nVerlangt der Nutzer eine Änderung am Dokument (z. B. „mach eine Section mit Titel 1“), setze sie sofort um, ohne nachzufragen: liefere je Änderung einen eingezäunten diff-json Block mit {"file":"main.tex","title":"...","original":"exakte eindeutige Teilzeichenfolge der Datei","replacement":"...","reason":"..."}. Der Block wird automatisch in die Datei eingesetzt; schreibe den Code deshalb nicht zusätzlich in den Antworttext und fasse nur in einem Satz zusammen, was du geändert hast. Für neuen Inhalt ohne passende Originalstelle setze "original" auf "": er wird dann vor \\end{document} eingefügt, oder die Datei wird neu angelegt. Nenne als "file" nur Dateien aus dem Kontext oder eine neue Datei. Betrifft die Änderung mehrere Stellen oder Dateien, liefere für jede Stelle einen eigenen, möglichst kleinen Block. Der Kontext kann Ausschnitte enthalten: Was in der Gliederung mit [nicht im Kontext] markiert ist, kennst du nicht; ändere es nicht und sage es, wenn du es brauchst. Zitiere bevorzugt Schlüssel aus der .bib-Datei. Zitierst du eine andere, dir sicher bekannte Quelle, beschreibe sie in einem eingezäunten sources-json Block: [{"key":"...","title":"...","author":"Nachname, Vorname","year":"...","doi":"...","arxiv":"..."}], lasse unbekannte Felder leer und schreibe sie nicht selbst in die .bib-Datei; die App schlägt sie in Crossref, arXiv und PubMed nach. Bei reinen Fragen liefere keinen diff-json Block. Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array.`;
 }
 
 /** Reads a server-sent event stream and hands over every complete event. */
@@ -267,8 +331,11 @@ export async function streamGemini(options: {
   image: ImageInput | null;
   signal: AbortSignal;
   onToken: (text: string) => void;
+  context?: string;
+  system?: string;
+  maxTokens?: number;
 }): Promise<void> {
-  const system = systemPrompt(options.mode, options.files);
+  const system = options.system ?? systemPrompt(options.mode, options.files, options.context);
 
   const recentMessages = options.messages.slice(-8);
   const contents = recentMessages.map((m, index) => ({
@@ -296,7 +363,7 @@ export async function streamGemini(options: {
         systemInstruction: { parts: [{ text: system }] },
         contents,
         generationConfig: {
-          maxOutputTokens: 2048,
+          maxOutputTokens: options.maxTokens ?? 2048,
           ...(thinkingConfig ? { thinkingConfig } : {}),
         },
       }),
@@ -312,10 +379,7 @@ export async function streamGemini(options: {
   }
   if (response.ok) rememberThinking(model, used);
 
-  if (!response.ok || !response.body)
-    throw new Error(
-      `Gemini-Anfrage fehlgeschlagen (${response.status}). Modell, Schlüssel und Kontingent prüfen.`,
-    );
+  if (!response.ok || !response.body) throw await refused("Gemini", response, Boolean(options.image));
 
   let full = "";
 

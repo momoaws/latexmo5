@@ -1,6 +1,9 @@
+import { contextBudget, type AiContext } from "./ai-context";
 import {
+  AiError,
   fetchModels as fetchGeminiModels,
   readEvents,
+  refused,
   streamGemini,
   systemPrompt,
   type ImageInput,
@@ -123,6 +126,11 @@ export type ChatOptions = {
   image: ImageInput | null;
   signal: AbortSignal;
   onToken: (text: string) => void;
+  /** Prepared project context; replaces the plain list of files. */
+  context?: string;
+  /** Replaces the whole system prompt, for single tasks outside the chat. */
+  system?: string;
+  maxTokens?: number;
 };
 
 /** Streams an answer from the chosen provider; `onToken` always receives the whole text so far. */
@@ -137,9 +145,9 @@ export async function streamChat(options: ChatOptions): Promise<void> {
     body: JSON.stringify({
       model: options.model,
       stream: true,
-      max_tokens: 2048,
+      max_tokens: options.maxTokens ?? 2048,
       messages: [
-        { role: "system", content: systemPrompt(options.mode, options.files) },
+        { role: "system", content: options.system ?? systemPrompt(options.mode, options.files, options.context) },
         ...recent.map((message, index) => ({
           role: message.role,
           content:
@@ -160,9 +168,7 @@ export async function streamChat(options: ChatOptions): Promise<void> {
     signal: options.signal,
   });
   if (!response.ok || !response.body)
-    throw new Error(
-      `${provider.label}-Anfrage fehlgeschlagen (${response.status}). Modell, Schlüssel und Kontingent prüfen.`,
-    );
+    throw await refused(provider.label, response, Boolean(options.image));
 
   let full = "";
   await readEvents(response.body, (event) => {
@@ -188,3 +194,68 @@ export async function streamChat(options: ChatOptions): Promise<void> {
     );
 }
 
+
+/** Whether the provider turned a request down only because it was too long. */
+export function tooLong(error: unknown): boolean {
+  return (
+    error instanceof AiError &&
+    (error.status === 413 ||
+      ([400, 422, 429].includes(error.status) &&
+        /context.{0,12}(length|window)|too (long|large)|reduce (the length|your message)|maximum context|exceeds the maximum number of tokens/i.test(
+          error.detail,
+        )))
+  );
+}
+
+/** Asks with the full context first and with half of it each time the provider finds it too long. */
+export async function streamWithContext(
+  options: Omit<ChatOptions, "files" | "context">,
+  build: (budget: number) => AiContext,
+): Promise<AiContext> {
+  let budget = contextBudget(options.provider);
+  for (let attempt = 0; ; attempt++) {
+    const context = build(budget);
+    try {
+      await streamChat({
+        ...options,
+        files: {},
+        context: context.text,
+        maxTokens: attempt ? 2048 : 4096,
+      });
+      return context;
+    } catch (error) {
+      if (attempt >= 3 || !tooLong(error)) throw error;
+      budget = Math.floor(budget / 2);
+    }
+  }
+}
+
+/** One question outside the chat, answered in full. */
+export async function askOnce(
+  options: Pick<ChatOptions, "provider" | "apiKey" | "model" | "signal"> & {
+    system: string;
+    prompt: string;
+    image?: ImageInput | null;
+    onToken?: (text: string) => void;
+    maxTokens?: number;
+  },
+): Promise<string> {
+  let answer = "";
+  await streamChat({
+    provider: options.provider,
+    apiKey: options.apiKey,
+    model: options.model,
+    signal: options.signal,
+    system: options.system,
+    maxTokens: options.maxTokens ?? 4096,
+    mode: "",
+    files: {},
+    image: options.image ?? null,
+    messages: [{ role: "user", content: options.prompt }],
+    onToken: (text) => {
+      answer = text;
+      options.onToken?.(text);
+    },
+  });
+  return answer;
+}

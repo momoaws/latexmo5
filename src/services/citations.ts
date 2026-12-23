@@ -1,5 +1,15 @@
 import { searchArxiv, lookupArxiv } from "@/lib/arxiv.functions";
-import { parseBib, type BibEntry } from "./bibliography";
+import { locateBib, parseBib, type BibEntry } from "./bibliography";
+import {
+  arxivId,
+  bibFiles,
+  findCitations,
+  normalizeDoi,
+  titleSimilarity,
+  WorkIndex,
+  yearOf,
+} from "./bib-edit";
+export { titleSimilarity };
 import { plainText as text } from "./arxiv";
 export type Citation = { key: string; missing: boolean; doi: string; file: string };
 export type LiteratureSource = "crossref" | "arxiv" | "pubmed";
@@ -33,26 +43,23 @@ export function missingCitations(source: string, bib: string): string[] {
   ];
 }
 export function scanCitations(files: Record<string, string>): Citation[] {
-  const bib = files["references.bib"] ?? "";
-  const keys = bibKeys(bib);
+  const entries = new Map(
+    bibFiles(files).flatMap((name) =>
+      parseBib(files[name] ?? "").map((entry) => [entry.key, entry] as const),
+    ),
+  );
   return Object.entries(files)
     .filter(([name]) => name.endsWith(".tex"))
-    .flatMap(([file, text]) => {
-      const cited = new Set(
-        [...text.matchAll(/\\cite(?:p|t)?(?:\[[^\]]*\])*\{([^}]+)\}/g)].flatMap((m) =>
-          (m[1] ?? "").split(",").map((k) => k.trim()),
-        ),
-      );
-      return [...cited].map((key) => {
-        const entry = bib.slice(bib.indexOf(`{${key},`)).split(/\n@/)[0] ?? "";
-        return {
+    .flatMap(([file, text]) =>
+      [...new Set(findCitations(text).map((use) => use.key))]
+        .filter((key) => key !== "*")
+        .map((key) => ({
           key,
-          missing: !keys.has(key),
-          doi: /doi\s*=\s*[{\"]([^}\"]+)/i.exec(entry)?.[1] ?? "",
+          missing: !entries.has(key),
+          doi: normalizeDoi(entries.get(key)?.fields["doi"]),
           file,
-        };
-      });
-    });
+        })),
+    );
 }
 export async function searchLiterature(
   query: string,
@@ -153,31 +160,26 @@ export async function searchPubmed(query: string): Promise<LiteratureResult[]> {
 
 // Does every source really exist? ---------------------------------------------------------------
 
+/** What happened to a published work afterwards, as Crossref and Retraction Watch record it. */
+export type Notice = {
+  kind: "zurückgezogen" | "teilweise zurückgezogen" | "Bedenken" | "Korrektur";
+  date: string;
+  doi: string;
+};
+
 export type SourceCheck = {
   status: "bestätigt" | "abweichend" | "nicht gefunden" | "nicht prüfbar";
   detail: string;
+  /** Notices about the work; missing when no register could be asked about retractions. */
+  notices?: Notice[];
+  /** Fields the register knows and the entry lacks. */
+  additions?: Record<string, string>;
+  /** Freely readable PDF. */
+  pdf?: string;
 };
 
-const words = (value: string) =>
-  new Set(
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/\\[a-zA-Z]+|[{}$\\]/g, " ")
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 2),
-  );
-
-/** How alike two titles are, from 0 (nothing in common) to 1 (the same words). */
-export function titleSimilarity(a: string, b: string): number {
-  const first = words(a);
-  const second = words(b);
-  if (!first.size || !second.size) return 0;
-  let shared = 0;
-  for (const word of first) if (second.has(word)) shared++;
-  return shared / Math.max(first.size, second.size);
-}
+export const isRetracted = (check: SourceCheck): boolean =>
+  Boolean(check.notices?.some((notice) => /zurückgezogen/.test(notice.kind)));
 
 /**
  * Judges a source whose identifier (DOI, arXiv number) was looked up. `found` is the title the
@@ -215,44 +217,209 @@ export function judgeTitle(claimed: string, candidates: Array<{ title: string; r
   };
 }
 
-const arxivId = (entry: BibEntry): string => {
-  const eprint = entry.fields["eprint"] ?? "";
-  if (/^(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?\/\d{7})(v\d+)?$/.test(eprint.trim())) return eprint.trim();
-  const haystack = `${entry.fields["url"] ?? ""} ${entry.fields["journal"] ?? ""} ${entry.fields["note"] ?? ""}`;
-  return /arxiv(?:\.org\/abs\/|:\s*)(\d{4}\.\d{4,5})/i.exec(haystack)?.[1] ?? "";
+type CrossrefWork = {
+  title?: string[];
+  DOI?: string;
+  page?: string;
+  volume?: string;
+  issue?: string;
+  publisher?: string;
+  type?: string;
+  "container-title"?: string[];
+  published?: { "date-parts"?: number[][] };
+  "updated-by"?: Array<{ DOI?: string; type?: string; updated?: { "date-parts"?: number[][] } }>;
+  "update-to"?: unknown[];
 };
 
-/** Looks one bibliography entry up in the public registers (Crossref, arXiv). */
-export async function checkSource(entry: BibEntry): Promise<SourceCheck> {
-  const title = entry.fields["title"] ?? "";
-  const doi = (entry.fields["doi"] ?? "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").trim();
-  if (doi) {
-    const response = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
-    if (response.status === 404) return judgeIdentifier(title, null, "Crossref");
-    if (!response.ok) throw new Error("Crossref ist gerade nicht erreichbar.");
-    const data = (await response.json()) as { message?: { title?: string[] } };
-    return judgeIdentifier(title, data.message?.title?.[0] ?? "", "Crossref");
+const NOTICE_KINDS: Record<string, Notice["kind"]> = {
+  retraction: "zurückgezogen",
+  removal: "zurückgezogen",
+  withdrawal: "zurückgezogen",
+  partial_retraction: "teilweise zurückgezogen",
+  expression_of_concern: "Bedenken",
+  correction: "Korrektur",
+  corrigendum: "Korrektur",
+  erratum: "Korrektur",
+};
+const dateOf = (parts: number[][] | undefined) =>
+  (parts?.[0] ?? []).map((part) => String(part).padStart(2, "0")).join("-");
+
+/** Retractions, concerns and corrections of a work, the gravest first. */
+export function readNotices(work: CrossrefWork): Notice[] {
+  const order: Array<Notice["kind"]> = ["zurückgezogen", "teilweise zurückgezogen", "Bedenken", "Korrektur"];
+  const notices = (work["updated-by"] ?? []).flatMap((update) => {
+    const kind = NOTICE_KINDS[(update.type ?? "").toLowerCase().replace(/[\s-]+/g, "_")];
+    return kind ? [{ kind, date: dateOf(update.updated?.["date-parts"]), doi: update.DOI ?? "" }] : [];
+  });
+  // Some publishers only mark the title.
+  if (/^\s*(retracted|withdrawn)\b/i.test(work.title?.[0] ?? "") && !notices.some((n) => n.kind === "zurückgezogen"))
+    notices.push({ kind: "zurückgezogen", date: "", doi: work.DOI ?? "" });
+  return notices
+    .filter((notice, i) => notices.findIndex((n) => n.kind === notice.kind && n.doi === notice.doi) === i)
+    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+}
+
+const escapeLatex = (value: string) => value.replace(/(?<!\\)([&%#_$])/g, "\\$1");
+
+/** Gaps of an entry that its Crossref record fills. Existing values are never touched. */
+export function readAdditions(entry: BibEntry, work: CrossrefWork): Record<string, string> {
+  const f = entry.fields;
+  const additions: Record<string, string> = {};
+  const add = (name: string, value: string | undefined, ...aliases: string[]) => {
+    if (value && ![name, ...aliases].some((alias) => f[alias]?.trim())) additions[name] = value;
+  };
+  const year = work.published?.["date-parts"]?.[0]?.[0];
+  const venue = escapeLatex(plainVenue(work["container-title"]?.[0]));
+  add("doi", work.DOI);
+  add("year", year ? String(year) : undefined, "date");
+  if (entry.type === "article") {
+    add("journal", venue, "journaltitle");
+    add("volume", work.volume);
+    add("number", work.issue, "issue");
   }
+  if (entry.type === "inproceedings" || entry.type === "incollection") add("booktitle", venue);
+  if (/^(in)?book$|^incollection$/.test(entry.type)) add("publisher", escapeLatex(work.publisher ?? ""));
+  if (entry.type !== "book")
+    add("pages", work.page?.replace(/^(\w+)-(\w+)$/, "$1--$2"), "eid", "articleno", "article-number");
+  return additions;
+}
+const plainVenue = (value: string | undefined) => text(value ?? "");
+
+const crossref = async (path: string): Promise<Response> => {
+  const url = `https://api.crossref.org/works${path}`;
+  const response = await fetch(url);
+  if (response.status !== 429) return response;
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  return fetch(url);
+};
+
+type OpenAlexWork = {
+  doi?: string;
+  title?: string | null;
+  is_retracted?: boolean;
+  best_oa_location?: { pdf_url?: string | null } | null;
+};
+export type OpenRecord = { title: string; retracted: boolean; pdf: string };
+
+/**
+ * Asks OpenAlex about many DOIs at once: free PDFs, a second opinion on retractions, and DOIs that
+ * other agencies than Crossref registered (Zenodo, arXiv). Keys are lower-case DOIs.
+ */
+export async function lookupOpenAlex(dois: string[]): Promise<Map<string, OpenRecord>> {
+  const records = new Map<string, OpenRecord>();
+  // "," and "|" separate filters there, so the rare DOI with one of them cannot be asked for.
+  const list = [...new Set(dois.map((doi) => normalizeDoi(doi).toLowerCase()))].filter(
+    (doi) => /^10\.\S+$/.test(doi) && !/[,|]/.test(doi),
+  );
+  for (let start = 0; start < list.length; start += 50) {
+    const filter = encodeURIComponent(`doi:${list.slice(start, start + 50).join("|")}`);
+    const response = await fetch(
+      `https://api.openalex.org/works?per-page=50&select=doi,title,is_retracted,best_oa_location&filter=${filter}`,
+    );
+    if (!response.ok) throw new Error("OpenAlex ist gerade nicht erreichbar.");
+    const data = (await response.json()) as { results?: OpenAlexWork[] };
+    for (const work of data.results ?? []) {
+      const pdf = work.best_oa_location?.pdf_url ?? "";
+      records.set(normalizeDoi(work.doi).toLowerCase(), {
+        title: work.title ?? "",
+        retracted: work.is_retracted === true,
+        pdf: /^https?:\/\//i.test(pdf) ? pdf : "",
+      });
+    }
+  }
+  return records;
+}
+
+/** A notice about a work ("Retraction: …") carries nearly the same title but is not the work. */
+const isNotice = (work: CrossrefWork) =>
+  Boolean(work["update-to"]?.length) ||
+  /^\s*(retraction|erratum|corrigendum|correction|expression of concern|withdrawal)\b/i.test(work.title?.[0] ?? "");
+
+/**
+ * Looks one bibliography entry up in the public registers (Crossref, OpenAlex, arXiv). `open` is
+ * the answer of lookupOpenAlex, null when OpenAlex could not be reached.
+ */
+export async function checkSource(
+  entry: BibEntry,
+  open: Map<string, OpenRecord> | null = new Map(),
+): Promise<SourceCheck> {
+  const title = entry.fields["title"] ?? "";
+  const doi = normalizeDoi(entry.fields["doi"]);
   const id = arxivId(entry);
+  const record = open?.get(doi.toLowerCase());
+  const extras = (work: CrossrefWork | null): Partial<SourceCheck> => {
+    const notices = work ? readNotices(work) : [];
+    if (record?.retracted && !notices.some((notice) => /zurückgezogen/.test(notice.kind)))
+      notices.unshift({ kind: "zurückgezogen", date: "", doi });
+    return {
+      ...(work || record ? { notices } : {}),
+      ...(record?.pdf ? { pdf: record.pdf } : {}),
+    };
+  };
+  if (doi && !/^10\.48550\/arxiv\./i.test(doi)) {
+    const response = await crossref(`/${encodeURIComponent(doi)}`);
+    if (response.status === 404) {
+      if (record) {
+        const verdict = judgeIdentifier(title, record.title, "OpenAlex");
+        return verdict.status === "bestätigt" ? { ...verdict, ...extras(null) } : verdict;
+      }
+      if (!open)
+        return {
+          status: "nicht prüfbar",
+          detail: "Crossref kennt diese DOI nicht, und OpenAlex ist gerade nicht erreichbar.",
+        };
+      return {
+        ...judgeIdentifier(title, null, "Crossref"),
+        detail: "Weder Crossref noch OpenAlex kennen diese DOI.",
+      };
+    }
+    if (!response.ok) throw new Error("Crossref ist gerade nicht erreichbar.");
+    const work = ((await response.json()) as { message?: CrossrefWork }).message ?? {};
+    const verdict = judgeIdentifier(title, work.title?.[0] ?? "", "Crossref");
+    // Data and notices of a different work say nothing about this entry.
+    if (verdict.status !== "bestätigt") return verdict;
+    return { ...verdict, ...extras(work), additions: readAdditions(entry, work) };
+  }
   if (id) {
-    const found = await lookupArxiv({ data: { id } });
-    return judgeIdentifier(title, found ? found.title : null, "arXiv");
+    let found: LiteratureResult | null;
+    try {
+      found = await lookupArxiv({ data: { id } });
+    } catch {
+      if (!record) throw new Error("arXiv ist gerade nicht erreichbar.");
+      const verdict = judgeIdentifier(title, record.title, "OpenAlex");
+      return verdict.status === "bestätigt" ? { ...verdict, ...extras(null) } : verdict;
+    }
+    return {
+      ...judgeIdentifier(title, found ? found.title : null, "arXiv"),
+      ...extras(null),
+      ...(found ? { pdf: `https://arxiv.org/pdf/${id}` } : {}),
+    };
   }
   if (!title.trim())
     return { status: "nicht prüfbar", detail: "Der Eintrag hat weder Titel noch DOI." };
-  const response = await fetch(
-    `https://api.crossref.org/works?rows=3&query.bibliographic=${encodeURIComponent(
+  const response = await crossref(
+    `?rows=5&query.bibliographic=${encodeURIComponent(
       `${title} ${entry.fields["author"]?.split(/\s+and\s+/i)[0] ?? ""}`.trim(),
     )}`,
   );
   if (!response.ok) throw new Error("Crossref ist gerade nicht erreichbar.");
-  const data = (await response.json()) as { message?: { items?: Array<{ title?: string[] }> } };
-  const candidates = (data.message?.items ?? []).map((item) => ({
-    title: item.title?.[0] ?? "",
-    register: "Crossref",
-  }));
+  const data = (await response.json()) as { message?: { items?: CrossrefWork[] } };
+  const works = (data.message?.items ?? []).filter((work) => !isNotice(work));
+  const candidates = works.map((work) => ({ title: work.title?.[0] ?? "", register: "Crossref" }));
   const first = judgeTitle(title, candidates);
-  if (first.status === "bestätigt") return first;
+  if (first.status === "bestätigt") {
+    // Letters and reprints share a title, so only a single match in the same year is taken as the work.
+    const year = yearOf(entry);
+    const matches = works.filter(
+      (work) =>
+        titleSimilarity(title, work.title?.[0] ?? "") >= 0.85 &&
+        String(work.published?.["date-parts"]?.[0]?.[0] ?? "") === year,
+    );
+    const match = matches.length === 1 ? matches[0] : undefined;
+    return match
+      ? { ...first, notices: readNotices(match), additions: readAdditions(entry, match) }
+      : first;
+  }
   const preprints = await searchArxiv({ data: { query: title } });
   return judgeTitle(title, [
     ...candidates,
@@ -260,48 +427,27 @@ export async function checkSource(entry: BibEntry): Promise<SourceCheck> {
   ]);
 }
 
-// Zotero ---------------------------------------------------------------------------------------
+// Importing a .bib file -------------------------------------------------------------------------
 
-export const ZOTERO_STORAGE_KEY = "latex-studio-zotero";
-
-/** Adds the entries of `incoming` whose key the bibliography does not have yet. */
+/** Adds the entries of `incoming` that the bibliography does not have yet, by key or by content. */
 export function mergeBib(existing: string, incoming: string): { text: string; added: number; skipped: number } {
-  const keys = bibKeys(existing);
+  const known = parseBib(existing);
+  const keys = new Set(known.map((entry) => entry.key));
+  const index = new WorkIndex(known);
   const fresh: string[] = [];
   let skipped = 0;
-  for (const raw of incoming.split(/\n(?=@)/)) {
-    const key = /^@\w+\s*\{\s*([^,\s]+)\s*,/.exec(raw.trim())?.[1];
-    if (!key) continue;
-    if (keys.has(key)) {
+  for (const entry of locateBib(incoming)) {
+    if (keys.has(entry.key) || index.find(entry)) {
       skipped++;
       continue;
     }
-    keys.add(key);
-    fresh.push(raw.trim());
+    keys.add(entry.key);
+    index.add(entry);
+    fresh.push(incoming.slice(entry.start, entry.end));
   }
   return {
     text: fresh.length ? `${existing.trimEnd()}${existing.trim() ? "\n\n" : ""}${fresh.join("\n\n")}\n` : existing,
     added: fresh.length,
     skipped,
   };
-}
-
-/** Reads a personal Zotero library as BibTeX (at most 1000 entries), straight from this browser. */
-export async function fetchZotero(userId: string, apiKey: string): Promise<string> {
-  if (!/^\d+$/.test(userId.trim())) throw new Error("Die Zotero-Benutzer-ID besteht nur aus Ziffern.");
-  let all = "";
-  for (let start = 0; start < 1000; start += 100) {
-    const response = await fetch(
-      `https://api.zotero.org/users/${userId.trim()}/items?format=bibtex&limit=100&start=${start}&itemType=-attachment%20%7C%7C%20note`,
-      { headers: { "Zotero-API-Key": apiKey.trim(), "Zotero-API-Version": "3" } },
-    );
-    if (response.status === 403 || response.status === 401)
-      throw new Error("Zotero lehnt den Schlüssel ab. Bitte Benutzer-ID und Schlüssel (Lesezugriff auf die Bibliothek) prüfen.");
-    if (!response.ok) throw new Error("Zotero ist gerade nicht erreichbar. Bitte erneut versuchen.");
-    const page = (await response.text()).trim();
-    if (!page) break;
-    all += `${all ? "\n\n" : ""}${page}`;
-    if (parseBib(page).length < 100) break;
-  }
-  return all;
 }
