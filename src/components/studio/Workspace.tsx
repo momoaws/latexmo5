@@ -41,6 +41,7 @@ import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
 import { locateComment, type Thread } from "@/services/comments";
 import { commentRequest } from "@/services/comment-ai";
+import { BRIEF_ROOM, briefFor, withBrief, type Brief } from "@/services/prompt-brief";
 import { LOCAL, type LiveDoc } from "@/services/live-doc";
 import type { Json } from "@/integrations/supabase/types";
 import { saveLiveMarker } from "@/services/live-store";
@@ -945,17 +946,27 @@ export default function Workspace() {
     toast.success(t("LaTeX-Code eingefügt"));
   };
 
+  const cursorLine = (): number | undefined => {
+    const view = editor.current;
+    return view && editorVisible && active.endsWith(".tex")
+      ? view.state.doc.lineAt(view.state.selection.main.head).number
+      : undefined;
+  };
+
+  /** What goes along with a typed message so that the model gets a complete request. */
+  const briefOf = (text: string): Brief => {
+    // Nothing is quoted from a file the visitor did not choose for the AI.
+    const line = prefs.autoContext || context.includes(active) ? cursorLine() : undefined;
+    return briefFor({ text, files: working(), active, ...(line ? { line } : {}) });
+  };
+
   const contextFor = (
     question: string,
     budget: number,
     extra: string[],
     source: Record<string, string> = working(),
   ) => {
-    const view = editor.current;
-    const line =
-      view && editorVisible && active.endsWith(".tex")
-        ? view.state.doc.lineAt(view.state.selection.main.head).number
-        : undefined;
+    const line = cursorLine();
     return buildContext(source, {
       active,
       ...(line ? { line } : {}),
@@ -974,11 +985,15 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  /** Asks the AI; `extra` files join the chosen context. Returns what the answer changes. */
+  /**
+   * Asks the AI; `extra` files join the chosen context. Returns what the answer changes. `typed`
+   * marks the visitor's own words, which get a brief; the app's own requests are complete already.
+   */
   const send = async (
     text: string,
     image: ImageInput | null,
     extra: string[] = [],
+    typed = false,
   ): Promise<Proposal | null> => {
     if (busy || abort.current) return null;
     if (!apiKey || !model) {
@@ -1003,7 +1018,10 @@ export default function Workspace() {
     try {
       const request = {
         mode,
-        messages: history,
+        // Only the model sees the brief; the chat keeps the visitor's words.
+        messages: typed
+          ? [...messages, { role: "user" as const, content: withBrief(text, briefOf(text)) }]
+          : history,
         image,
         signal: controller.signal,
         onWait: tellWait,
@@ -1015,7 +1033,7 @@ export default function Workspace() {
       const asked = history.filter((m) => m.role === "user").slice(-2);
       const question = asked.map((m) => m.content).join("\n");
       await streamWithContext({ ...request, provider, apiKey, model }, (budget) =>
-        contextFor(question, budget, extra),
+        contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra),
       );
       if (frame) window.cancelAnimationFrame(frame);
       return finishRef.current(history, latest);
@@ -1483,7 +1501,8 @@ export default function Workspace() {
       mode={mode}
       onMode={setMode}
       busy={busy}
-      onSend={(text, image) => void send(text, image).then(checkAnswer)}
+      onSend={(text, image) => void send(text, image, [], true).then(checkAnswer)}
+      onBrief={briefOf}
       pdfCheck={prefs.pdfCheck}
       onPdfCheck={(on) => setPrefs({ ...prefs, pdfCheck: on })}
       check={pdfCheck}

@@ -1746,4 +1746,19 @@ export const en: Record<string, string> = {
     "The images are still loading. Please try again in a moment.",
   "Der Browser konnte das geöffnete Projekt nicht aufbewahren. Bitte sichere es zuerst über „Exportieren“ als ZIP.":
     "The browser couldn't keep the open project. Please save it as a ZIP under “Export” first.",
+  "Verstanden als: {0}": "Understood as: {0}",
+  "Die App ergänzt deine Nachricht um diese Hinweise, ohne eine weitere KI-Anfrage. Deine Worte haben Vorrang.":
+    "The app adds these notes to your message without another AI request. Your own words take priority.",
+  Gliederung: "Outline",
+  "Offene Anfrage": "Open request",
+  "Anschluss an die letzte Antwort": "Follow-up to the last answer",
+  "Fehler beheben": "Fix an error",
+  "Übersetzen": "Translate",
+  "Text kürzen": "Shorten text",
+  "Quellen und Belege": "Sources and citations",
+  "Tabelle, Grafik oder Formel": "Table, figure or formula",
+  "Prüfen und Rückmeldung geben": "Review and give feedback",
+  "Text überarbeiten": "Revise text",
+  "Neuen Text schreiben": "Write new text",
+  "Frage beantworten": "Answer a question",
 };

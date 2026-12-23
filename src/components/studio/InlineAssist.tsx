@@ -14,6 +14,7 @@ import {
   plainQuery,
   type InlineAction,
 } from "@/services/inline-actions";
+import { inlineTask } from "@/services/prompt-brief";
 import { diffLines } from "@/services/versions";
 
 export type Ask = (request: {
@@ -340,7 +341,10 @@ export function InlineAssist(p: {
                 e.preventDefault();
                 if (text.trim())
                   void run(
-                    range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
+                    inlineTask(
+                      range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
+                      p.files,
+                    ),
                     !range.text.trim(),
                   );
               }}
