@@ -422,6 +422,12 @@ export default function Workspace() {
     setLocalId(null);
     void forget(adopted).catch(() => undefined);
   }, [adopted, forget]);
+  const openLocal = (id: string) =>
+    void local.open(id).then((done) => {
+      if (!done) return;
+      setAccountDialog(null);
+      if (user) void cloud.saveCurrentSoon();
+    });
   // The texts of an open cloud project live in a shared document (Yjs); `files` mirrors it.
   const live = useLive({
     projectId: cloud.projectId,
@@ -1581,6 +1587,27 @@ export default function Workspace() {
       }}
       onShare={() => setAccountDialog("share")}
       onProjects={() => setAccountDialog("projects")}
+      projects={[
+        ...(cloud.projectId
+          ? []
+          : [{ id: OPEN_PROJECT, title, open: true, onOpen: () => undefined }]),
+        ...cloud.projects
+          .map((project) => ({
+            id: project.id,
+            title: project.id === cloud.projectId ? title : project.title,
+            open: project.id === cloud.projectId,
+            onOpen: () => void cloud.open(project.id),
+          }))
+          .sort((a, b) => Number(b.open) - Number(a.open)),
+        ...local.projects.map((project) => ({
+          id: project.id,
+          title: project.title,
+          open: false,
+          onOpen: () => openLocal(project.id),
+        })),
+      ]}
+      projectsBusy={cloud.busy || local.busy || restoring}
+      onNewProject={() => void (user ? cloud.create() : local.create())}
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
@@ -1955,12 +1982,7 @@ export default function Workspace() {
           projects: local.projects,
           openTitle: cloud.projectId ? null : title,
           busy: local.busy || restoring,
-          onOpen: (id) =>
-            void local.open(id).then((done) => {
-              if (!done) return;
-              setAccountDialog(null);
-              if (user) void cloud.saveCurrentSoon();
-            }),
+          onOpen: openLocal,
           onCreate: () => void local.create().then((done) => done && setAccountDialog(null)),
           onRename: (id, next) => {
             if (id === OPEN_PROJECT) setTitle(next.trim() || t(DEFAULT_TITLE));
