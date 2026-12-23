@@ -34,8 +34,8 @@ import {
   type ProviderId,
 } from "@/services/ai";
 import type { AiConfig } from "@/services/workspace-storage";
-import { checkSource, scanCitations, verifyDoi, type SourceCheck } from "@/services/citations";
-import { parseBib } from "@/services/bibliography";
+import { scanCitations, verifyDoi } from "@/services/citations";
+import { BibliographyCheck } from "./BibliographyCheck";
 import { TEMPLATES, type Template } from "@/services/templates";
 import type { CompiledDocument } from "@/services/compiler";
 export function StudioDialogs(p: {
@@ -52,38 +52,11 @@ export function StudioDialogs(p: {
   onRepair: (issues: string[]) => void;
   onReset: () => void;
   onTemplate: (template: Template) => void;
+  /** Takes over a repaired bibliography; the message says what changed. */
+  onFiles: (files: Record<string, string>, message: string) => void;
 }) {
   const [template, setTemplate] = useState<Template | null>(null);
-  const [checks, setChecks] = useState<Record<string, SourceCheck | "läuft">>({});
-  const [checking, setChecking] = useState(false);
-  const entries = parseBib(
-    Object.entries(p.files)
-      .filter(([name]) => name.endsWith(".bib"))
-      .map(([, text]) => text)
-      .join("\n"),
-  );
-  /** Looks every bibliography entry up, one after the other (the registers ask for polite use). */
-  const checkAll = async () => {
-    setChecking(true);
-    setChecks({});
-    for (const entry of entries) {
-      setChecks((prev) => ({ ...prev, [entry.key]: "läuft" }));
-      let result: SourceCheck;
-      try {
-        result = await checkSource(entry);
-      } catch (e) {
-        result = {
-          status: "nicht prüfbar",
-          detail: e instanceof Error ? e.message : "Prüfung momentan nicht möglich.",
-        };
-      }
-      setChecks((prev) => ({ ...prev, [entry.key]: result }));
-    }
-    setChecking(false);
-  };
   const chosen = template;
-  const done = Object.values(checks).filter((check): check is SourceCheck => check !== "läuft");
-  const doubtful = done.filter((check) => check.status === "nicht gefunden" || check.status === "abweichend");
   const [provider, setChoice] = useState<ProviderId>(p.ai.provider);
   const [key, setKey] = useState(p.ai.keys[provider] ?? "");
   const [model, setModel] = useState(p.ai.models[provider] ?? "");
@@ -148,7 +121,7 @@ export function StudioDialogs(p: {
     share: "Nimm alle Quellen und Review-Notizen mit — ohne Lock-in.",
     export: "Alle LaTeX-Dateien, Literatur und Review-Notizen als portables ZIP.",
     newfile: "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.",
-    firewall: "Deterministische Quellenprüfung über alle LaTeX-Dateien.",
+    firewall: "Prüft Zitate im Text und jeden Eintrag der Literaturdatei.",
     conference:
       "Lass eine neue Präambel vorschlagen und prüfe die Änderungen, bevor du sie übernimmst.",
     templates:
@@ -163,7 +136,13 @@ export function StudioDialogs(p: {
         if (!open) p.onClose();
       }}
     >
-      <DialogContent className="studio-dialog">
+      <DialogContent
+        className="studio-dialog"
+        onInteractOutside={(e) => {
+          // "Rückgängig" in a notification must not close the dialog it belongs to.
+          if (e.target instanceof Element && e.target.closest("[data-sonner-toaster]")) e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <div className="dialog-symbol">
             {p.dialog === "settings" ? (
@@ -474,74 +453,7 @@ export function StudioDialogs(p: {
               ))}
               {!citations.length && <p>Keine Zitationen im Projekt gefunden.</p>}
             </div>
-            <div className="reset-section">
-              <div>
-                <strong>Gibt es jede Quelle wirklich?</strong>
-                <p>
-                  Schlägt alle {entries.length} Einträge der Literaturdatei bei Crossref und arXiv
-                  nach: Kennung (DOI, arXiv-Nummer) und Titel müssen zusammenpassen. Dazu werden
-                  Titel, Erstautor und Kennungen an diese Dienste gesendet.
-                </p>
-              </div>
-              <button
-                className="primary-button full-width"
-                disabled={checking || !entries.length}
-                onClick={() => void checkAll()}
-              >
-                {checking ? <LoaderCircle size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-                {checking ? `Prüfe ${Object.keys(checks).length} von ${entries.length} …` : "Alle Quellen prüfen"}
-              </button>
-              {done.length > 0 && !checking && (
-                <div className="firewall-summary">
-                  <span className="verified-tag">
-                    <Check size={12} />
-                    {done.filter((check) => check.status === "bestätigt").length} bestätigt
-                  </span>
-                  <span className={doubtful.length ? "warning-tag" : "verified-tag"}>
-                    <ShieldAlert size={12} />
-                    {doubtful.length} fraglich
-                  </span>
-                </div>
-              )}
-              <div className="citation-list">
-                {entries.map((entry) => {
-                  const check = checks[entry.key];
-                  if (!check) return null;
-                  const bad = check !== "läuft" && (check.status === "nicht gefunden" || check.status === "abweichend");
-                  return (
-                    <div className="citation-row" key={entry.key}>
-                      <div className="citation-key">
-                        {check === "läuft" ? (
-                          <LoaderCircle size={16} className="animate-spin" />
-                        ) : bad ? (
-                          <ShieldAlert size={16} className="removed" />
-                        ) : check.status === "bestätigt" ? (
-                          <ShieldCheck size={16} className="added" />
-                        ) : (
-                          <Info size={16} />
-                        )}
-                        <strong>{entry.key}</strong>
-                      </div>
-                      {check !== "läuft" && (
-                        <span className={bad ? "missing-label" : "bib-label"}>
-                          {check.status === "bestätigt"
-                            ? "Bestätigt"
-                            : check.status === "abweichend"
-                              ? "Kennung passt nicht zum Titel"
-                              : check.status === "nicht gefunden"
-                                ? "Nicht gefunden"
-                                : "Nicht prüfbar"}{" "}
-                          · {check.detail}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <p className="field-hint">
-              Eine bestätigte Quelle existiert – ob sie deine Aussage belegt, musst du selbst prüfen.
-            </p>
+            <BibliographyCheck files={p.files} onFiles={p.onFiles} />
           </>
         )}
         {p.dialog === "templates" && (

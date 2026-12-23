@@ -24,6 +24,8 @@ import { StudioDialogs } from "./StudioDialogs";
 import { MathFonts } from "./MathFonts";
 import { AccountDialogs, AccountMenu, type AccountDialog } from "./AccountDialogs";
 import { useCloud } from "./useCloud";
+import { useLibrarySync } from "./useLibrarySync";
+import { mainBib } from "@/services/bib-edit";
 import { useCollab, type CollabSignal } from "./useCollab";
 import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
@@ -633,11 +635,33 @@ export default function Workspace() {
     else setDialog(value);
   };
 
+  const library = useLibrarySync({ files, filesRef, commit });
+
   const importBib = (bibtex: string) => {
-    const name = files["references.bib"] !== undefined ? "references.bib" : (Object.keys(files).find((file) => file.endsWith(".bib")) ?? "references.bib");
+    const name = mainBib(filesRef.current);
     const merged = mergeBib(filesRef.current[name] ?? "", bibtex);
     if (merged.added) updateFiles({ ...filesRef.current, [name]: merged.text });
     return { added: merged.added, skipped: merged.skipped };
+  };
+
+  /** Repairs from the bibliography check, with a way back as long as those files stay untouched. */
+  const applyChecked = (next: Record<string, string>, message: string) => {
+    const before = filesRef.current;
+    const changed = Object.keys(next).filter((name) => next[name] !== before[name]);
+    if (!changed.length) return;
+    commit(next);
+    toast.success(message, {
+      duration: 10_000,
+      action: {
+        label: "Rückgängig",
+        onClick: () => {
+          const now = filesRef.current;
+          if (changed.some((name) => now[name] !== next[name]))
+            toast.error("Die Dateien wurden inzwischen geändert.");
+          else commit({ ...now, ...Object.fromEntries(changed.map((name) => [name, before[name] ?? ""])) });
+        },
+      },
+    });
   };
 
   const editorPane = (
@@ -781,6 +805,7 @@ export default function Workspace() {
       onDeleteImage={deleteImage}
       messages={messages}
       literatureQuery={literatureQuery}
+      library={library}
     />
   );
 
@@ -1038,6 +1063,7 @@ export default function Workspace() {
             if (user) void cloud.saveCurrentSoon();
           });
         }}
+        onFiles={applyChecked}
         onReset={() => {
           // A reset never overwrites a cloud project: it is detached first and stays in the cloud.
           void cloud.detach().then(() => {

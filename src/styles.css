@@ -3113,3 +3113,98 @@ dl.paper-list dd {
     display: none;
   }
 }
+
+/* Linked collections and the project's sources in the literature tab */
+.library-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 20px;
+}
+.library-panel .sidebar-section-label {
+  padding-left: 0;
+}
+.library-panel form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.library-panel code {
+  overflow-wrap: anywhere;
+}
+.library-panel .text-button {
+  align-self: flex-start;
+  text-align: left;
+}
+.library-collections {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.library-collections label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 5px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.library-collections label span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-collections small {
+  color: var(--muted-foreground);
+}
+.library-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding: 9px 0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.library-entry strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.library-entry span {
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.library-entry div {
+  display: flex;
+  gap: 12px;
+}
+.library-entry a,
+.library-entry .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 9px;
+}
+.bib-check {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bib-check .firewall-summary {
+  flex-wrap: wrap;
+}
+.bib-check a {
+  text-decoration: underline;
+}
+/* Notifications stay clickable while a dialog is open */
+[data-sonner-toaster] {
+  pointer-events: auto;
+}
+.bib-check .auth-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}

@@ -1,14 +1,36 @@
 export type BibEntry = { key: string; type: string; fields: Record<string, string> };
+/** Where an entry and its fields (name up to the end of the value) stand in the file. */
+export type LocatedEntry = BibEntry & {
+  start: number;
+  end: number;
+  spans: Record<string, { start: number; end: number }>;
+};
 
 /** Brace-aware BibTeX reader: values may be {braced}, "quoted" or bare numbers. */
 export function parseBib(text: string): BibEntry[] {
-  const entries: BibEntry[] = [];
+  return locateBib(text).map(({ key, type, fields }) => ({ key, type, fields }));
+}
+
+/** End of the entry whose opening brace stands at `open`; the end of the text when it never closes. */
+function closingBrace(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i + 1;
+  }
+  return text.length;
+}
+
+/** Like parseBib, with the position of everything, for edits that leave the rest untouched. */
+export function locateBib(text: string): LocatedEntry[] {
+  const entries: LocatedEntry[] = [];
   const header = /@([a-zA-Z]+)\s*\{\s*([^,\s{}]+)\s*,/g;
   let match: RegExpExecArray | null;
   while ((match = header.exec(text))) {
     const type = (match[1] ?? "").toLowerCase();
     if (type === "comment" || type === "string" || type === "preamble") continue;
     const fields: Record<string, string> = {};
+    const spans: LocatedEntry["spans"] = {};
     let i = header.lastIndex;
     while (i < text.length) {
       while (i < text.length && /[\s,]/.test(text[i] ?? "")) i++;
@@ -18,6 +40,7 @@ export function parseBib(text: string): BibEntry[] {
       }
       const name = /^[a-zA-Z_-]+/.exec(text.slice(i, i + 40))?.[0];
       if (!name) break;
+      const from = i;
       i += name.length;
       while (i < text.length && /[\s=]/.test(text[i] ?? "")) i++;
       let value = "";
@@ -48,8 +71,10 @@ export function parseBib(text: string): BibEntry[] {
         i += Math.max(bare.length, 1);
       }
       fields[name.toLowerCase()] = value.replace(/\s+/g, " ").trim();
+      spans[name.toLowerCase()] = { start: from, end: i };
     }
-    entries.push({ key: match[2] ?? "", type, fields });
+    const end = closingBrace(text, match.index + match[0].indexOf("{"));
+    entries.push({ key: match[2] ?? "", type, fields, spans, start: match.index, end });
     header.lastIndex = Math.max(i, header.lastIndex);
   }
   return entries;

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Mendeley verbunden</title>
+  </head>
+  <body style="font-family: system-ui, sans-serif; padding: 2rem">
+    <p>Anmeldung abgeschlossen. Dieses Fenster kann geschlossen werden.</p>
+    <script>
+      // Return address of the Mendeley sign-in (src/services/library.ts). It hands the answer to
+      // the studio, which checks it. A page of its own keeps the token away from the app's login.
+      new BroadcastChannel("latex-studio-mendeley").postMessage(location.hash);
+      history.replaceState(null, "", location.pathname);
+      window.close();
+    </script>
+  </body>
+</html>
