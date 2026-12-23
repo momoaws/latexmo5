@@ -40,7 +40,7 @@ import { saveLiveMarker } from "@/services/live-store";
 import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
 import { people, peerInitials, type Peer } from "@/services/presence";
 import { PdfConsentDialog } from "./PdfDialogs";
-import { currentLine, useRealPdf } from "./useRealPdf";
+import { currentLine, typeset, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
@@ -71,7 +71,7 @@ import {
 } from "@/services/gemini";
 import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai";
 import { buildContext, contextBudget } from "@/services/ai-context";
-import { planChanges, setHunk, type Hunk } from "@/services/changes";
+import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
 import {
   addSource,
   bibFile,
@@ -81,6 +81,7 @@ import {
   verifySource,
   type CiteCheck,
 } from "@/services/cite-guard";
+import { checkPdf, checkSummary, type CheckProgress } from "@/services/pdf-check";
 import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
 import { supabase } from "@/integrations/supabase/client";
@@ -123,6 +124,8 @@ import {
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
+/** Most characters of the project that go along with a request to repair LaTeX errors. */
+const REPAIR_CONTEXT = 30_000;
 const DEFAULT_MODE = "Gutachter (Streng)";
 
 /** Where a person's cursor is in this copy of the document, if it knows the place. */
@@ -132,6 +135,14 @@ function exact(doc: LiveDoc | null, file: string, peer: Peer) {
   const head = doc.resolve(file, { from: peer.head, to: peer.head });
   return anchor && head ? { at: { anchor: anchor.from, head: head.from } } : {};
 }
+
+/** What an answer makes of the project, and whether that is in the document already. */
+type Proposal = {
+  before: Record<string, string>;
+  files: Record<string, string>;
+  placed: boolean;
+  content: string;
+};
 
 const exampleDiff: ProposedDiff = {
   file: "main.tex",
@@ -213,6 +224,16 @@ export default function Workspace() {
   const [mode, setMode] = useState(saved?.mode ?? DEFAULT_MODE);
   const [messages, setMessages] = useState<Message[]>(saved?.messages ?? []);
   const [busy, setBusy] = useState(false);
+  /** The running check with real LaTeX, apart from `busy` so that typing is still saved meanwhile. */
+  const [pdfCheck, setPdfCheck] = useState<CheckProgress | null>(null);
+  /** What a check needs at its end, minutes after the render it was started from. */
+  const latest = useRef<{
+    setHunks: (hunks: Hunk[], applied: boolean) => boolean;
+    prefs: typeof prefs;
+    runPdfCheck: (proposal?: Proposal | null) => Promise<void>;
+  }>({ setHunks: () => false, prefs, runPdfCheck: async () => undefined });
+  /** Counts opened projects, so a late result never lands in another one. */
+  const opened = useRef(0);
   const [ai, setAi] = useState(loadAiConfig);
   const provider = ai.provider;
   const apiKey = ai.keys[provider] ?? "";
@@ -322,6 +343,7 @@ export default function Workspace() {
         return;
       }
       stopLive.current();
+      opened.current++;
       abort.current?.abort();
       resetPdf.current();
       filesRef.current = project.files;
@@ -528,7 +550,7 @@ export default function Workspace() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         compile();
-        if (pdfMode === "pdf") void compilePdf();
+        if (pdfMode === "pdf") compilePdf();
         else toast.success("Browser-Vorschau aktualisiert");
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -756,9 +778,9 @@ export default function Workspace() {
 
   /**
    * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
-   * and looks up every source the answer brings in. Returns how many edits went into the files.
+   * and looks up every source the answer brings in. Returns what the edits make of the project, or null without any.
    */
-  const finish = (history: Message[], content: string): number => {
+  const finish = (history: Message[], content: string): Proposal | null => {
     const { diffs, sources, text } = parseAssistant(content);
     const before = working();
     const plan = planChanges(before, diffs);
@@ -781,8 +803,8 @@ export default function Workspace() {
       [...diffs.map((diff) => ({ file: diff.file, text: diff.replacement })), { file: "", text }],
       sources,
     ).slice(0, 12);
-    const count = placed ? plan.hunks.length : 0;
-    if (!claims.length) return count;
+    const proposal = plan.hunks.length ? { before, files: plan.files, placed, content } : null;
+    if (!claims.length) return proposal;
     setChecking(true);
     void Promise.all(claims.map((claim) => verifySource(claim)))
       .then((checks) => {
@@ -796,14 +818,15 @@ export default function Workspace() {
           );
       })
       .finally(() => setChecking(false));
-    return count;
+    return proposal;
   };
 
   // The answer arrives long after the question: by then the project may be in another mode.
   const finishRef = useRef(finish);
   finishRef.current = finish;
 
-  const setHunks = (hunks: Hunk[], applied: boolean) => {
+  /** Switches changes on or off. False when not every one of them could be switched. */
+  const setHunks = (hunks: Hunk[], applied: boolean): boolean => {
     const before = working();
     let next = before;
     let failed = 0;
@@ -814,8 +837,9 @@ export default function Workspace() {
         failed++;
       }
     }
-    if (next !== before && !commit(next)) return;
+    if (next !== before && !commit(next)) return false;
     if (failed) toast.error("Eine Stelle wurde inzwischen bearbeitet und blieb unverändert.");
+    return failed === 0;
   };
 
   /** Adds a found source, or returns the key it already has in the project. Empty when it could not be added. */
@@ -864,13 +888,18 @@ export default function Workspace() {
     toast.success("LaTeX-Code eingefügt");
   };
 
-  const contextFor = (question: string, budget: number, extra: string[]) => {
+  const contextFor = (
+    question: string,
+    budget: number,
+    extra: string[],
+    source: Record<string, string> = working(),
+  ) => {
     const view = editor.current;
     const line =
       view && editorVisible && active.endsWith(".tex")
         ? view.state.doc.lineAt(view.state.selection.main.head).number
         : undefined;
-    return buildContext(working(), {
+    return buildContext(source, {
       active,
       ...(line ? { line } : {}),
       question,
@@ -888,16 +917,16 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  /** Asks the AI; `extra` files join the chosen context. Returns how many edits were applied. */
+  /** Asks the AI; `extra` files join the chosen context. Returns what the answer changes. */
   const send = async (
     text: string,
     image: ImageInput | null,
     extra: string[] = [],
-  ): Promise<number> => {
-    if (busy) return 0;
+  ): Promise<Proposal | null> => {
+    if (busy || abort.current) return null;
     if (!apiKey || !model) {
       setDialog("settings");
-      return 0;
+      return null;
     }
     const history: Message[] = [...messages, { role: "user", content: text }];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
@@ -951,23 +980,115 @@ export default function Workspace() {
       setBusy(false);
       abort.current = null;
     }
-    return 0;
+    return null;
   };
 
-  /** Lets the AI repair errors of the real LaTeX run, then typesets again to check the result. */
+  /**
+   * Typesets, lets the AI repair and typesets again until the PDF is right. All attempts happen on
+   * a copy; what helped goes into the document at the end, in one message with every change.
+   * `proposal` is an answer whose edits still wait for the visitor: it is checked as if accepted.
+   */
+  const runPdfCheck = async (proposal: Proposal | null = null) => {
+    if (abort.current) return;
+    if (locked) {
+      updateFiles(working());
+      return;
+    }
+    const start = proposal?.files ?? working();
+    const project = opened.current;
+    const controller = new AbortController();
+    abort.current = controller;
+    setPdfCheck({ phase: "latex", request: 0, steps: [] });
+    setChatOpen(true);
+    try {
+      const result = await checkPdf({
+        files: start,
+        signal: controller.signal,
+        typeset,
+        onProgress: setPdfCheck,
+        ask: async (prompt, current, about, signal) => {
+          let answer = "";
+          await streamWithContext(
+            {
+              provider,
+              apiKey,
+              model,
+              mode: "LaTeX / TikZ",
+              messages: [{ role: "user", content: prompt }],
+              image: null,
+              signal,
+              onToken: (text) => {
+                answer = text;
+              },
+            },
+            // The errors come with their lines, so little context is enough and saves quota.
+            (budget) => contextFor(prompt, Math.min(budget, REPAIR_CONTEXT), about, current),
+          );
+          return answer;
+        },
+      });
+      if (opened.current !== project) return;
+      const hunks = hunksBetween(start, result.files);
+      const { setHunks: place, prefs: now } = latest.current;
+      const direct = !proposal && !now.reviewFirst && result.outcome !== "stopped";
+      const placed = hunks.length > 0 && direct && place(hunks, true);
+      // Shown is the PDF of the text in the document, not that of repairs still waiting.
+      const run = placed || !hunks.length ? result.run : result.first;
+      if (run && !proposal) pdf.accept(run);
+      const summary = checkSummary(result, hunks.length, placed);
+      setMessages((all) => [
+        // Repairs of a waiting answer join its changes, so both are accepted together.
+        ...(proposal && hunks.length
+          ? all.map((m) =>
+              m.role === "assistant" && m.content === proposal.content
+                ? { ...m, changes: hunksBetween(proposal.before, result.files) }
+                : m,
+            )
+          : all),
+        {
+          role: "assistant",
+          content: proposal && hunks.length ? `${summary} Sie stehen oben im Vorschlag.` : summary,
+          pdfCheck: { outcome: result.outcome, steps: result.steps },
+          ...(hunks.length && !proposal ? { changes: hunks } : {}),
+        },
+      ]);
+      if (result.outcome === "clean") toast.success("PDF ohne Fehler");
+      else if (result.outcome !== "stopped")
+        toast.warning("PDF-Prüfung beendet. Das Ergebnis steht im Chat.");
+    } finally {
+      abort.current = null;
+      setPdfCheck(null);
+    }
+  };
+
+  /** Checks an answer's changes with real LaTeX when that is switched on. */
+  const checkAnswer = (proposal: Proposal | null) => {
+    if (!proposal || !latest.current.prefs.pdfCheck) return false;
+    pdf.withConsent(() => void latest.current.runPdfCheck(proposal.placed ? null : proposal));
+    return true;
+  };
+
+  /** Repairs every error of the real LaTeX run and checks the result until it is right. */
+  const fixAll = () => {
+    if (!apiKey || !model) setDialog("settings");
+    else pdf.withConsent(() => void latest.current.runPdfCheck());
+  };
+
+  /** Lets the AI repair one error of the real LaTeX run, then typesets again to check the result. */
   const fixProblems = async (problems: LatexProblem[]) => {
     const now = working();
     const placed = problems.map((problem) => {
       const line = currentLine(problem, now[problem.file]);
       return line === undefined ? problem : { ...problem, line };
     });
-    const applied = await send(
+    const proposal = await send(
       repairPrompt(placed, now),
       null,
       placed.map((problem) => problem.file),
     );
-    if (applied) void compilePdf();
+    if (!checkAnswer(proposal) && proposal?.placed) compilePdf();
   };
+  latest.current = { setHunks, prefs, runPdfCheck };
   // The marks in the editor outlive a render, so their buttons always call the newest version.
   const fixRef = useRef(fixProblems);
   fixRef.current = fixProblems;
@@ -1288,7 +1409,10 @@ export default function Workspace() {
       mode={mode}
       onMode={setMode}
       busy={busy}
-      onSend={(text, image) => void send(text, image)}
+      onSend={(text, image) => void send(text, image).then(checkAnswer)}
+      pdfCheck={prefs.pdfCheck}
+      onPdfCheck={(on) => setPrefs({ ...prefs, pdfCheck: on })}
+      check={pdfCheck}
       onStop={() => abort.current?.abort()}
       onApply={apply}
       onRevert={revert}
@@ -1324,7 +1448,7 @@ export default function Workspace() {
       focus={previewFocus}
       onCompile={() => {
         compile();
-        if (pdf.mode === "pdf") void compilePdf();
+        if (pdf.mode === "pdf") compilePdf();
         else toast.success("Browser-Vorschau aktualisiert");
       }}
       onCheck={() => {
@@ -1333,7 +1457,7 @@ export default function Workspace() {
       }}
       onPdf={() => {
         if (pdf.current && pdf.built) void savePdf(pdf.built.data);
-        else void compilePdf((built) => void savePdf(built.data));
+        else compilePdf((built) => void savePdf(built.data));
       }}
       pdf={{
         mode: pdf.mode,
@@ -1356,7 +1480,8 @@ export default function Workspace() {
             line: currentLine(problem, shown[problem.file]) ?? problem.line ?? 1,
           }),
         onFix: (problems) => void fixProblems(problems),
-        fixing: busy,
+        onFixAll: fixAll,
+        fixing: busy || pdfCheck !== null,
         onStop: () => abort.current?.abort(),
       }}
     />
@@ -1668,7 +1793,7 @@ export default function Workspace() {
             void send(
               `Konvertiere die Präambel von main.tex für ${format}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,
               null,
-            );
+            ).then(checkAnswer);
         }}
         onLiterature={openLiterature}
         onTemplate={(template) => {
@@ -1708,7 +1833,7 @@ export default function Workspace() {
           void send(
             `Prüfe diese möglichen Layout-Probleme und schlage konkrete Reparaturen vor:\n${issues.join("\n")}`,
             null,
-          );
+          ).then(checkAnswer);
         }}
       />
       <PdfConsentDialog

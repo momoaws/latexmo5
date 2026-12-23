@@ -3,7 +3,9 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  FileCheck2,
   FileCode2,
+  FileX2,
   ImagePlus,
   MessageSquare,
   Minus,
@@ -31,6 +33,8 @@ import {
 } from "@/services/gemini";
 import { ChangeReview, CiteChecks } from "./ChangeReview";
 import { bibFile, projectBib, type CiteCheck } from "@/services/cite-guard";
+import type { CheckProgress } from "@/services/pdf-check";
+import { CHECK_COST, PdfCheckProgress, PdfCheckSteps } from "./PdfCheck";
 import type { Hunk } from "@/services/changes";
 import type { ContextPart } from "@/services/ai-context";
 export function DiffCard({
@@ -151,6 +155,11 @@ export function ChatPane(p: {
   onAuto: (on: boolean) => void;
   reviewFirst: boolean;
   onReviewFirst: (on: boolean) => void;
+  /** Every change is checked with real LaTeX and repaired until the PDF is right. */
+  pdfCheck: boolean;
+  onPdfCheck: (on: boolean) => void;
+  /** The check running right now. */
+  check: CheckProgress | null;
   onSetHunks: (hunks: Hunk[], applied: boolean) => void;
   onJump: (file: string, line: number) => void;
   /** The sources of the newest answer are being looked up. */
@@ -172,9 +181,9 @@ export function ChatPane(p: {
   }, [p.selection]);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [p.messages]);
+  }, [p.messages, p.check]);
   const submit = (text = input) => {
-    if (!text.trim() || p.busy) return;
+    if (!text.trim() || p.busy || p.check) return;
     if (!p.apiReady) {
       p.onSettings();
       return;
@@ -259,6 +268,7 @@ export function ChatPane(p: {
                         : "Keine Antwort.")}
                   {p.busy && index === p.messages.length - 1 && <span className="stream-cursor" />}
                 </div>
+                {m.pdfCheck && <PdfCheckSteps steps={m.pdfCheck.steps} />}
                 {m.changes && m.changes.length > 0 && (
                   <ChangeReview
                     hunks={m.changes}
@@ -308,6 +318,7 @@ export function ChatPane(p: {
             );
           })
         )}
+        {p.check && <PdfCheckProgress check={p.check} onStop={p.onStop} />}
       </div>
       <div className="chat-composer-area">
         <div className="context-row">
@@ -417,6 +428,15 @@ export function ChatPane(p: {
               {p.reviewFirst ? <ShieldAlert size={11} /> : <Check size={11} />}
               {p.reviewFirst ? "Erst prüfen" : "Direkt einsetzen"}
             </button>
+            <button
+              className="mode-button"
+              aria-pressed={p.pdfCheck}
+              title={`Nach jeder Änderung das echte PDF erstellen und Fehler korrigieren. ${CHECK_COST}`}
+              onClick={() => p.onPdfCheck(!p.pdfCheck)}
+            >
+              {p.pdfCheck ? <FileCheck2 size={11} /> : <FileX2 size={11} />}
+              {p.pdfCheck ? "PDF-Prüfung an" : "PDF-Prüfung aus"}
+            </button>
             <span className="status-spacer" />
             <button
               className="icon-button"
@@ -426,7 +446,7 @@ export function ChatPane(p: {
             >
               <ImagePlus size={16} />
             </button>
-            {p.busy ? (
+            {p.busy || p.check ? (
               <button className="send-button" aria-label="Stopp" onClick={p.onStop}>
                 <Square size={13} />
               </button>
@@ -446,6 +466,7 @@ export function ChatPane(p: {
           {uploadError || (p.reviewFirst
               ? "Änderungen warten im Chat, bis du sie übernimmst."
               : "Änderungen setzt die KI direkt ein. Jede einzelne lässt sich im Chat zurücknehmen.")}
+          {!uploadError && p.pdfCheck && ` Danach prüft LaTeX das PDF. ${CHECK_COST}`}
         </div>
         <input
           type="file"

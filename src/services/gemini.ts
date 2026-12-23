@@ -1,5 +1,6 @@
 import type { Hunk } from "./changes";
 import type { CiteCheck, ClaimedSource } from "./cite-guard";
+import type { CheckOutcome, CheckStep } from "./pdf-check";
 
 export type ProposedDiff = {
   file: string;
@@ -17,6 +18,8 @@ export type Message = {
   failed?: number[];
   /** Look-ups of the sources this answer brought in. */
   checks?: CiteCheck[];
+  /** The steps of a check with real LaTeX, when this message reports one. */
+  pdfCheck?: { outcome: CheckOutcome; steps: CheckStep[] };
 };
 
 /** A refused request; the status tells whether a shorter one could still work. */

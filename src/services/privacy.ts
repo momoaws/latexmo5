@@ -67,7 +67,7 @@ export const PDF_IN_EU = PDF_SERVICE.location === "eu";
 export const PDF_RECIPIENT: Recipient = {
   name: PDF_SERVICE.name,
   hosts: [new URL(PDF_SERVICE.url).hostname],
-  when: "Wenn du ein echtes PDF erstellst, nach deiner einmaligen Zustimmung",
+  when: "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung",
   what: "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind Chat, Konto und Schlüssel",
   place: PDF_IN_EU ? { kind: "eu", label: "EU" } : { kind: "unverified", label: "ungeprüft" },
   ...(PDF_IN_EU
