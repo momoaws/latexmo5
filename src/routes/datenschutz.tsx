@@ -3,6 +3,7 @@ import { ArrowRight, ExternalLink } from "lucide-react";
 import {
   AI_RECIPIENTS,
   CLOUD_RECIPIENT,
+  GIT_RECIPIENTS,
   HOSTING_RECIPIENT,
   INVITE_RECIPIENT,
   LITERATURE_RECIPIENTS,
@@ -87,11 +88,11 @@ function PrivacyPage() {
           <h2>In deinem Browser</h2>
           <p>
             Projekt, Bilder, Chatverlauf und Einstellungen liegen im Speicher dieses Browsers. Auch
-            die Vorschau, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die
+            die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die
             Browserdaten löscht, löscht auch ein nur lokal gespeichertes Projekt.
           </p>
           <p>
-            Deine API-Schlüssel und dein Zotero-Schlüssel bleiben ebenfalls hier. Sie gehen nur an
+            Deine API-Schlüssel, dein Zotero-Schlüssel und deine Zugangsschlüssel für GitHub und GitLab bleiben ebenfalls hier. Sie gehen nur an
             den Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.
           </p>
         </section>
@@ -134,6 +135,15 @@ function PrivacyPage() {
         <section>
           <h2>Literatur</h2>
           <Recipients list={LITERATURE_RECIPIENTS} />
+        </section>
+
+        <section>
+          <h2>GitHub und GitLab</h2>
+          <p>
+            Die Verbindung ist freiwillig. Dein Browser spricht direkt mit dem Dienst, die Daten laufen nicht über
+            einen Server dieser App.
+          </p>
+          <Recipients list={GIT_RECIPIENTS} />
         </section>
 
         <section>

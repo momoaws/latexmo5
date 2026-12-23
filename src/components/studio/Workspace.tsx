@@ -83,6 +83,8 @@ import {
 } from "@/services/cite-guard";
 import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
+import { GitDialog } from "./GitDialog";
+import { LOCAL_PROJECT, moveGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
@@ -155,6 +157,7 @@ export default function Workspace() {
   useEffect(() => {
     if (!handedOver) return;
     clearPendingImport();
+    saveGitLink(LOCAL_PROJECT, null);
     const notice = importNotice(handedOver);
     if (notice) toast.warning(notice, { duration: 12_000 });
     else toast.success("Projekt importiert");
@@ -322,6 +325,8 @@ export default function Workspace() {
         return;
       }
       stopLive.current();
+      // Another project takes the place of the local one; its repository must not come along.
+      saveGitLink(LOCAL_PROJECT, null);
       abort.current?.abort();
       resetPdf.current();
       filesRef.current = project.files;
@@ -363,6 +368,10 @@ export default function Workspace() {
     beforeLeave: async () => liveRef.current?.flush(),
     ready: !restoring,
   });
+  const cloudId = cloud.projectId;
+  useEffect(() => {
+    if (cloudId) moveGitLink(cloudId);
+  }, [cloudId]);
   // The texts of an open cloud project live in a shared document (Yjs); `files` mirrors it.
   const live = useLive({
     projectId: cloud.projectId,
@@ -1632,7 +1641,7 @@ export default function Workspace() {
         )}
       </main>
       <StudioDialogs
-        dialog={dialog === "sketch" ? null : dialog}
+        dialog={dialog === "sketch" || dialog === "git" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
         document={compiled}
@@ -1795,6 +1804,31 @@ export default function Workspace() {
         }}
         onDeleteProject={(id) => void cloud.remove(id)}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
+      />
+      <GitDialog
+        open={dialog === "git"}
+        onClose={() => setDialog((current) => (current === "git" ? null : current))}
+        blocked={
+          !canEditProject
+            ? "Du kannst dieses Projekt nur lesen oder kommentieren."
+            : suggesting
+              ? "Wechsle vom Vorschlagen zum Bearbeiten, um abzugleichen."
+              : locked || restoring
+                ? "Das Projekt wird gerade verbunden. Bitte gleich noch einmal versuchen."
+                : ""
+        }
+        project={{
+          projectId: cloud.projectId,
+          read: () => filesRef.current,
+          apply: (next) => commitRef.current(next),
+          openProject: async (next, connect) => {
+            if (!(await cloud.detach())) return false;
+            applyProject({ ...next, messages: [] });
+            connect();
+            if (user) void cloud.saveCurrentSoon();
+            return true;
+          },
+        }}
       />
       <SketchDialog
         open={dialog === "sketch"}

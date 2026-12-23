@@ -104,3 +104,10 @@
 - [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
 - [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
 - [ ] Neue Vorlagen über den LaTeX-Dienst latex.ytotech.com übersetzen (von der Entwicklungsumgebung nicht erreichbar).
+
+## Git und Rechtschreibung
+
+- [x] Rechtschreibprüfung für Deutsch und Englisch im Browser, mit Vorschlägen, eigenem Wörterbuch und englischem Abstract in deutschen Arbeiten.
+- [x] Abgleich mit GitHub und GitLab (auch eigene Server von Hochschulen): öffnen, holen, als Commit übertragen, Zusammenführen und Entscheidung bei Konflikten. Geprüft mit nachgebauten Schnittstellen.
+- [ ] Mit einem echten GitHub- und GitLab-Repository und eigenem Zugangsschlüssel ausprobieren.
+- [ ] Anmeldung bei GitHub ohne Zugangsschlüssel (braucht eine eigene GitHub-App und einen kleinen Serverteil).
