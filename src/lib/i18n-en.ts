@@ -1736,6 +1736,7 @@ export const en: Record<string, string> = {
     "This cloud project was deleted or is no longer shared with you. Your version stays available locally.",
   "KI & Datenschutz": "AI & privacy",
   "Geöffnet": "Open",
+  "Im Kontext der KI": "In the AI's context",
   "„{0}“ angelegt": "“{0}” created",
   "NUR IN DIESEM BROWSER": "ONLY IN THIS BROWSER",
   "Anmelden oder Konto erstellen": "Sign in or create an account",

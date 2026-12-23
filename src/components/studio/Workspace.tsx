@@ -1456,6 +1456,19 @@ export default function Workspace() {
         : null,
     [prefs.autoContext, settledFiles, active, provider, pinned],
   );
+  const bibName = bibFile(files);
+  const aiFiles = useMemo(
+    () =>
+      new Set(
+        autoContext
+          ? [
+              ...autoContext.parts.map((part) => part.file),
+              ...(autoContext.bibEntries && bibName ? [bibName] : []),
+            ]
+          : context,
+      ),
+    [autoContext, bibName, context],
+  );
   const chatPane = (
     <ChatPane
       files={shown}
@@ -1589,6 +1602,7 @@ export default function Workspace() {
       onTab={setSidebarTab}
       files={files}
       active={active}
+      context={aiFiles}
       onFile={onFile}
       outline={outline}
       onJump={jumpTo}
