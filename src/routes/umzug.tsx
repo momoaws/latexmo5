@@ -14,13 +14,13 @@ import { loadCloudLink, loadWorkspace, saveCloudLink } from "@/services/workspac
 export const Route = createFileRoute("/umzug")({
   head: () => ({
     meta: [
-      { title: "Prism schließt – hier weiterschreiben | LaTeX AI Studio" },
+      { title: "Prism ist offline – hier weiterschreiben | LaTeX AI Studio" },
       {
         name: "description",
         content:
-          "Lade deinen Export aus Prism oder Overleaf hoch und schreibe sofort weiter: Dateien, Literatur und Bilder kommen mit, ohne Konto.",
+          "So bekommst du deine Projekte aus Prism noch bis zum 1. Januar 2027. Archiv hochladen und weiterschreiben: Dateien, Literatur und Bilder kommen mit, ohne Konto.",
       },
-      { property: "og:title", content: "Prism schließt – hier weiterschreiben" },
+      { property: "og:title", content: "Prism ist offline – hier weiterschreiben" },
       {
         property: "og:description",
         content: "Export aus Prism oder Overleaf hochladen, Projekt ist sofort geöffnet.",
@@ -47,8 +47,8 @@ function unsavedLocalProject(): string | null {
 
 const steps = [
   {
-    title: "Export herunterladen",
-    text: "Prism: im Menü am Projekttitel „Export (zip)“, oder alle Projekte unter Settings → Data Controls. Overleaf: Menü → Download → Source.",
+    title: "Projekte holen",
+    text: "Prism: bei OpenAI anfordern, wie oben beschrieben. Overleaf: Menü → Download → Source.",
   },
   {
     title: "Hier hochladen",
@@ -88,7 +88,9 @@ function MovePage() {
       if (replaces) setWaiting({ project, replaces });
       else open(project);
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.");
+      setError(
+        problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.",
+      );
     } finally {
       setReading(false);
     }
@@ -106,7 +108,9 @@ function MovePage() {
       if (only && !more.length) await pick(only);
       else setChoices(projects);
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.");
+      setError(
+        problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.",
+      );
     } finally {
       setReading(false);
     }
@@ -126,7 +130,7 @@ function MovePage() {
 
       <main className="move-main">
         <p className="move-kicker">Umzug in einem Klick</p>
-        <h1>Prism schließt – hier weiterschreiben</h1>
+        <h1>Prism ist offline – hier weiterschreiben</h1>
         <p className="move-lead">
           Lade deinen Export aus Prism oder Overleaf hoch. Dein Projekt ist sofort geöffnet, mit
           allen Dateien, deiner Literatur und deinen Bildern.
@@ -148,7 +152,9 @@ function MovePage() {
         >
           <FileArchive size={26} aria-hidden="true" />
           <strong>Export hier ablegen</strong>
-          <span>ZIP aus Prism oder Overleaf, auch mit mehreren Projekten, oder einzelne Dateien</span>
+          <span>
+            ZIP aus Prism oder Overleaf, auch mit mehreren Projekten, oder einzelne Dateien
+          </span>
           <button
             className="move-button"
             disabled={!hydrated || reading}
@@ -193,7 +199,11 @@ function MovePage() {
         )}
 
         {waiting && (
-          <div className="move-confirm" role="alertdialog" aria-label="Vorhandenes Projekt ersetzen">
+          <div
+            className="move-confirm"
+            role="alertdialog"
+            aria-label="Vorhandenes Projekt ersetzen"
+          >
             <p>
               In diesem Browser liegt bereits „{waiting.replaces}“, das nicht in der Cloud gesichert
               ist. Es wird durch „{waiting.project.title}“ ersetzt.
@@ -208,6 +218,49 @@ function MovePage() {
             </div>
           </div>
         )}
+
+        <section className="move-request" aria-labelledby="prism-holen">
+          <h2 id="prism-holen">So bekommst du deine Projekte aus Prism</h2>
+          <p>
+            Der Export in Prism selbst geht nicht mehr. Du kannst deine Projekte aber{" "}
+            <strong>bis zum 1. Januar 2027</strong> bei OpenAI anfordern. Bis zum 1. Februar 2027
+            löscht OpenAI die Daten.
+          </p>
+          <ol>
+            <li>
+              Öffne das{" "}
+              <a href="https://privacy.openai.com" target="_blank" rel="noreferrer">
+                Datenschutzportal von OpenAI
+              </a>{" "}
+              und wähle „Make a Privacy Request“, „I have a consumer ChatGPT account“ und dann
+              „Download my data“.
+            </li>
+            <li>
+              Melde dich mit dem Konto an, das du für Prism benutzt hast, und fordere alle Daten an.
+            </li>
+            <li>
+              Warte auf die E-Mail vom OpenAI Privacy Center, das dauert mindestens 24 Stunden. Dort
+              führt „View My Report“ zu „Download Archive“.
+            </li>
+            <li>
+              Lade das Archiv hier hoch. Das Studio nimmt daraus nur den Ordner „Prism“. Ist es
+              größer als 200 MB, entpacke es und lade nur diesen Ordner als ZIP hoch.
+            </li>
+          </ol>
+          <p>
+            Projekte, die dir jemand freigegeben hat, sind nicht dabei: Bitte die Person, der sie
+            gehören, um eine Kopie. Bei gesperrten Konten und Konten von Business, Enterprise oder
+            Edu schreibst du von deiner Prism-Adresse an support@openai.com, Betreff „Prism project
+            export issue“.{" "}
+            <a
+              href="https://help.openai.com/en/articles/20001615-prism-to-codex-migration-guide"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Anleitung von OpenAI
+            </a>
+          </p>
+        </section>
 
         <ol className="move-steps">
           {steps.map((step, index) => (
@@ -225,7 +278,10 @@ function MovePage() {
           <div>
             <h2>Das kommt mit</h2>
             <ul>
-              <li>Alle .tex-Dateien samt Ordnern und verschachtelten Kapiteln, die Hauptdatei wird erkannt</li>
+              <li>
+                Alle .tex-Dateien samt Ordnern und verschachtelten Kapiteln, die Hauptdatei wird
+                erkannt
+              </li>
               <li>Literatur (.bib) sowie eigene Klassen und Stile (.cls, .sty, .bst)</li>
               <li>Bilder als PNG, JPG, SVG, WebP, PDF und EPS</li>
               <li>Der Titel deines Dokuments als Projektname</li>
@@ -234,9 +290,14 @@ function MovePage() {
           <div>
             <h2>Gut zu wissen</h2>
             <ul>
-              <li>Abbildungen als PDF oder EPS erscheinen im heruntergeladenen PDF, nicht in der Vorschau</li>
+              <li>
+                Abbildungen als PDF oder EPS erscheinen im heruntergeladenen PDF, nicht in der
+                Vorschau
+              </li>
               <li>Kommentare und Versionsverlauf aus dem alten Werkzeug stecken nicht im Export</li>
-              <li>Mit einem Konto liegt dein Projekt zusätzlich in der Cloud und lässt sich teilen</li>
+              <li>
+                Mit einem Konto liegt dein Projekt zusätzlich in der Cloud und lässt sich teilen
+              </li>
             </ul>
           </div>
         </section>

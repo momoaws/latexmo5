@@ -30,6 +30,9 @@ const LINKS = new Set([
   "info.arxiv.org",
   "dl.acm.org",
   "ctan.org",
+  // Where people ask OpenAI for their Prism projects.
+  "privacy.openai.com",
+  "help.openai.com",
   // Where the requirements behind the university templates are published.
   "www.cit.tum.de",
   "www.ifi.lmu.de",

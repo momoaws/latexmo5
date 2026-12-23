@@ -53,27 +53,37 @@ export function resolveInputs(
   });
 }
 
+/** The headings in the order of the finished document: an \input file stands where it is included. */
 export function parseOutline(files: Record<string, string>): OutlineItem[] {
   const main = findMainFile(files);
-  const sourceFiles = [main, ...Object.keys(files).filter((f) => f.endsWith(".tex") && f !== main)];
-  return sourceFiles.flatMap((file) =>
-    (files[file] ?? "")
-      .replace(/\r\n/g, "\n")
-      .split("\n")
-      .flatMap((line, index) => {
-        const match = /\\(title|section|subsection)\*?\{([^}]+)\}/.exec(line);
-        return match
-          ? [
-              {
-                title: (match[2] ?? "").replace(/\\\s?/g, " "),
-                level: match[1] === "title" ? 0 : match[1] === "section" ? 1 : 2,
-                file,
-                line: index + 1,
-              },
-            ]
-          : [];
-      }),
-  );
+  const flat = {
+    lines: [] as string[],
+    origins: [] as Origin[],
+    verbatim: false,
+    diagnostics: [] as Diagnostic[],
+    visited: new Set<string>([main]),
+  };
+  flatten(main, files, new Set([main]), flat);
+  // Files the document does not include (yet) stay reachable at the end.
+  for (const file of Object.keys(files))
+    if (file.endsWith(".tex") && !flat.visited.has(file)) {
+      flat.verbatim = false;
+      flat.visited.add(file);
+      flatten(file, files, new Set([file]), flat);
+    }
+  return flat.lines.flatMap((line, index) => {
+    const match = /\\(title|section|subsection)\*?\{([^}]+)\}/.exec(line);
+    const origin = flat.origins[index];
+    return match && origin
+      ? [
+          {
+            title: (match[2] ?? "").replace(/\\\s?/g, " "),
+            level: match[1] === "title" ? 0 : match[1] === "section" ? 1 : 2,
+            ...origin,
+          },
+        ]
+      : [];
+  });
 }
 
 /** Every \label{...} defined in the project, for \ref completion. */
@@ -142,10 +152,18 @@ function flatten(
   name: string,
   files: Record<string, string>,
   seen: Set<string>,
-  out: { lines: string[]; origins: Origin[]; verbatim: boolean; diagnostics: Diagnostic[] },
+  out: {
+    lines: string[];
+    origins: Origin[];
+    verbatim: boolean;
+    diagnostics: Diagnostic[];
+    /** Collects every file that was spliced in. */
+    visited?: Set<string>;
+  },
   base = folderOf(name),
   subfile = false,
 ): void {
+  out.visited?.add(name);
   // A \subfile is a small document of its own; only what is inside it belongs here.
   let outside = subfile;
   const push = (text: string, origin: Origin) => {

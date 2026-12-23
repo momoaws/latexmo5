@@ -2958,6 +2958,39 @@ dl.paper-list dd {
   flex-wrap: wrap;
   gap: 8px;
 }
+.move-request {
+  margin-top: 28px;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.move-request h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.move-request p {
+  margin: 0;
+}
+.move-request strong {
+  color: var(--foreground);
+}
+.move-request ol {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.move-request a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .move-steps {
   display: grid;
   gap: 18px;

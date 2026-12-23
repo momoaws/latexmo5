@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { compileProject } from "../services/compiler";
 import { findMainFile, findProjects, importNotice, readExport } from "../services/migrate";
@@ -36,6 +37,68 @@ describe("Umzug mit Unterordnern und Abbildungen", () => {
     expect(paper ? importNotice(paper) : "").toContain("export-errors.json");
     expect((await projects[1]?.load())?.active).toBe("thesis.tex");
     await expect(readExport([await zipFile(prismExport)])).rejects.toThrow("mehrere Projekte");
+  });
+
+  it("finds the projects in the archive OpenAI sends now that Prism is offline", async () => {
+    const account = { "chat.html": "<p>", "conversations.json": "[]", "Prism/index.json": "[]" };
+    const inPrism = Object.fromEntries(
+      Object.entries(prismExport).map(([name, text]) => [`Prism/${name}`, text]),
+    );
+    for (const wrap of ["", "openai-export/"]) {
+      const projects = await findProjects([
+        await zipFile(
+          Object.fromEntries(
+            Object.entries({ ...account, ...inPrism }).map(([name, text]) => [wrap + name, text]),
+          ),
+        ),
+      ]);
+      expect(projects.map((project) => project.title)).toEqual(["Paper on Nets", "My Thesis"]);
+      expect(Object.keys((await projects[1]?.load())?.files ?? {}).sort()).toEqual([
+        "chapters/one.tex",
+        "thesis.tex",
+      ]);
+    }
+  });
+
+  it("takes a single project, or a ZIP for each project, out of OpenAI's archive", async () => {
+    const doc = "\\documentclass{article}\\begin{document}x\\end{document}";
+    const single = await readExport([
+      await zipFile({
+        "chat.html": "<p>",
+        "Prism/Notizen/main.tex": doc,
+        "Prism/Notizen/a.bib": "",
+      }),
+    ]);
+    expect(single.title).toBe("Notizen");
+    expect(Object.keys(single.files).sort()).toEqual(["a.bib", "main.tex"]);
+
+    const zip = async (files: Record<string, string>) => {
+      const packed = new JSZip();
+      for (const [name, text] of Object.entries(files)) packed.file(name, text);
+      return packed.generateAsync({ type: "uint8array" });
+    };
+    const projects = await findProjects([
+      await zipFile({
+        "chat.html": "<p>",
+        "Prism/Eins.zip": await zip({ "Eins/main.tex": doc, "Eins/a.bib": "" }),
+        "Prism/Zwei.zip": await zip({ "main.tex": doc }),
+      }),
+    ]);
+    expect(projects.map((project) => project.folder)).toEqual(["Eins", "Zwei"]);
+    expect(Object.keys((await projects[0]?.load())?.files ?? {}).sort()).toEqual([
+      "a.bib",
+      "main.tex",
+    ]);
+  });
+
+  it("leaves a project alone that has a folder called prism itself", async () => {
+    const project = await readExport([
+      await zipFile({
+        "main.tex": "\\documentclass{article}\\begin{document}\\input{prism/optik}\\end{document}",
+        "prism/optik.tex": "Licht.",
+      }),
+    ]);
+    expect(Object.keys(project.files).sort()).toEqual(["main.tex", "prism/optik.tex"]);
   });
 
   it("opens a single Prism project although chats lie beside its folder", async () => {
