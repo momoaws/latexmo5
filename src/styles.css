@@ -3982,6 +3982,10 @@ dl.paper-list dd {
   font-size: 9px;
   padding: 3px 2px;
 }
+.prompt-brief .context-more {
+  max-width: 100%;
+  text-align: left;
+}
 .context-parts {
   list-style: none;
   margin: 0 0 8px;
@@ -4101,6 +4105,12 @@ dl.paper-list dd {
 .inline-warning {
   margin: 6px 10px;
   color: var(--warning);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.inline-note {
+  margin: 6px 10px;
+  color: var(--muted-foreground);
   font-size: 10px;
   line-height: 1.5;
 }

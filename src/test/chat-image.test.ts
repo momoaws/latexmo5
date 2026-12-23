@@ -108,19 +108,36 @@ describe("images from the chat", () => {
     const chat = { name: "Mein Bild.png", file, input: { mimeType: "image/jpeg", data: "" } };
     expect(chatImageName(chat, files)).toBe("Mein-Bild.png");
     expect(chatImageName(chat, { "Mein-Bild.png": file })).toBe("Mein-Bild.png");
-    expect(chatImageName(chat, { "Mein-Bild.png": "data:image/png;base64,CC" })).toBe("Mein-Bild-2.png");
+    expect(chatImageName(chat, { "Mein-Bild.png": "data:image/png;base64,CC" })).toBe(
+      "Mein-Bild-2.png",
+    );
   });
 
   it("takes an edit without title or reason, as image models write it", () => {
     const { diffs } = parseAssistant(
       'Eingefügt.\n```diff-json\n{"file":"main.tex","original":"Ende.","replacement":"Ende. Neu."}\n```',
     );
-    expect(diffs).toEqual([{ file: "main.tex", title: "", original: "Ende.", replacement: "Ende. Neu.", reason: "" }]);
+    expect(diffs).toEqual([
+      { file: "main.tex", title: "", original: "Ende.", replacement: "Ende. Neu.", reason: "" },
+    ]);
+  });
+
+  it("reads an edit with quotation marks inside its text and a stray bracket at the end", () => {
+    const { diffs } = parseAssistant(
+      '```diff-json\n{"file":"main.tex","original":"Ende.","replacement":"Ende.\\n\\\\caption{Tabelle mit „Gruppe", „n" und „Mittelwert" sowie „Kontrolle" (n = 24).}","reason":"Passt.")}\n```',
+    );
+    expect(diffs[0]?.replacement).toBe(
+      "Ende.\n\\caption{Tabelle mit „Gruppe“, „n“ und „Mittelwert“ sowie „Kontrolle“ (n = 24).}",
+    );
   });
 
   it("notices camera data in a JPEG", () => {
-    const exif = [0xff, 0xd8, 0xff, 0xe1, 0, 16, 0x45, 0x78, 0x69, 0x66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const exif = [
+      0xff, 0xd8, 0xff, 0xe1, 0, 16, 0x45, 0x78, 0x69, 0x66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
     expect(hasCameraData(new Uint8Array(exif))).toBe(true);
-    expect(hasCameraData(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xda, 0, 0, 0, 0]))).toBe(false);
+    expect(
+      hasCameraData(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xda, 0, 0, 0, 0])),
+    ).toBe(false);
   });
 });

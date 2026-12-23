@@ -1,5 +1,5 @@
 import { t } from "@/lib/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   ChevronDown,
@@ -39,6 +39,7 @@ import type { CheckProgress } from "@/services/pdf-check";
 import { checkCost, PdfCheckProgress, PdfCheckSteps } from "./PdfCheck";
 import type { Hunk } from "@/services/changes";
 import type { ContextPart } from "@/services/ai-context";
+import type { Brief } from "@/services/prompt-brief";
 export function DiffCard({
   diff,
   bib,
@@ -134,6 +135,8 @@ export function ChatPane(p: {
   onMode: (mode: string) => void;
   busy: boolean;
   onSend: (text: string, image: ChatImage | null) => void;
+  /** What the app adds to a message so that the AI understands it fully. */
+  onBrief: (text: string, withImage: boolean) => Brief;
   onStop: () => void;
   onApply: (d: ProposedDiff) => boolean;
   onRevert: (d: ProposedDiff) => boolean;
@@ -161,9 +164,13 @@ export function ChatPane(p: {
 }) {
   const [input, setInput] = useState("");
   const [showParts, setShowParts] = useState(false);
+  const [image, setImage] = useState<ChatImage | null>(null);
+  const [showBrief, setShowBrief] = useState(false);
+  // Follows the typing without holding it up.
+  const typed = useDeferredValue(input);
+  const brief = typed.trim().length > 2 ? p.onBrief(typed, image !== null) : null;
   const bib = projectBib(p.files);
   const autoFiles = new Set(p.auto?.parts.map((part) => part.file));
-  const [image, setImage] = useState<ChatImage | null>(null);
   const [uploadError, setUploadError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -370,6 +377,28 @@ export function ChatPane(p: {
               </li>
             )}
           </ul>
+        )}
+        {brief && (
+          <div className="prompt-brief">
+            <button
+              className="context-more"
+              aria-expanded={showBrief}
+              title={t("Die App ergänzt deine Nachricht um diese Hinweise, ohne eine weitere KI-Anfrage. Deine Worte haben Vorrang.")}
+              onClick={() => setShowBrief(!showBrief)}
+            >
+              <Sparkles size={10} />
+              {t("Verstanden als: {0}", t(brief.label))}
+              {brief.place && ` · ${brief.place}`}
+              {showBrief ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+            </button>
+            {showBrief && (
+              <ul className="context-parts">
+                {brief.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         <div className="chat-composer">
           {image && (

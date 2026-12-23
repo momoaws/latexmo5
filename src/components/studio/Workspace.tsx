@@ -41,6 +41,7 @@ import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
 import { locateComment, type Thread } from "@/services/comments";
 import { commentRequest } from "@/services/comment-ai";
+import { BRIEF_ROOM, briefFor, withBrief, type Brief } from "@/services/prompt-brief";
 import { LOCAL, type LiveDoc } from "@/services/live-doc";
 import type { Json } from "@/integrations/supabase/types";
 import { saveLiveMarker } from "@/services/live-store";
@@ -971,17 +972,31 @@ export default function Workspace() {
     toast.success(t("LaTeX-Code eingefügt"));
   };
 
+  const cursorLine = (): number | undefined => {
+    const view = editor.current;
+    return view && editorVisible && active.endsWith(".tex")
+      ? view.state.doc.lineAt(view.state.selection.main.head).number
+      : undefined;
+  };
+
+  /** What goes along with a typed message so that the model gets a complete request. */
+  const briefOf = (text: string, withImage: boolean): Brief => {
+    // Nothing is quoted from a file the visitor did not choose for the AI.
+    const line = prefs.autoContext || context.includes(active) ? cursorLine() : undefined;
+    const brief = briefFor({ text, files: working(), active, ...(line ? { line } : {}) });
+    if (!withImage || imageWish(text) !== "insert") return brief;
+    // The first line names the task, which the words alone would take for writing or drawing.
+    const task = "Füge das angehängte Bild selbst als Abbildung ein, nicht seinen Inhalt als Text.";
+    return { ...brief, label: "Bild einfügen", lines: [task, ...brief.lines.slice(1)] };
+  };
+
   const contextFor = (
     question: string,
     budget: number,
     extra: string[],
     source: Record<string, string> = working(),
   ) => {
-    const view = editor.current;
-    const line =
-      view && editorVisible && active.endsWith(".tex")
-        ? view.state.doc.lineAt(view.state.selection.main.head).number
-        : undefined;
+    const line = cursorLine();
     return buildContext(source, {
       active,
       ...(line ? { line } : {}),
@@ -1002,11 +1017,15 @@ export default function Workspace() {
 
   const lastImage = useRef<{ image: ChatImage; name: string; project: number } | null>(null);
 
-  /** Asks the AI; `extra` files join the chosen context. Returns what the answer changes. */
+  /**
+   * Asks the AI; `extra` files join the chosen context. Returns what the answer changes. `typed`
+   * marks the visitor's own words, which get a brief; the app's own requests are complete already.
+   */
   const send = async (
     text: string,
     attached: ChatImage | null,
     extra: string[] = [],
+    typed = false,
   ): Promise<Proposal | null> => {
     if (busy || abort.current) return null;
     if (!apiKey || !model) {
@@ -1044,10 +1063,16 @@ export default function Workspace() {
       frame = 0;
       setMessages([...history, { role: "assistant", content: latest }]);
     };
+    // Only the model sees the brief and the note on the image; the chat keeps the visitor's words.
+    const told = (seen = true): Message[] => {
+      const words = typed ? withBrief(text, briefOf(text, sent !== null)) : text;
+      const note = sent ? imageNote(sent.name, sent.wish, seen) : "";
+      return [...messages, { role: "user", content: words + note }];
+    };
     try {
       const request = {
         mode,
-        messages: sent ? [...messages, { role: "user" as const, content: text + imageNote(sent.name, sent.wish) }] : history,
+        messages: told(),
         image: image?.input ?? null,
         signal: controller.signal,
         onWait: tellWait,
@@ -1058,14 +1083,13 @@ export default function Workspace() {
       };
       const asked = history.filter((m) => m.role === "user").slice(-2);
       const question = asked.map((m) => m.content).join("\n");
-      const context = (budget: number) => contextFor(question, budget, extra);
+      const context = (budget: number) => contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra);
       await streamWithContext({ ...request, provider, apiKey, model }, context).catch((error: unknown) => {
         // A model without eyes can still put the image where the text speaks of it.
         const blind = error instanceof AiError && [400, 404, 415, 422].includes(error.status);
         if (!sent || sent.wish !== "insert" || !blind) throw error;
-        const words = text + imageNote(sent.name, sent.wish, false);
         return streamWithContext(
-          { ...request, image: null, messages: [...messages, { role: "user", content: words }], provider, apiKey, model },
+          { ...request, image: null, messages: told(false), provider, apiKey, model },
           context,
         );
       });
@@ -1535,7 +1559,8 @@ export default function Workspace() {
       mode={mode}
       onMode={setMode}
       busy={busy}
-      onSend={(text, image) => void send(text, image).then(checkAnswer)}
+      onSend={(text, image) => void send(text, image, [], true).then(checkAnswer)}
+      onBrief={briefOf}
       pdfCheck={prefs.pdfCheck}
       onPdfCheck={(on) => setPrefs({ ...prefs, pdfCheck: on })}
       check={pdfCheck}

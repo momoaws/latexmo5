@@ -39,7 +39,9 @@ export function imageWish(text: string): ImageWish {
 export function meansLastImage(text: string): boolean {
   return (
     PUT.test(text) &&
-    /(?:^|[^\p{L}])(?:\p{L}*bild|foto|screenshot|grafik|abbildung|es|das|image|photo|picture|figure|it|this)(?!\p{L})/iu.test(text)
+    /(?:^|[^\p{L}])(?:\p{L}*bild|foto|screenshot|grafik|abbildung|es|das|image|photo|picture|figure|it|this)(?!\p{L})/iu.test(
+      text,
+    )
   );
 }
 
@@ -69,7 +71,8 @@ const shows = (text: string, name: string) =>
 /** The name the image gets in the project; the same image keeps the name it already has. */
 export function chatImageName(image: ChatImage, files: Record<string, string>): string {
   return (
-    Object.keys(files).find((name) => files[name] === image.file) ?? safeImageName(image.name, files)
+    Object.keys(files).find((name) => files[name] === image.file) ??
+    safeImageName(image.name, files)
   );
 }
 
@@ -95,11 +98,13 @@ export function planWithImage(
   // Models like to shorten the name or to invent a folder for it.
   const named = diffs.map((diff) => ({
     ...diff,
-    replacement: diff.replacement.replace(FIGURE_PATH, (all, open: string, path: string, close: string) =>
-      diff.original.includes(all) ||
-      resolveFile(files, path.trim(), FIGURE_EXTENSIONS, ["", folderOf(diff.file)])
-        ? all
-        : `${open}${name}${close}`,
+    replacement: diff.replacement.replace(
+      FIGURE_PATH,
+      (all, open: string, path: string, close: string) =>
+        diff.original.includes(all) ||
+        resolveFile(files, path.trim(), FIGURE_EXTENSIONS, ["", folderOf(diff.file)])
+          ? all
+          : `${open}${name}${close}`,
     ),
   }));
   const wanted = named.some((diff) => shows(diff.replacement, name)) || image.wish === "insert";
@@ -111,8 +116,9 @@ export function planWithImage(
   if (wanted && !inText(plan.files)) {
     const lost = failed.find((diff) => shows(diff.replacement, name));
     const figure =
-      [...(lost?.replacement ?? "").matchAll(ENVIRONMENT)].map((m) => m[0]).find((text) => shows(text, name)) ??
-      figureSnippet(name);
+      [...(lost?.replacement ?? "").matchAll(ENVIRONMENT)]
+        .map((m) => m[0])
+        .find((text) => shows(text, name)) ?? figureSnippet(name);
     const placed = planChanges(plan.files, [
       { file: image.target, title: "", original: "", replacement: figure, reason: "" },
     ]);
@@ -138,10 +144,11 @@ export function planWithImage(
 /** Whether a JPEG carries camera data: a rotation LaTeX ignores, and often the place it was taken. */
 export function hasCameraData(bytes: Uint8Array): boolean {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
-  for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff; ) {
+  for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff;) {
     const marker = bytes[at + 1] ?? 0;
     if (marker === 0xda) return false;
-    if (marker === 0xe1 && String.fromCharCode(...bytes.slice(at + 4, at + 8)) === "Exif") return true;
+    if (marker === 0xe1 && String.fromCharCode(...bytes.slice(at + 4, at + 8)) === "Exif")
+      return true;
     at += 2 + ((bytes[at + 2] ?? 0) << 8) + (bytes[at + 3] ?? 0);
   }
   return false;
@@ -185,7 +192,11 @@ export async function readChatImage(file: File): Promise<ChatImage> {
     // Screenshots and drawings stay sharp as PNG; photos become too large that way.
     if (!url && file.type !== "image/jpeg") url = draw(FILE_EDGE, "image/png");
     if (!url || bytesOf(url) > MAX_IMAGE_BYTES)
-      for (const [edge, quality] of [[FILE_EDGE, 0.9], [FILE_EDGE, 0.75], [MODEL_EDGE, 0.75]] as const) {
+      for (const [edge, quality] of [
+        [FILE_EDGE, 0.9],
+        [FILE_EDGE, 0.75],
+        [MODEL_EDGE, 0.75],
+      ] as const) {
         url = draw(edge, "image/jpeg", quality);
         if (bytesOf(url) <= MAX_IMAGE_BYTES) break;
       }
