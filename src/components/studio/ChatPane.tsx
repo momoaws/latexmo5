@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { missingCitations } from "@/services/citations";
 import {
+  isApplied,
   parseAssistant,
   type Message,
   type ProposedDiff,
@@ -31,16 +32,22 @@ import {
 export function DiffCard({
   diff,
   bib,
+  files,
   onApply,
+  onRevert,
   onCrossref,
 }: {
   diff: ProposedDiff;
   bib: string;
+  files: Record<string, string>;
   onApply: (diff: ProposedDiff) => boolean;
+  onRevert: (diff: ProposedDiff) => boolean;
   onCrossref: (query: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [decision, setDecision] = useState<"pending" | "kept" | "discarded">("pending");
+  const [discarded, setDiscarded] = useState(false);
+  // Read from the file itself, so edits the assistant put in on its own show as applied too.
+  const decision = isApplied(files, diff) ? "kept" : discarded ? "discarded" : "pending";
   const missing = missingCitations(diff.replacement, bib);
   return (
     <div className={`diff-card ${decision !== "pending" ? "diff-resolved" : ""}`}>
@@ -86,13 +93,13 @@ export function DiffCard({
           <>
             <button
               onClick={() => {
-                if (onApply(diff)) setDecision("kept");
+                onApply(diff);
               }}
             >
               <Check size={12} />
               Übernehmen
             </button>
-            <button onClick={() => setDecision("discarded")}>
+            <button onClick={() => setDiscarded(true)}>
               <Undo2 size={12} />
               Verwerfen
             </button>
@@ -102,6 +109,16 @@ export function DiffCard({
             <Check size={12} />
             {decision === "kept" ? "Änderung übernommen" : "Vorschlag verworfen"}
           </span>
+        )}
+        {decision === "kept" && (
+          <button
+            onClick={() => {
+              if (onRevert(diff)) setDiscarded(true);
+            }}
+          >
+            <Undo2 size={12} />
+            Rückgängig
+          </button>
         )}
       </div>
     </div>
@@ -119,6 +136,7 @@ export function ChatPane(p: {
   onSend: (text: string, image: ImageInput | null) => void;
   onStop: () => void;
   onApply: (d: ProposedDiff) => boolean;
+  onRevert: (d: ProposedDiff) => boolean;
   onCrossref: (query: string) => void;
   onCollapse: () => void;
   apiReady: boolean;
@@ -178,7 +196,9 @@ export function ChatPane(p: {
               <DiffCard
                 diff={p.example}
                 bib={p.files["references.bib"] ?? ""}
+                files={p.files}
                 onApply={p.onApply}
+                onRevert={p.onRevert}
                 onCrossref={p.onCrossref}
               />
             )}
@@ -221,7 +241,9 @@ export function ChatPane(p: {
                     key={`${index}-${i}`}
                     diff={d}
                     bib={p.files["references.bib"] ?? ""}
+                    files={p.files}
                     onApply={p.onApply}
+                    onRevert={p.onRevert}
                     onCrossref={p.onCrossref}
                   />
                 ))}

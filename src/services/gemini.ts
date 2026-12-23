@@ -44,18 +44,64 @@ export function parseAssistant(text: string): {
   };
 }
 
+const END_OF_DOCUMENT = "\\end{document}";
+
+/**
+ * Applies one proposed edit. An empty original adds new content: a new file, or text placed
+ * before \end{document} (at the end of files without one).
+ */
 export function applyDiff(
   files: Record<string, string>,
   diff: ProposedDiff,
 ): Record<string, string> {
   const source = files[diff.file];
-  if (source === undefined || !diff.original || !source.includes(diff.original))
+  if (!diff.original.trim()) {
+    if (!diff.replacement.trim()) throw new Error("Der Vorschlag enthält keine Änderung.");
+    if (source === undefined) return { ...files, [diff.file]: diff.replacement };
+    const end = source.lastIndexOf(END_OF_DOCUMENT);
+    const addition = `${diff.replacement.trim()}\n`;
+    if (end < 0) return { ...files, [diff.file]: `${source.replace(/\s*$/, "")}\n\n${addition}` };
+    return {
+      ...files,
+      [diff.file]: `${source.slice(0, end).replace(/\s*$/, "")}\n\n${addition}\n${source.slice(end)}`,
+    };
+  }
+  // Models often add or drop blank lines around the quoted passage; the passage itself must match.
+  const original =
+    source !== undefined && !source.includes(diff.original) ? diff.original.trim() : diff.original;
+  if (source === undefined || !source.includes(original))
     throw new Error("Die Originalstelle hat sich geändert. Bitte einen neuen Vorschlag anfordern.");
-  if (source.indexOf(diff.original) !== source.lastIndexOf(diff.original))
+  if (source.indexOf(original) !== source.lastIndexOf(original))
     throw new Error(
       "Die Originalstelle ist nicht eindeutig. Bitte einen präziseren Vorschlag anfordern.",
     );
-  return { ...files, [diff.file]: source.replace(diff.original, diff.replacement) };
+  const replacement = original === diff.original ? diff.replacement : diff.replacement.trim();
+  return { ...files, [diff.file]: source.replace(original, () => replacement) };
+}
+
+/** Whether the file already holds the proposed text, so the edit counts as applied. */
+export function isApplied(files: Record<string, string>, diff: ProposedDiff): boolean {
+  const text = diff.replacement.trim();
+  return (
+    text !== "" && !diff.original.includes(text) && (files[diff.file] ?? "").includes(text)
+  );
+}
+
+/** Takes an applied edit out again. */
+export function revertDiff(
+  files: Record<string, string>,
+  diff: ProposedDiff,
+): Record<string, string> {
+  const source = files[diff.file];
+  const text = diff.replacement.trim();
+  if (source === undefined || !text || source.indexOf(text) !== source.lastIndexOf(text))
+    throw new Error("Die Stelle wurde inzwischen bearbeitet und lässt sich nicht zurücknehmen.");
+  if (diff.original.trim()) return { ...files, [diff.file]: source.replace(text, () => diff.original.trim()) };
+  const at = source.indexOf(text);
+  return {
+    ...files,
+    [diff.file]: `${source.slice(0, at).replace(/\s*$/, "")}\n\n${source.slice(at + text.length).replace(/^\s*/, "")}`,
+  };
 }
 
 export async function fetchModels(apiKey: string): Promise<string[]> {
@@ -147,7 +193,7 @@ export function systemPrompt(mode: string, files: Record<string, string>): strin
     )
     .join(
       "\n",
-    )}\nWenn eine konkrete Änderung sinnvoll ist, liefere einen eingezäunten diff-json Block mit {"file":"main.tex","title":"...","original":"exakte eindeutige Teilzeichenfolge","replacement":"...","reason":"..."}. Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array.`;
+    )}\nVerlangt der Nutzer eine Änderung am Dokument (z. B. „mach eine Section mit Titel 1“), setze sie sofort um, ohne nachzufragen: liefere je Änderung einen eingezäunten diff-json Block mit {"file":"main.tex","title":"...","original":"exakte eindeutige Teilzeichenfolge der Datei","replacement":"...","reason":"..."}. Der Block wird automatisch in die Datei eingesetzt; schreibe den Code deshalb nicht zusätzlich in den Antworttext und fasse nur in einem Satz zusammen, was du geändert hast. Für neuen Inhalt ohne passende Originalstelle setze "original" auf "": er wird dann vor \\end{document} eingefügt, oder die Datei wird neu angelegt. Nenne als "file" nur Dateien aus dem Kontext oder eine neue Datei. Bei reinen Fragen liefere keinen diff-json Block. Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array.`;
 }
 
 /** Reads a server-sent event stream and hands over every complete event. */

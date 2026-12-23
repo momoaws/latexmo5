@@ -3,7 +3,7 @@ import JSZip from "jszip";
 import { compileProject, resolveInputs, parseOutline, checkLayout } from "../services/compiler";
 import { starterFiles, introductionOriginal, introductionImproved } from "../services/starter";
 import { missingCitations, scanCitations, toBibTex } from "../services/citations";
-import { applyDiff, parseAssistant, streamGemini } from "../services/gemini";
+import { applyDiff, isApplied, parseAssistant, revertDiff, streamGemini } from "../services/gemini";
 import { exportProject } from "../services/project";
 const diff = {
   file: "main.tex",
@@ -56,6 +56,19 @@ describe("Scientific document rules", () => {
     expect(() => applyDiff(next, diff)).toThrow("Originalstelle");
     expect(() => applyDiff({ "main.tex": "same same" }, { ...diff, original: "same" })).toThrow(
       "nicht eindeutig",
+    );
+  });
+  it("adds a requested section before the end of the document and takes it out again", () => {
+    const files = { "main.tex": "\\begin{document}\nText\n\\end{document}\n" };
+    const section = { ...diff, original: "", replacement: "\\section{1}" };
+    expect(isApplied(files, section)).toBe(false);
+    const next = applyDiff(files, section);
+    expect(next["main.tex"]).toBe("\\begin{document}\nText\n\n\\section{1}\n\n\\end{document}\n");
+    expect(isApplied(next, section)).toBe(true);
+    expect(revertDiff(next, section)["main.tex"]).not.toContain("\\section{1}");
+    expect(applyDiff(files, { ...section, file: "anhang.tex" })["anhang.tex"]).toBe("\\section{1}");
+    expect(applyDiff(files, { ...diff, original: "\nText\n\n", replacement: "Neu" })["main.tex"]).toContain(
+      "\\begin{document}\nNeu\n",
     );
   });
   it("keeps conversation natural and extracts separate structured suggestions and diffs", () => {

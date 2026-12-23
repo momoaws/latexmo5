@@ -48,6 +48,8 @@ import {
 import { starterFiles, introductionOriginal, introductionImproved } from "@/services/starter";
 import {
   applyDiff,
+  parseAssistant,
+  revertDiff,
   type Message,
   type ProposedDiff,
   type ImageInput,
@@ -462,12 +464,16 @@ export default function Workspace() {
     toast.success(`${name} gelöscht`);
   };
 
+  const commit = (next: Record<string, string>) => {
+    filesRef.current = next;
+    updateFiles(next);
+    setCompiled(build(next));
+    setDirty(false);
+  };
+
   const apply = (diff: ProposedDiff): boolean => {
     try {
-      const next = applyDiff(filesRef.current, diff);
-      updateFiles(next);
-      setCompiled(build(next));
-      setDirty(false);
+      commit(applyDiff(filesRef.current, diff));
       toast.success("Änderung übernommen");
       return true;
     } catch (error) {
@@ -476,6 +482,41 @@ export default function Workspace() {
       );
       return false;
     }
+  };
+
+  const revert = (diff: ProposedDiff): boolean => {
+    try {
+      commit(revertDiff(filesRef.current, diff));
+      toast.success("Änderung zurückgenommen");
+      return true;
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Änderung konnte nicht zurückgenommen werden.",
+      );
+      return false;
+    }
+  };
+
+  /** Puts every edit of a finished answer into the files; the ones that do not fit stay as cards. */
+  const applyAll = (diffs: ProposedDiff[]) => {
+    if (!diffs.length) return;
+    let next = filesRef.current;
+    let done = 0;
+    for (const diff of diffs) {
+      try {
+        next = applyDiff(next, diff);
+        done += 1;
+      } catch {
+        /* Stays visible as a proposal the user can retry. */
+      }
+    }
+    if (done) commit(next);
+    if (done === diffs.length)
+      toast.success(done === 1 ? "Änderung automatisch eingesetzt" : `${done} Änderungen automatisch eingesetzt`);
+    else
+      toast.warning(
+        `${diffs.length - done} von ${diffs.length} Änderungen passten nicht zur Datei und wurden nicht eingesetzt.`,
+      );
   };
 
   const openLiterature = (query: string) => {
@@ -543,6 +584,7 @@ export default function Workspace() {
         });
       if (frame) window.cancelAnimationFrame(frame);
       show();
+      applyAll(parseAssistant(latest).diffs);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();
@@ -664,6 +706,7 @@ export default function Workspace() {
       onSend={(text, image) => void send(text, image)}
       onStop={() => abort.current?.abort()}
       onApply={apply}
+      onRevert={revert}
       onCrossref={openLiterature}
       onCollapse={() => setChatOpen(false)}
       apiReady={builtin || Boolean(apiKey && model)}
