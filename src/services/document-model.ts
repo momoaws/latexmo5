@@ -1,4 +1,4 @@
-import { compileProject, type CompiledDocument } from "./compiler";
+import { compileProject, isEnglish, type CompiledDocument } from "./compiler";
 import { findMainFile } from "./migrate";
 
 /** The document as the preview reads it, prepared for conversion into another format. */
@@ -48,7 +48,7 @@ export function readDocument(files: Record<string, string>): ConvertibleDocument
     abstract: parseHtml(compiled.abstract),
     body,
     footnotes,
-    english: !/\b(n?german|naustrian|nswissgerman)\b/.test(source),
+    english: isEnglish(source),
     errors: compiled.diagnostics.filter((d) => d.severity === "error").map((d) => d.message),
   };
 }

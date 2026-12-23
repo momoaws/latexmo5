@@ -1,3 +1,4 @@
+import { t, useLanguage } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex, latexCompletionSource } from "codemirror-lang-latex";
@@ -220,6 +221,7 @@ export function EditorPane(p: EditorProps) {
   const cites = useRef(p.citeOptions);
   cites.current = p.citeOptions;
   const theme = useTheme();
+  const language = useLanguage();
   const [created, setCreated] = useState<View | null>(null);
   const [shortcut, setShortcut] = useState(0);
   const labels = useRef(p.labels);
@@ -259,7 +261,6 @@ export function EditorPane(p: EditorProps) {
     };
     return [
       latex({ enableAutocomplete: false, fileName: p.file }),
-      EditorState.phrases.of(EDITOR_PHRASES),
       live ? liveText(live.doc, p.file, live.original) : [],
       remoteMarks,
       citeMarks,
@@ -295,6 +296,12 @@ export function EditorPane(p: EditorProps) {
     ];
   }, [p.file, live]);
 
+  // Its own list, so that changing the language leaves the other extensions as they are.
+  const allExtensions = useMemo(
+    () => [extensions, language === "de" ? EditorState.phrases.of(EDITOR_PHRASES) : []],
+    [extensions, language],
+  );
+
   useEffect(() => {
     view.current?.dispatch({ effects: setRemoteMarks.of(p.marks) });
   }, [p.marks]);
@@ -316,65 +323,69 @@ export function EditorPane(p: EditorProps) {
       if (!v.state.readOnly) action(v);
     });
   const format: Array<{ label: string; icon: React.ReactNode; run: () => void; gap?: boolean }> = [
-    { label: "Fett", icon: <Bold size={13} />, run: edit((v) => insert(v, "\\textbf{", "}", "Text")) },
+    { label: t("Fett"), icon: <Bold size={13} />, run: edit((v) => insert(v, "\\textbf{", "}", t("Text"))) },
     {
-      label: "Kursiv",
+      label: t("Kursiv"),
       icon: <Italic size={13} />,
-      run: edit((v) => insert(v, "\\textit{", "}", "Text")),
+      run: edit((v) => insert(v, "\\textit{", "}", t("Text"))),
     },
     {
-      label: "Abschnitt",
+      label: t("Abschnitt"),
       icon: <Heading2 size={13} />,
-      run: edit((v) => insert(v, "\\section{", "}", "Überschrift")),
+      run: edit((v) => insert(v, "\\section{", "}", t("Überschrift"))),
       gap: true,
     },
-    { label: "Mathe", icon: <Sigma size={13} />, run: edit((v) => insert(v, "$", "$", "x")) },
+    { label: t("Mathe"), icon: <Sigma size={13} />, run: edit((v) => insert(v, "$", "$", "x")) },
     {
-      label: "Gleichung",
+      label: t("Gleichung"),
       icon: <SquareFunction size={13} />,
       run: edit((v) => insertBlock(v, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b")),
     },
     {
-      label: "Aufzählung",
+      label: t("Aufzählung"),
       icon: <List size={13} />,
       run: edit((v) =>
-        insertBlock(v, "\\begin{itemize}\n  \\item Punkt\n  \\item Punkt\n\\end{itemize}", "Punkt"),
+        insertBlock(
+          v,
+          `\\begin{itemize}\n  \\item ${t("Punkt")}\n  \\item ${t("Punkt")}\n\\end{itemize}`,
+          t("Punkt"),
+        ),
       ),
       gap: true,
     },
     {
-      label: "Tabelle",
+      label: t("Tabelle"),
       icon: <Table size={13} />,
-      run: edit((v) => insertBlock(v, TABLE_SNIPPET, "Beschreibung der Tabelle")),
+      run: edit((v) => insertBlock(v, t(TABLE_SNIPPET), t("Beschreibung der Tabelle"))),
     },
     {
-      label: "Abbildung",
+      label: t("Abbildung"),
       icon: <Image size={13} />,
-      run: edit((v) => insertBlock(v, FIGURE_SNIPPET, "dateiname")),
+      run: edit((v) => insertBlock(v, t(FIGURE_SNIPPET), t("dateiname"))),
     },
     {
-      label: "Bild in LaTeX umwandeln",
+      label: t("Bild in LaTeX umwandeln"),
       icon: <ScanLine size={13} />,
       run: () => p.onTool("sketch"),
     },
     {
-      label: "Zitat",
+      label: t("Zitat"),
       icon: <Quote size={13} />,
       run: edit((v) => insert(v, "\\cite{", "}", "")),
       gap: true,
     },
     {
-      label: "Kommentar umschalten",
+      label: t("Kommentar umschalten"),
       icon: <Percent size={13} />,
       run: edit((v) => void toggleComment(v)),
     },
   ];
 
   return (
-    <section className="editor-pane" aria-label="LaTeX-Editor">
+    <section className="editor-pane" aria-label={t("LaTeX-Editor")}>
       <div className="pane-toolbar">
         {p.sidebarHidden && (
-          <button className="icon-button" aria-label="Seitenleiste öffnen" onClick={p.onSidebar}>
+          <button className="icon-button" aria-label={t("Seitenleiste öffnen")} onClick={p.onSidebar}>
             <LayoutPanelLeft size={15} />
           </button>
         )}
@@ -382,7 +393,7 @@ export function EditorPane(p: EditorProps) {
           <FileCode2 size={13} />
           <span>{p.file.split("/").pop()}</span>
           {p.dirty ? (
-            <span className="unsaved-dot" title="Noch nicht kompiliert" />
+            <span className="unsaved-dot" title={t("Noch nicht kompiliert")} />
           ) : (
             <Check size={11} className="subtle" />
           )}
@@ -391,44 +402,38 @@ export function EditorPane(p: EditorProps) {
           {p.onComment && (
             <button
               className="selection-button"
-              title="Markierte Stelle kommentieren"
+              title={t("Markierte Stelle kommentieren")}
               onClick={run((v) => {
                 const range = v.state.selection.main;
                 const line = v.state.doc.lineAt(range.from);
                 p.onComment?.(line.number, commentQuote(v.state.sliceDoc(range.from, range.to), line.text));
               })}
             >
-              <MessageSquarePlus size={12} />
-              Kommentieren
-            </button>
+              <MessageSquarePlus size={12} />{t("Kommentieren")}</button>
           )}
           {p.selected && (
             <button className="selection-button" onClick={p.onSendSelection}>
-              <Sparkles size={12} />
-              Auswahl an KI
-            </button>
+              <Sparkles size={12} />{t("Auswahl an KI")}</button>
           )}
           <button
             className="selection-button"
-            title="KI-Aktionen am Text (⌘K · Strg+K)"
+            title={t("KI-Aktionen am Text (⌘K · Strg+K)")}
             disabled={p.readOnly}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShortcut((n) => n + 1)}
           >
-            <Sparkles size={12} />
-            KI-Aktion
-          </button>
+            <Sparkles size={12} />{t("KI-Aktion")}</button>
           <button
             className="icon-button"
-            aria-label={p.dock === "bottom" ? "KI rechts andocken" : "KI unten andocken"}
-            title="KI-Dock wechseln"
+            aria-label={p.dock === "bottom" ? t("KI rechts andocken") : t("KI unten andocken")}
+            title={t("KI-Dock wechseln")}
             onClick={p.onDock}
           >
             {p.dock === "bottom" ? <PanelRight size={15} /> : <PanelBottom size={15} />}
           </button>
           <button
             className="icon-button"
-            aria-label="Editor und Vorschau tauschen"
+            aria-label={t("Editor und Vorschau tauschen")}
             onClick={p.onSwap}
           >
             <ArrowLeftRight size={14} />
@@ -436,60 +441,43 @@ export function EditorPane(p: EditorProps) {
           <span className="toolbar-divider" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="tools-button">
-                Werkzeuge <ChevronDown size={12} />
+              <button className="tools-button">{t("Werkzeuge")}{" "}<ChevronDown size={12} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuItem onSelect={() => p.onTool("import")}>
-                <Upload />
-                Overleaf / Prism ZIP importieren
-              </DropdownMenuItem>
+                <Upload />{t("Overleaf / Prism ZIP importieren")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("sketch")}>
-                <ScanLine />
-                Bild in LaTeX umwandeln
-              </DropdownMenuItem>
+                <ScanLine />{t("Bild in LaTeX umwandeln")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("firewall")}>
-                <ShieldCheck />
-                Zitations-Firewall
-              </DropdownMenuItem>
+                <ShieldCheck />{t("Zitations-Firewall")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("conference")}>
-                <BookOpen />
-                Konferenz-Konverter
-              </DropdownMenuItem>
+                <BookOpen />{t("Konferenz-Konverter")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("templates")}>
-                <GraduationCap />
-                Vorlagen für Hochschule und Verlag
-              </DropdownMenuItem>
+                <GraduationCap />{t("Vorlagen für Hochschule und Verlag")}</DropdownMenuItem>
               {p.onComment && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => p.onTool("comments")}>
-                    <MessageSquarePlus />
-                    Kommentare
-                  </DropdownMenuItem>
+                    <MessageSquarePlus />{t("Kommentare")}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => p.onTool("versions")}>
-                    <History />
-                    Versionsverlauf
-                  </DropdownMenuItem>
+                    <History />{t("Versionsverlauf")}</DropdownMenuItem>
                 </>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => p.onTool("export")}>
-                <Download />
-                Exportieren: Abgabe, arXiv, Word
-              </DropdownMenuItem>
+                <Download />{t("Exportieren: Abgabe, arXiv, Word")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
-      <div className="format-toolbar" role="toolbar" aria-label="Formatierung">
+      <div className="format-toolbar" role="toolbar" aria-label={t("Formatierung")}>
         {format.map((item) => (
           <span key={item.label} className={item.gap ? "format-item gap" : "format-item"}>
             <button
               className="icon-button"
               aria-label={item.label}
-              title={item.label === "Kommentar umschalten" ? "Kommentar umschalten (⌘/ · Strg+/)" : item.label}
+              title={item.label === t("Kommentar umschalten") ? t("Kommentar umschalten (⌘/ · Strg+/)") : item.label}
               disabled={p.readOnly}
               onMouseDown={(e) => e.preventDefault()}
               onClick={item.run}
@@ -502,14 +490,14 @@ export function EditorPane(p: EditorProps) {
         {p.modeControl}
         <button
           className="sync-button"
-          title="Cursor-Position in der Vorschau zeigen"
+          title={t("Cursor-Position in der Vorschau zeigen")}
           onMouseDown={(e) => e.preventDefault()}
           onClick={run((v) =>
             p.onShowInPreview(v.state.doc.lineAt(v.state.selection.main.head).number),
           )}
         >
           <LocateFixed size={12} />
-          <span>In Vorschau zeigen</span>
+          <span>{t("In Vorschau zeigen")}</span>
         </button>
       </div>
       <div className="editor-content">
@@ -517,7 +505,7 @@ export function EditorPane(p: EditorProps) {
           value={initial ?? p.content}
           readOnly={p.readOnly}
           theme={theme === "light" ? vscodeLight : vscodeDark}
-          extensions={extensions}
+          extensions={allExtensions}
           height="100%"
           {...(live ? {} : { onChange: p.onChange })}
           onCreateEditor={(created) => {
@@ -549,7 +537,7 @@ export function EditorPane(p: EditorProps) {
             }
           }}
           basicSetup={live ? LIVE_SETUP : SETUP}
-          aria-label="LaTeX-Quelltext"
+          aria-label={t("LaTeX-Quelltext")}
         />
         {p.file.endsWith(".tex") && !p.readOnly && (
           <InlineAssist
@@ -571,8 +559,8 @@ export function EditorPane(p: EditorProps) {
         <span>LaTeX</span>
         <span>UTF-8</span>
         <span className="status-spacer" />
-        <span>{p.content.split("\n").length} Zeilen</span>
-        <span>{p.content.trim().split(/\s+/).length} Wörter</span>
+        <span>{t("{0} Zeilen", p.content.split("\n").length)}</span>
+        <span>{t("{0} Wörter", p.content.trim().split(/\s+/).length)}</span>
       </div>
     </section>
   );

@@ -8,7 +8,7 @@ import { ASSETS_STORAGE_KEY, WORKSPACE_STORAGE_KEY, loadWorkspace, saveAssets, s
 
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-const wrap = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}`;
+const wrap = (body: string) => `\\documentclass{article}\\usepackage[ngerman]{babel}\n\\begin{document}\n${body}\n\\end{document}`;
 const compile = (body: string, extra: Record<string, string> = {}) =>
   compileProject({ "main.tex": wrap(body), ...extra });
 

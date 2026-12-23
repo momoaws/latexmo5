@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { openPdf, type PDFDocumentProxy, type PDFPageProxy } from "@/lib/pdfjs";
 import type { SyncPoint } from "@/services/synctex";
@@ -51,8 +52,8 @@ export function PdfPages(p: {
     };
   }, [p.data]);
 
-  if (error) return <p className="pdf-empty">Das PDF ließ sich nicht anzeigen.</p>;
-  if (!loaded) return <p className="pdf-empty">PDF wird geladen …</p>;
+  if (error) return <p className="pdf-empty">{t("Das PDF ließ sich nicht anzeigen.")}</p>;
+  if (!loaded) return <p className="pdf-empty">{t("PDF wird geladen …")}</p>;
   return (
     <div className="pdf-pages">
       {loaded.pages.map((page) => (
@@ -132,7 +133,7 @@ function PdfPage(p: {
       ref={sheet}
       className="pdf-page"
       role="img"
-      aria-label={`PDF-Seite ${page.pageNumber}`}
+      aria-label={t("PDF-Seite {0}", page.pageNumber)}
       style={{ width, height }}
       onClick={(e) => {
         const box = e.currentTarget.getBoundingClientRect();

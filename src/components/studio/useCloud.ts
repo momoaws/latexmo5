@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -25,7 +26,7 @@ import {
 import { baseFromDirtyParts, changedParts, mergeProject } from "@/services/collab";
 import { imageSignature, splitFiles } from "@/services/assets";
 import { clearLiveStores } from "@/services/live-store";
-import { starterFiles } from "@/services/starter";
+import { starterProject } from "@/services/starter";
 import { loadCloudLink, saveCloudLink } from "@/services/workspace-storage";
 
 export type CloudStatus = "local" | "saving" | "saved" | "error";
@@ -166,7 +167,7 @@ export function useCloud(options: {
     (id: string) => {
       link(null);
       setProjects((list) => list.filter((project) => project.id !== id));
-      toast.warning(GONE);
+      toast.warning(t(GONE));
     },
     [link],
   );
@@ -210,7 +211,7 @@ export function useCloud(options: {
     );
     if (conflicts.length)
       toast.warning(
-        `Gleichzeitig geändert: ${conflicts.join(", ")}. Deine Fassung wurde behalten.`,
+        t("Gleichzeitig geändert: {0}. Deine Fassung wurde behalten.", conflicts.join(", ")),
       );
     return liveRef.current !== "read" && (pending.files || pending.messages || pending.title);
   }, []);
@@ -272,10 +273,10 @@ export function useCloud(options: {
           ownText.current ||= textIncluded;
           absorb(remote);
         }
-        throw new Error("Speichern in der Cloud fehlgeschlagen. Bitte erneut versuchen.");
+        throw new Error(t("Speichern in der Cloud fehlgeschlagen. Bitte erneut versuchen."));
       } catch (error) {
         ownText.current ||= textIncluded;
-        failed(error, "Speichern in der Cloud fehlgeschlagen.");
+        failed(error, t("Speichern in der Cloud fehlgeschlagen."));
       }
     });
     return queue.current;
@@ -405,7 +406,7 @@ export function useCloud(options: {
       } catch (error) {
         if (!cancelled) {
           startFailed.current = true;
-          failed(error, "Cloud-Projekte konnten nicht geladen werden.");
+          failed(error, t("Cloud-Projekte konnten nicht geladen werden."));
         }
       } finally {
         window.clearTimeout(patience);
@@ -469,7 +470,7 @@ export function useCloud(options: {
   /** Saves pending edits before another project takes the place of the open one. */
   const settle = async () => {
     await flush();
-    if (unsaved()) throw new Error(UNSAVED);
+    if (unsaved()) throw new Error(t(UNSAVED));
   };
 
   // Auto-save 1.5 s after the last change. Without the live document the change is only noted.
@@ -557,7 +558,7 @@ export function useCloud(options: {
       const project = await loadProject(id);
       if (!project) {
         setProjects((list) => list.filter((item) => item.id !== id));
-        throw new Error("Dieses Projekt existiert nicht mehr.");
+        throw new Error(t("Dieses Projekt existiert nicht mehr."));
       }
       const next = content(project);
       synced.current = next;
@@ -565,7 +566,7 @@ export function useCloud(options: {
       link(project.id, project.updated_at);
       setStatus("saved");
       setOffer(false);
-    }, "Projekt konnte nicht geöffnet werden.");
+    }, t("Projekt konnte nicht geöffnet werden."));
 
   const adopt = (project: ProjectData, replace: boolean) =>
     run(async () => {
@@ -578,7 +579,7 @@ export function useCloud(options: {
       link(meta.id, meta.updated_at);
       setStatus("saved");
       setOffer(false);
-    }, "Projekt konnte nicht angelegt werden.");
+    }, t("Projekt konnte nicht angelegt werden."));
 
   return {
     status: user && projectId ? status : ("local" as CloudStatus),
@@ -625,7 +626,7 @@ export function useCloud(options: {
     /** Starts an empty example project in the cloud and opens it. */
     create: () =>
       adopt(
-        { title: "Neues Projekt", files: { ...starterFiles }, active: "main.tex", messages: [] },
+        { title: t("Neues Projekt"), files: starterProject(), active: "main.tex", messages: [] },
         true,
       ),
     /** Offers to save the project that was just put into the workspace (after a ZIP import). */
@@ -640,7 +641,7 @@ export function useCloud(options: {
       try {
         await settle();
       } catch (error) {
-        toast.error(message(error, UNSAVED));
+        toast.error(message(error, t(UNSAVED)));
         return false;
       }
       link(null);
@@ -649,7 +650,7 @@ export function useCloud(options: {
     rename: (id: string, title: string) =>
       run(async () => {
         const renamed = await renameProject(id, title);
-        if (!renamed) throw new Error("Du darfst dieses Projekt nicht umbenennen.");
+        if (!renamed) throw new Error(t("Du darfst dieses Projekt nicht umbenennen."));
         if (id === idRef.current) {
           version.current = renamed;
           const saved = loadCloudLink();
@@ -657,10 +658,10 @@ export function useCloud(options: {
         }
         setProjects((list) =>
           list.map((project) =>
-            project.id === id ? { ...project, title: title.trim() || "Neues Projekt" } : project,
+            project.id === id ? { ...project, title: title.trim() || t("Neues Projekt") } : project,
           ),
         );
-      }, "Umbenennen fehlgeschlagen."),
+      }, t("Umbenennen fehlgeschlagen.")),
     remove: (id: string) =>
       run(async () => {
         if (id === idRef.current) {
@@ -674,22 +675,22 @@ export function useCloud(options: {
         if (shared) await leaveProject(id, current.email ?? "");
         else await deleteProject(id);
         setProjects((list) => list.filter((project) => project.id !== id));
-        toast.success(shared ? "Projekt verlassen" : "Projekt gelöscht");
-      }, "Löschen fehlgeschlagen."),
+        toast.success(shared ? t("Projekt verlassen") : t("Projekt gelöscht"));
+      }, t("Löschen fehlgeschlagen.")),
     updateProfile: (next: Profile) =>
       run(async () => {
         if (!userRef.current) return;
         await saveProfile(userRef.current.id, next);
         setProfile({ ...next, display_name: next.display_name.trim().slice(0, 80) });
-        toast.success("Profil gespeichert");
-      }, "Profil konnte nicht gespeichert werden."),
+        toast.success(t("Profil gespeichert"));
+      }, t("Profil konnte nicht gespeichert werden.")),
     /**
      * Deletes the account after checking the password. Rejects with a readable message, so the
      * dialog can show it; the open project stays in this browser.
      */
     deleteAccount: async (password: string): Promise<void> => {
       const current = userRef.current;
-      if (!current?.email) throw new Error("Bitte melde dich neu an.");
+      if (!current?.email) throw new Error(t("Bitte melde dich neu an."));
       setBusy(true);
       try {
         await confirmPassword(current.email, password);
@@ -721,7 +722,7 @@ export function useCloud(options: {
         saveCloudLink(null);
         await supabase.auth.signOut();
         await clearLiveStores();
-        toast.success("Abgemeldet. Das geöffnete Projekt bleibt lokal in diesem Browser.");
-      }, "Abmelden fehlgeschlagen."),
+        toast.success(t("Abgemeldet. Das geöffnete Projekt bleibt lokal in diesem Browser."));
+      }, t("Abmelden fehlgeschlagen.")),
   };
 }

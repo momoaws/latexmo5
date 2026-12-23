@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { Link } from "@tanstack/react-router";
 import {
   Dialog,
@@ -20,29 +21,35 @@ export function PdfConsentDialog(p: {
     <Dialog open={p.open} onOpenChange={(open) => !open && p.onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Echtes PDF erstellen</DialogTitle>
+          <DialogTitle>{t("Echtes PDF erstellen")}</DialogTitle>
           <DialogDescription>
-            Für ein originalgetreues PDF wird dein Projekt mit echtem LaTeX übersetzt. Dazu gehen
-            bei jedem Kompilieren des PDFs alle Projektdateien (Text, Literatur, Bilder) an den
-            externen Dienst <strong>{PDF_SERVICE.name}</strong>, der das PDF zurückschickt.{" "}
-            {PDF_SERVICE.location === "eu"
-              ? "Er verarbeitet die Daten in der EU."
-              : "Der Dienst gehört nicht zu dieser App; wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht geprüft."}{" "}
+            {t(
+              "Für ein originalgetreues PDF wird dein Projekt mit echtem LaTeX übersetzt. Dazu gehen bei jedem Kompilieren des PDFs alle Projektdateien (Text, Literatur, Bilder) an den externen Dienst",
+            )}{" "}
+            <strong>{PDF_SERVICE.name}</strong>
+            {t(
+              ", der das PDF zurückschickt. {0}",
+              PDF_SERVICE.location === "eu"
+                ? t("Er verarbeitet die Daten in der EU.")
+                : t(
+                    "Der Dienst gehört nicht zu dieser App; wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht geprüft.",
+                  ),
+            )}{" "}
             {PDF_SERVICE.location !== "eu" && (
               <strong>
-                Vertrauliche Arbeiten, etwa mit Sperrvermerk, bitte nicht damit übersetzen.
+                {t("Vertrauliche Arbeiten, etwa mit Sperrvermerk, bitte nicht damit übersetzen.")}
               </strong>
             )}{" "}
-            Chatverlauf, Konto und KI-Schlüssel werden nicht übertragen.{" "}
-            <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
+            {t("Chatverlauf, Konto und KI-Schlüssel werden nicht übertragen.")}{" "}
+            <Link to="/datenschutz">{t("Wohin gehen meine Daten?")}</Link>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <button className="secondary-button" onClick={p.onPrint}>
-            Lieber Browser-Vorschau drucken
+            {t("Lieber Browser-Vorschau drucken")}
           </button>
           <button className="primary-button" onClick={p.onAgree}>
-            Einverstanden, PDF erstellen
+            {t("Einverstanden, PDF erstellen")}
           </button>
         </DialogFooter>
       </DialogContent>

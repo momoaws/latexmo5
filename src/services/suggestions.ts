@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import type { LiveDoc } from "./live-doc";
@@ -20,7 +21,7 @@ const LIMIT = 100_000;
 
 function fail(action: string, error: { message: string }): Error {
   console.error(`${action}: ${error.message}`);
-  return new Error(`${action} fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen.`);
+  return new Error(t("{0} fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen.", action));
 }
 
 /** Finds the place of every suggestion. Only an untouched original can still be replaced. */
@@ -54,7 +55,7 @@ export async function listSuggestions(projectId: string): Promise<Suggestion[]> 
     .order("created_at")
     .order("id")
     .limit(500);
-  if (error) throw fail("Vorschläge laden", error);
+  if (error) throw fail(t("Vorschläge laden"), error);
   return data;
 }
 
@@ -63,7 +64,7 @@ export async function addSuggestions(
   list: Array<Pick<Suggestion, "file" | "anchor" | "original" | "replacement">>,
 ): Promise<void> {
   if (list.some((item) => item.original.length > LIMIT || item.replacement.length > LIMIT))
-    throw new Error("Ein Vorschlag ist zu groß. Bitte teile ihn auf.");
+    throw new Error(t("Ein Vorschlag ist zu groß. Bitte teile ihn auf."));
   const { error } = await supabase.from("project_suggestions").insert(
     list.map((item) => ({
       project_id: projectId,
@@ -73,7 +74,7 @@ export async function addSuggestions(
       replacement: item.replacement,
     })),
   );
-  if (error) throw fail("Vorschlagen", error);
+  if (error) throw fail(t("Vorschlagen"), error);
 }
 
 /** Closes a suggestion. False when someone else decided first. */
@@ -87,11 +88,11 @@ export async function decideSuggestion(
     .eq("id", id)
     .eq("status", "open")
     .select("id");
-  if (error) throw fail("Vorschlag bearbeiten", error);
+  if (error) throw fail(t("Vorschlag bearbeiten"), error);
   return data.length > 0;
 }
 
 export async function withdrawSuggestion(id: string): Promise<void> {
   const { error } = await supabase.from("project_suggestions").delete().eq("id", id);
-  if (error) throw fail("Vorschlag zurückziehen", error);
+  if (error) throw fail(t("Vorschlag zurückziehen"), error);
 }

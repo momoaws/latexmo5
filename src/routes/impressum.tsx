@@ -1,3 +1,4 @@
+import { t, usePageLanguage } from "@/lib/i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   DraftNotice,
@@ -13,7 +14,7 @@ const DESCRIPTION = "Anbieterkennzeichnung und Kontakt zu LaTeX AI Studio.";
 export const Route = createFileRoute("/impressum")({
   head: () => ({
     meta: [
-      { title: "Impressum | LaTeX AI Studio" },
+      { title: t("Impressum | LaTeX AI Studio") },
       { name: "description", content: DESCRIPTION },
       { property: "og:title", content: "Impressum | LaTeX AI Studio" },
       { property: "og:description", content: DESCRIPTION },
@@ -25,24 +26,25 @@ export const Route = createFileRoute("/impressum")({
 });
 
 function ImprintPage() {
+  usePageLanguage();
   return (
     <LegalPage>
-      <h1>Impressum</h1>
+      <h1>{t("Impressum")}</h1>
       <DraftNotice />
 
       <section>
-        <h2>Angaben gemäß § 5 DDG</h2>
+        <h2>{t("Angaben gemäß § 5 DDG")}</h2>
         <OperatorAddress />
       </section>
 
       <section>
-        <h2>Kontakt</h2>
+        <h2>{t("Kontakt")}</h2>
         <p>
-          E-Mail: <OperatorEmail />
+          {t("E-Mail:")} <OperatorEmail />
           {OPERATOR.phone !== null && (
             <>
               <br />
-              Telefon: <OperatorPhone />
+              {t("Telefon:")} <OperatorPhone />
             </>
           )}
         </p>
@@ -50,23 +52,24 @@ function ImprintPage() {
 
       {OPERATOR.register && (
         <section>
-          <h2>Registereintrag</h2>
+          <h2>{t("Registereintrag")}</h2>
           <p>{OPERATOR.register}</p>
         </section>
       )}
 
       {OPERATOR.vatId && (
         <section>
-          <h2>Umsatzsteuer- oder Wirtschafts-Identifikationsnummer</h2>
+          <h2>{t("Umsatzsteuer- oder Wirtschafts-Identifikationsnummer")}</h2>
           <p>{OPERATOR.vatId}</p>
         </section>
       )}
 
       <section>
-        <h2>Verbraucherstreitbeilegung</h2>
+        <h2>{t("Verbraucherstreitbeilegung")}</h2>
         <p>
-          Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer
-          Verbraucherschlichtungsstelle teilzunehmen.
+          {t(
+            "Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.",
+          )}
         </p>
       </section>
     </LegalPage>

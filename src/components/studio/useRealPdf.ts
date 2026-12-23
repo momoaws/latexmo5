@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { locateComment } from "@/services/comments";
@@ -68,12 +69,12 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
         setReport({
           failed: false,
           message: errors
-            ? "LaTeX hat trotz Fehlern ein PDF erstellt. Es kann unvollständig sein."
-            : "LaTeX hat das PDF ohne Fehler erstellt.",
+            ? t("LaTeX hat trotz Fehlern ein PDF erstellt. Es kann unvollständig sein.")
+            : t("LaTeX hat das PDF ohne Fehler erstellt."),
           log: next.log,
           problems,
         });
-        if (errors) toast.warning("PDF erstellt, aber LaTeX hat Fehler gemeldet");
+        if (errors) toast.warning(t("PDF erstellt, aber LaTeX hat Fehler gemeldet"));
         done(next);
       } catch (error) {
         if (run.signal.aborted) return;
@@ -82,13 +83,15 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
         setReport({
           failed: true,
           message:
-            error instanceof PdfError ? error.message : "Das PDF konnte nicht erstellt werden.",
+            error instanceof PdfError ? error.message : t("Das PDF konnte nicht erstellt werden."),
           log,
           problems,
         });
         setMode("pdf");
         toast.error(
-          problems.length ? "LaTeX hat Fehler gemeldet" : "Das PDF konnte nicht erstellt werden",
+          problems.length
+            ? t("LaTeX hat Fehler gemeldet")
+            : t("Das PDF konnte nicht erstellt werden"),
         );
       } finally {
         if (running.current === run) {

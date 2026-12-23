@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ArrowUp, Check, LoaderCircle, RotateCcw, Search, Sparkles, X } from "lucide-react";
@@ -181,7 +182,7 @@ export function InlineAssist(p: {
       name: "cite",
       query,
       results,
-      error: down ? `${down} von 3 Literaturdiensten haben nicht geantwortet.` : "",
+      error: down ? t("{0} von 3 Literaturdiensten haben nicht geantwortet.", down) : "",
     });
   };
 
@@ -214,7 +215,7 @@ export function InlineAssist(p: {
         setStep({ name: "edit", task, build, answer: cleanLatex(answer), done: true });
     } catch (error) {
       if (controller.signal.aborted) return;
-      toast.error(error instanceof Error ? error.message : "KI-Anfrage fehlgeschlagen.");
+      toast.error(error instanceof Error ? error.message : t("KI-Anfrage fehlgeschlagen."));
       setStep({ name: "menu" });
     }
   };
@@ -226,22 +227,23 @@ export function InlineAssist(p: {
         input.current?.focus();
         toast.info(
           action.kind === "build"
-            ? "Beschreibe zuerst, was entstehen soll."
-            : "Markiere zuerst eine Stelle.",
+            ? t("Beschreibe zuerst, was entstehen soll.")
+            : t("Markiere zuerst eine Stelle."),
         );
         return;
       }
       if (action.kind === "edit" && !range.text.trim()) {
-        toast.info("Markiere zuerst eine Stelle.");
+        toast.info(t("Markiere zuerst eine Stelle."));
         return;
       }
-      const extra = range.text.trim() && text.trim() ? ` Zusätzlicher Wunsch: ${text.trim()}` : "";
+      const extra =
+        range.text.trim() && text.trim() ? t(" Zusätzlicher Wunsch: {0}", text.trim()) : "";
       void run(action.task + extra, action.kind === "build");
       return;
     }
     const passage = range.text.trim() || text.trim();
     if (!passage) {
-      toast.info("Markiere zuerst die Aussage, die einen Beleg braucht.");
+      toast.info(t("Markiere zuerst die Aussage, die einen Beleg braucht."));
       return;
     }
     setStep({ name: "cite", query: "", results: null, error: "" });
@@ -277,7 +279,7 @@ export function InlineAssist(p: {
       return range;
     const at = range.text ? source.indexOf(range.text) : -1;
     if (at < 0 || source.indexOf(range.text, at + 1) >= 0) {
-      toast.error("Die Stelle wurde inzwischen bearbeitet. Bitte neu markieren.");
+      toast.error(t("Die Stelle wurde inzwischen bearbeitet. Bitte neu markieren."));
       return null;
     }
     return { from: at, to: at + range.text.length };
@@ -298,7 +300,7 @@ export function InlineAssist(p: {
     const key = p.onCite(item);
     if (!key) return;
     p.view.dispatch({ changes: { from: end, insert: `~\\cite{${key}}` }, userEvent: "input" });
-    toast.success(`Beleg ${key} eingefügt`);
+    toast.success(t("Beleg {0} eingefügt", key));
     close();
   };
 
@@ -315,7 +317,7 @@ export function InlineAssist(p: {
       ref={box}
       className="inline-assist"
       role="dialog"
-      aria-label="KI-Aktionen am Text"
+      aria-label={t("KI-Aktionen am Text")}
       style={{
         left: place?.left ?? 0,
         top: place?.top ?? 0,
@@ -346,16 +348,16 @@ export function InlineAssist(p: {
               <Sparkles size={13} />
               <input
                 ref={input}
-                aria-label="Anweisung an die KI"
+                aria-label={t("Anweisung an die KI")}
                 placeholder={
                   range.text.trim()
-                    ? "Was soll mit der Stelle passieren?"
-                    : "Beschreibe, was hier entstehen soll …"
+                    ? t("Was soll mit der Stelle passieren?")
+                    : t("Beschreibe, was hier entstehen soll …")
                 }
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <button aria-label="Ausführen" disabled={!text.trim()}>
+              <button aria-label={t("Ausführen")} disabled={!text.trim()}>
                 <ArrowUp size={13} />
               </button>
             </form>
@@ -368,12 +370,12 @@ export function InlineAssist(p: {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => void start(action)}
               >
-                {action.label}
+                {t(action.label)}
               </button>
             ))}
             {!full && (
-              <button title="Alle KI-Aktionen (⌘K · Strg+K)" onClick={() => setFull(true)}>
-                Mehr …
+              <button title={t("Alle KI-Aktionen (⌘K · Strg+K)")} onClick={() => setFull(true)}>
+                {t("Mehr …")}
               </button>
             )}
           </div>
@@ -385,7 +387,7 @@ export function InlineAssist(p: {
             {!step.answer ? (
               <p className="inline-wait">
                 <LoaderCircle className="animate-spin" size={12} />
-                Schreibt …
+                {t("Schreibt …")}
               </p>
             ) : step.build || !range.text.trim() || !step.done ? (
               <pre>{step.answer}</pre>
@@ -395,8 +397,10 @@ export function InlineAssist(p: {
           </div>
           {unknown.length > 0 && (
             <p className="inline-warning">
-              Die KI hat Belege ergänzt, die nicht in deiner .bib-Datei stehen: {unknown.join(", ")}
-              . Bitte prüfen oder vor dem Übernehmen neu versuchen.
+              {t(
+                "Die KI hat Belege ergänzt, die nicht in deiner .bib-Datei stehen: {0}. Bitte prüfen oder vor dem Übernehmen neu versuchen.",
+                unknown.join(", "),
+              )}
             </p>
           )}
           <div className="inline-footer">
@@ -406,16 +410,16 @@ export function InlineAssist(p: {
               onClick={() => accept(step.answer)}
             >
               <Check size={12} />
-              {range.text.trim() ? "Ersetzen" : "Einfügen"}
+              {range.text.trim() ? t("Ersetzen") : t("Einfügen")}
             </button>
             <button disabled={!step.done} onClick={() => void run(step.task, step.build)}>
               <RotateCcw size={12} />
-              Neu versuchen
+              {t("Neu versuchen")}
             </button>
             <span className="status-spacer" />
             <button onClick={() => close()}>
               <X size={12} />
-              Verwerfen
+              {t("Verwerfen")}
             </button>
           </div>
         </>
@@ -431,12 +435,12 @@ export function InlineAssist(p: {
           >
             <Search size={13} />
             <input
-              aria-label="Suchbegriffe"
+              aria-label={t("Suchbegriffe")}
               value={step.query}
-              placeholder="Suchbegriffe werden gewählt …"
+              placeholder={t("Suchbegriffe werden gewählt …")}
               onChange={(e) => setStep({ ...step, query: e.target.value })}
             />
-            <button aria-label="Suchen" disabled={!step.query.trim()}>
+            <button aria-label={t("Suchen")} disabled={!step.query.trim()}>
               <ArrowUp size={13} />
             </button>
           </form>
@@ -444,7 +448,7 @@ export function InlineAssist(p: {
             {step.results === null ? (
               <p className="inline-wait">
                 <LoaderCircle className="animate-spin" size={12} />
-                Sucht in Crossref, arXiv und PubMed …
+                {t("Sucht in Crossref, arXiv und PubMed …")}
               </p>
             ) : step.results.length ? (
               step.results.map((item) => (
@@ -462,15 +466,17 @@ export function InlineAssist(p: {
                 </button>
               ))
             ) : (
-              <p className="inline-wait">Keine Treffer. Versuche andere Suchbegriffe.</p>
+              <p className="inline-wait">{t("Keine Treffer. Versuche andere Suchbegriffe.")}</p>
             )}
             {step.error && <p className="inline-warning">{step.error}</p>}
           </div>
           <div className="inline-footer">
-            <span>Treffer sind echte Einträge. Ob sie die Aussage stützen, musst du prüfen.</span>
+            <span>
+              {t("Treffer sind echte Einträge. Ob sie die Aussage stützen, musst du prüfen.")}
+            </span>
             <button onClick={() => close()}>
               <X size={12} />
-              Schließen
+              {t("Schließen")}
             </button>
           </div>
         </>

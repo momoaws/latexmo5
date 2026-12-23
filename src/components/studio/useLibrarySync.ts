@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { bibFiles, brokenEntry, mainBib } from "@/services/bib-edit";
@@ -111,14 +112,14 @@ export function useLibrarySync(p: {
           } else {
             if (accessRef.current.mendeleyExpires <= Date.now())
               throw new LibraryAuthError(
-                "Die Mendeley-Anmeldung ist abgelaufen. Bitte erneut anmelden.",
+                t("Die Mendeley-Anmeldung ist abgelaufen. Bitte erneut anmelden."),
               );
             read.set(id, await mendeleyItems(link, accessRef.current.mendeleyToken));
           }
         } catch (e) {
           if (e instanceof LibraryAuthError && link.service === "mendeley")
             changeAccess({ mendeleyToken: "", mendeleyExpires: 0 });
-          problem = `${link.name}: ${e instanceof Error ? e.message : "Abgleich fehlgeschlagen."}`;
+          problem = `${link.name}: ${e instanceof Error ? e.message : t("Abgleich fehlgeschlagen.")}`;
         }
       }
       if (!manual && pausedRef.current) {
@@ -134,7 +135,11 @@ export function useLibrarySync(p: {
       const valid = now.filter((link) => read.has(linkId(link)));
       const broken = brokenEntry(current);
       if (broken)
-        problem = `Der Eintrag „${broken}“ in ${name} ist nicht abgeschlossen (Klammer fehlt).`;
+        problem = t(
+          "Der Eintrag „{0}“ in {1} ist nicht abgeschlossen (Klammer fehlt).",
+          broken,
+          name,
+        );
       else if (valid.length) {
         const library = (link: LibraryLink) => `${link.service} ${link.library}`;
         const open = new Set(now.filter((link) => !read.has(linkId(link))).map(library));
@@ -159,12 +164,13 @@ export function useLibrarySync(p: {
         setGone(result.gone);
         setSyncedAt(Date.now());
         const changes = [
-          result.added.length && count(result.added.length, "neue Quelle", "neue Quellen"),
-          result.updated.length && `${result.updated.length} aktualisiert`,
-          result.linked.length && `${result.linked.length} mit vorhandenen Einträgen verknüpft`,
+          result.added.length && count(result.added.length, t("neue Quelle"), t("neue Quellen")),
+          result.updated.length && t("{0} aktualisiert", result.updated.length),
+          result.linked.length &&
+            t("{0} mit vorhandenen Einträgen verknüpft", result.linked.length),
         ].filter(Boolean);
-        if (changes.length) toast.success(`Literatur abgeglichen: ${changes.join(", ")}`);
-        else if (manual && !problem) toast.success("Literatur ist auf dem neuesten Stand");
+        if (changes.length) toast.success(t("Literatur abgeglichen: {0}", changes.join(", ")));
+        else if (manual && !problem) toast.success(t("Literatur ist auf dem neuesten Stand"));
       }
       setError(problem);
       setBusy(false);
@@ -215,13 +221,14 @@ export function useLibrarySync(p: {
   const connectMendeley = (client: string): Promise<void> => {
     const state = crypto.randomUUID();
     const popup = window.open(mendeleyLoginUrl(client, state), "mendeley", "width=620,height=760");
-    if (!popup) return Promise.reject(new Error("Der Browser hat das Anmeldefenster blockiert."));
+    if (!popup)
+      return Promise.reject(new Error(t("Der Browser hat das Anmeldefenster blockiert.")));
     changeAccess({ mendeleyClient: client });
     return new Promise((resolve, reject) => {
       const channel = new BroadcastChannel(MENDELEY_CHANNEL);
       const stop = window.setTimeout(() => {
         channel.close();
-        reject(new Error("Die Mendeley-Anmeldung wurde nicht abgeschlossen."));
+        reject(new Error(t("Die Mendeley-Anmeldung wurde nicht abgeschlossen.")));
       }, 5 * 60_000);
       channel.onmessage = (event: MessageEvent<unknown>) => {
         const answer = readMendeleyReturn(String(event.data), state);
@@ -277,11 +284,11 @@ export function useLibrarySync(p: {
     } catch (e) {
       tab?.close();
       toast.error(
-        `${SERVICE_LABEL[item.service]}: ${e instanceof Error ? e.message : "PDF nicht verfügbar."}`,
+        `${SERVICE_LABEL[item.service]}: ${e instanceof Error ? e.message : t("PDF nicht verfügbar.")}`,
         item.page
           ? {
               action: {
-                label: "Eintrag öffnen",
+                label: t("Eintrag öffnen"),
                 onClick: () => window.open(item.page, "_blank", "noopener"),
               },
             }

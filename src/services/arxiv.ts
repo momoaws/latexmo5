@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { LiteratureResult } from "./citations";
 
 /** Text of an XML or HTML fragment without tags and entities. */
@@ -20,10 +21,10 @@ export function parseArxiv(xml: string): LiteratureResult[] {
     if (!id) return [];
     return [
       {
-        title: plainText(/<title>([\s\S]*?)<\/title>/.exec(entry)?.[1] ?? "") || "Ohne Titel",
+        title: plainText(/<title>([\s\S]*?)<\/title>/.exec(entry)?.[1] ?? "") || t("Ohne Titel"),
         authors:
           [...entry.matchAll(/<name>([\s\S]*?)<\/name>/g)].map((m) => plainText(m[1] ?? "")).join(", ") ||
-          "Unbekannt",
+          t("Unbekannt"),
         year: /<published>(\d{4})/.exec(entry)?.[1] ?? "",
         journal: plainText(/<arxiv:journal_ref[^>]*>([\s\S]*?)<\/arxiv:journal_ref>/.exec(entry)?.[1] ?? "") || "arXiv",
         doi: plainText(/<arxiv:doi[^>]*>([\s\S]*?)<\/arxiv:doi>/.exec(entry)?.[1] ?? ""),

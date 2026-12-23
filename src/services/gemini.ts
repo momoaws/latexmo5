@@ -1,3 +1,4 @@
+import { language, t } from "@/lib/i18n";
 import type { Hunk } from "./changes";
 import type { CiteCheck, ClaimedSource } from "./cite-guard";
 
@@ -34,11 +35,11 @@ export async function refused(label: string, response: Response, image: boolean)
   const detail = await response.text().catch(() => "");
   const hint =
     image && [400, 404, 415, 422].includes(response.status)
-      ? "Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Gemini."
+      ? t("Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Gemini.")
       : response.status === 429
-        ? "Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken."
-        : "Modell, Schlüssel und Kontingent prüfen.";
-  return new AiError(`${label}-Anfrage fehlgeschlagen (${response.status}). ${hint}`, response.status, detail);
+        ? t("Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken.")
+        : t("Modell, Schlüssel und Kontingent prüfen.");
+  return new AiError(t("{0}-Anfrage fehlgeschlagen ({1}). {2}", label, response.status, hint), response.status, detail);
 }
 export type ImageInput = { mimeType: string; data: string };
 
@@ -159,7 +160,7 @@ export function applyDiff(
 ): Record<string, string> {
   const source = files[diff.file];
   if (!diff.original.trim()) {
-    if (!diff.replacement.trim()) throw new Error("Der Vorschlag enthält keine Änderung.");
+    if (!diff.replacement.trim()) throw new Error(t("Der Vorschlag enthält keine Änderung."));
     if (source === undefined) return { ...files, [diff.file]: diff.replacement };
     const end = source.lastIndexOf(END_OF_DOCUMENT);
     const addition = `${diff.replacement.trim()}\n`;
@@ -173,10 +174,10 @@ export function applyDiff(
   const original =
     source !== undefined && !source.includes(diff.original) ? diff.original.trim() : diff.original;
   if (source === undefined || !source.includes(original))
-    throw new Error("Die Originalstelle hat sich geändert. Bitte einen neuen Vorschlag anfordern.");
+    throw new Error(t("Die Originalstelle hat sich geändert. Bitte einen neuen Vorschlag anfordern."));
   if (source.indexOf(original) !== source.lastIndexOf(original))
     throw new Error(
-      "Die Originalstelle ist nicht eindeutig. Bitte einen präziseren Vorschlag anfordern.",
+      t("Die Originalstelle ist nicht eindeutig. Bitte einen präziseren Vorschlag anfordern."),
     );
   const replacement = original === diff.original ? diff.replacement : diff.replacement.trim();
   return { ...files, [diff.file]: source.replace(original, () => replacement) };
@@ -198,7 +199,7 @@ export function revertDiff(
   const source = files[diff.file];
   const text = diff.replacement.trim();
   if (source === undefined || !text || source.indexOf(text) !== source.lastIndexOf(text))
-    throw new Error("Die Stelle wurde inzwischen bearbeitet und lässt sich nicht zurücknehmen.");
+    throw new Error(t("Die Stelle wurde inzwischen bearbeitet und lässt sich nicht zurücknehmen."));
   if (diff.original.trim()) return { ...files, [diff.file]: source.replace(text, () => diff.original.trim()) };
   const at = source.indexOf(text);
   return {
@@ -213,7 +214,7 @@ export async function fetchModels(apiKey: string): Promise<string[]> {
     { headers: { "x-goog-api-key": apiKey } },
   );
   if (!response.ok)
-    throw new Error("Modelle konnten nicht geladen werden. API-Schlüssel und Berechtigung prüfen.");
+    throw new Error(t("Modelle konnten nicht geladen werden. API-Schlüssel und Berechtigung prüfen."));
   const data = (await response.json()) as {
     models?: Array<{ name: string; supportedGenerationMethods?: string[] }>;
   };
@@ -287,7 +288,7 @@ function rememberThinking(model: string, config: Thinking): void {
 const CONTEXT_LIMIT = 60_000;
 
 export function systemPrompt(mode: string, files: Record<string, string>, context?: string): string {
-  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf Deutsch. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${context ?? Object.entries(
+  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf ${language() === "en" ? "Englisch" : "Deutsch"}. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${context ?? Object.entries(
     files,
   )
     .map(
@@ -397,7 +398,7 @@ export async function streamGemini(options: {
           }>;
           error?: { message?: string };
         };
-        if (data.error) throw new Error("Gemini konnte die Anfrage nicht verarbeiten.");
+        if (data.error) throw new Error(t("Gemini konnte die Anfrage nicht verarbeiten."));
         const token =
           data.candidates?.[0]?.content?.parts
             ?.filter((p) => !p.thought)
@@ -412,5 +413,5 @@ export async function streamGemini(options: {
 
   await readEvents(response.body, consume);
   if (!full)
-    throw new Error("Gemini hat keinen Text zurückgegeben. Bitte die Anfrage neu formulieren.");
+    throw new Error(t("Gemini hat keinen Text zurückgegeben. Bitte die Anfrage neu formulieren."));
 }

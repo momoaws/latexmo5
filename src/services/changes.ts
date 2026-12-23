@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { applyDiff, type ProposedDiff } from "./gemini";
 import { diffLines } from "./versions";
 
@@ -108,7 +109,9 @@ export function setHunk(
 ): Record<string, string> {
   const state = hunkState(files, hunk);
   if (state === "stale")
-    throw new Error("Die Stelle wurde inzwischen bearbeitet und lässt sich nicht mehr umschalten.");
+    throw new Error(
+      t("Die Stelle wurde inzwischen bearbeitet und lässt sich nicht mehr umschalten."),
+    );
   if ((state === "applied") === applied) return files;
   if (hunk.created) {
     if (applied) return { ...files, [hunk.file]: hunk.after.join("\n") };

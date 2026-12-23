@@ -3,16 +3,21 @@ import { ArrowRight, Check, ShieldAlert, ShieldCheck, TriangleAlert } from "luci
 import { useEffect, useState } from "react";
 import { ThemeMenu } from "@/components/ThemeMenu";
 import { StudioLogo } from "@/components/StudioLogo";
-import type { Language } from "@/lib/i18n";
+import { savedLanguage, setLanguage, showLanguage, type Language } from "@/lib/i18n";
 import { WORKSPACE_STORAGE_KEY } from "@/lib/storage-keys";
 import shotDarkDe from "@/assets/landing/studio-dark-de.webp";
+import shotDarkEn from "@/assets/landing/studio-dark-en.webp";
 import shotLightDe from "@/assets/landing/studio-light-de.webp";
+import shotLightEn from "@/assets/landing/studio-light-en.webp";
 import { COPY } from "./copy";
 import "./landing.css";
 
 /** OpenAI hands out Prism projects until this day. */
 const PRISM_EXPORT_ENDS = Date.UTC(2027, 0, 2);
-const SHOTS = { light: shotLightDe, dark: shotDarkDe };
+const SHOTS = {
+  de: { light: shotLightDe, dark: shotDarkDe },
+  en: { light: shotLightEn, dark: shotDarkEn },
+};
 
 /** True when this browser already holds a project, so the page offers to go on with it. */
 function useReturning(): boolean {
@@ -27,13 +32,38 @@ function useReturning(): boolean {
   return returning;
 }
 
+/** Offers the English page to visitors whose browser is not set to German and who chose nothing yet. */
+function useEnglishHint(language: Language): boolean {
+  const [hint, setHint] = useState(false);
+  useEffect(
+    () => setHint(language === "de" && !savedLanguage() && !/^de\b/i.test(navigator.language)),
+    [language],
+  );
+  return hint;
+}
+
 export function LandingPage({ language }: { language: Language }) {
   const copy = COPY[language];
+  const home = language === "en" ? "/en" : "/";
+  const hint = useEnglishHint(language);
+  // The address decides here. Whoever comes to the English page first keeps English in the studio.
+  useEffect(() => {
+    if (language === "en" && !savedLanguage()) setLanguage("en");
+    else showLanguage(language);
+  }, [language]);
   const open = useReturning() ? copy.hero.resume : copy.hero.open;
   return (
     <div className="landing">
+      {hint && (
+        <p className="landing-hint" lang="en">
+          This page is also available in English.{" "}
+          <Link to="/en" onClick={() => setLanguage("en")}>
+            Read it in English
+          </Link>
+        </p>
+      )}
       <header className="landing-bar">
-        <Link to="/" className="landing-brand">
+        <Link to={home} className="landing-brand">
           <StudioLogo small />
           LaTeX AI Studio
         </Link>
@@ -43,6 +73,16 @@ export function LandingPage({ language }: { language: Language }) {
           </Link>
           <Link to="/datenschutz" className="landing-nav-link">
             {copy.nav.privacy}
+          </Link>
+          <Link
+            to={language === "en" ? "/" : "/en"}
+            className="icon-button language-switch"
+            lang={language === "en" ? "de" : "en"}
+            aria-label={language === "en" ? "Deutsch" : "English"}
+            title={language === "en" ? "Deutsch" : "English"}
+            onClick={() => setLanguage(language === "en" ? "de" : "en")}
+          >
+            {language === "en" ? "DE" : "EN"}
           </Link>
           <ThemeMenu />
           <Link to="/studio" className="landing-nav-open">
@@ -74,7 +114,7 @@ export function LandingPage({ language }: { language: Language }) {
             <img
               key={theme}
               className={`only-${theme}`}
-              src={SHOTS[theme]}
+              src={SHOTS[language][theme]}
               width={2880}
               height={1680}
               loading="lazy"

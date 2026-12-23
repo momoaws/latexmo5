@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -57,9 +58,7 @@ export function DiffCard({
     <div className={`diff-card ${decision !== "pending" ? "diff-resolved" : ""}`}>
       <button className="diff-heading" onClick={() => setOpen(!open)}>
         <span className="diff-title">
-          <Sparkles size={12} />
-          Vorgeschlagene Änderungen
-        </span>
+          <Sparkles size={12} />{t("Vorgeschlagene Änderungen")}</span>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
       </button>
       <div className="diff-file">
@@ -88,9 +87,7 @@ export function DiffCard({
       )}
       {missing.length > 0 && (
         <button className="citation-alert" onClick={() => onCrossref(missing.join(" "))}>
-          <ShieldAlert size={12} />
-          Quelle fehlt in .bib · In Crossref suchen
-        </button>
+          <ShieldAlert size={12} />{t("Quelle fehlt in .bib · In Crossref suchen")}</button>
       )}
       <div className="diff-actions">
         {decision === "pending" ? (
@@ -100,18 +97,14 @@ export function DiffCard({
                 onApply(diff);
               }}
             >
-              <Check size={12} />
-              Übernehmen
-            </button>
+              <Check size={12} />{t("Übernehmen")}</button>
             <button onClick={() => setDiscarded(true)}>
-              <Undo2 size={12} />
-              Verwerfen
-            </button>
+              <Undo2 size={12} />{t("Verwerfen")}</button>
           </>
         ) : (
           <span>
             <Check size={12} />
-            {decision === "kept" ? "Änderung übernommen" : "Vorschlag verworfen"}
+            {decision === "kept" ? t("Änderung übernommen") : t("Vorschlag verworfen")}
           </span>
         )}
         {decision === "kept" && (
@@ -120,9 +113,7 @@ export function DiffCard({
               if (onRevert(diff)) setDiscarded(true);
             }}
           >
-            <Undo2 size={12} />
-            Rückgängig
-          </button>
+            <Undo2 size={12} />{t("Rückgängig")}</button>
         )}
       </div>
     </div>
@@ -168,7 +159,7 @@ export function ChatPane(p: {
   const imageInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (p.selection) setInput(`Bitte prüfe diese Auswahl:\n${p.selection}`);
+    if (p.selection) setInput(t("Bitte prüfe diese Auswahl:\n{0}", p.selection));
   }, [p.selection]);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
@@ -185,16 +176,16 @@ export function ChatPane(p: {
     setImageName("");
   };
   return (
-    <section className="chat-pane" aria-label="KI-Assistent">
+    <section className="chat-pane" aria-label={t("KI-Assistent")}>
       <div className="chat-header">
         <div>
           <span className="ai-mark">
             <Sparkles size={13} />
           </span>
-          <strong>Wissenschaftlicher Assistent</strong>
-          <span className="beta-label">KI</span>
+          <strong>{t("Wissenschaftlicher Assistent")}</strong>
+          <span className="beta-label">{t("KI")}</span>
         </div>
-        <button className="icon-button" aria-label="KI-Chat einklappen" onClick={p.onCollapse}>
+        <button className="icon-button" aria-label={t("KI-Chat einklappen")} onClick={p.onCollapse}>
           <Minus size={15} />
         </button>
       </div>
@@ -202,20 +193,14 @@ export function ChatPane(p: {
         {p.messages.length === 0 ? (
           <div className="welcome-message">
             <div className="assistant-label">
-              <Sparkles size={13} />
-              LaTeX AI<span>Bereit zum gemeinsamen Denken</span>
+              <Sparkles size={13} />{t("LaTeX AI")}<span>{t("Bereit zum gemeinsamen Denken")}</span>
             </div>
-            <p>Gute Forschung beginnt mit guten Fragen.</p>
-            <p className="welcome-secondary">
-              Ich unterstütze dich bei Argumentation, Methodik und LaTeX — vom ersten Gedanken bis
-              zum fertigen Paper.
-            </p>
+            <p>{t("Gute Forschung beginnt mit guten Fragen.")}</p>
+            <p className="welcome-secondary">{t("Ich unterstütze dich bei Argumentation, Methodik und LaTeX — vom ersten Gedanken bis zum fertigen Paper.")}</p>
             {!p.apiReady && (
               <div className="ai-start">
-                <p>Die KI läuft mit deinem eigenen Zugang. Einen kostenlosen hast du in drei Schritten.</p>
-                <button className="primary-button" onClick={p.onSettings}>
-                  KI kostenlos einrichten
-                </button>
+                <p>{t("Die KI läuft mit deinem eigenen Zugang. Einen kostenlosen hast du in drei Schritten.")}</p>
+                <button className="primary-button" onClick={p.onSettings}>{t("KI kostenlos einrichten")}</button>
               </div>
             )}
             {p.example && (
@@ -229,18 +214,14 @@ export function ChatPane(p: {
               />
             )}
             <div className="starter-chips">
-              <button onClick={() => submit("Prüfe meine Argumentation in der Einleitung.")}>
-                <MessageSquare size={12} />
-                Argumentation prüfen
-              </button>
+              <button onClick={() => submit(t("Prüfe meine Argumentation in der Einleitung."))}>
+                <MessageSquare size={12} />{t("Argumentation prüfen")}</button>
               <button
                 onClick={() =>
-                  submit("Prüfe alle Zitationen im Kontext und benenne fehlende Quellen.")
+                  submit(t("Prüfe alle Zitationen im Kontext und benenne fehlende Quellen."))
                 }
               >
-                <ShieldAlert size={12} />
-                Quellen hinterfragen
-              </button>
+                <ShieldAlert size={12} />{t("Quellen hinterfragen")}</button>
             </div>
           </div>
         ) : (
@@ -251,20 +232,18 @@ export function ChatPane(p: {
                 <div className="message-label">
                   {m.role === "assistant" ? (
                     <>
-                      <Sparkles size={12} />
-                      LaTeX AI
-                    </>
+                      <Sparkles size={12} />{t("LaTeX AI")}</>
                   ) : (
-                    "Du"
+                    t("Du")
                   )}
                 </div>
                 <div className="message-text">
                   {parsed.text ||
                     (p.busy && index === p.messages.length - 1
-                      ? "Denkt …"
+                      ? t("Denkt …")
                       : parsed.diffs.length
-                        ? "Hier sind die Änderungen."
-                        : "Keine Antwort.")}
+                        ? t("Hier sind die Änderungen.")
+                        : t("Keine Antwort."))}
                   {p.busy && index === p.messages.length - 1 && <span className="stream-cursor" />}
                 </div>
                 {m.changes && m.changes.length > 0 && (
@@ -287,10 +266,7 @@ export function ChatPane(p: {
                   />
                 ))}
                 {parsed.incomplete && !(p.busy && index === p.messages.length - 1) && (
-                  <p className="inline-warning">
-                    Die Antwort wurde zu lang und bricht mitten in einer Änderung ab. Bitte um einen kleineren
-                    Schritt.
-                  </p>
+                  <p className="inline-warning">{t("Die Antwort wurde zu lang und bricht mitten in einer Änderung ab. Bitte um einen kleineren Schritt.")}</p>
                 )}
                 {(m.checks || (p.checking && index === p.messages.length - 1)) && (
                   <CiteChecks
@@ -319,16 +295,14 @@ export function ChatPane(p: {
       </div>
       <div className="chat-composer-area">
         <div className="context-row">
-          <span>Kontext</span>
+          <span>{t("Kontext")}</span>
           <button
             className={p.auto ? "context-pill active" : "context-pill"}
             aria-pressed={Boolean(p.auto)}
-            title="Die KI liest passende Abschnitte, Labels, Gliederung und Literatur von selbst mit"
+            title={t("Die KI liest passende Abschnitte, Labels, Gliederung und Literatur von selbst mit")}
             onClick={() => p.onAuto(!p.auto)}
           >
-            <Sparkles size={10} />
-            Automatisch
-          </button>
+            <Sparkles size={10} />{t("Automatisch")}</button>
           {Object.keys(p.files)
             .filter((f) => /\.(tex|bib)$/.test(f))
             .map((name) => (
@@ -343,7 +317,7 @@ export function ChatPane(p: {
                 }
                 onClick={() => p.onContext(name)}
                 aria-pressed={p.context.includes(name)}
-                title={p.auto ? "Anklicken, damit diese Datei Vorrang hat" : undefined}
+                title={p.auto ? t("Anklicken, damit diese Datei Vorrang hat") : undefined}
               >
                 <FileCode2 size={10} />
                 {name.split("/").pop()}
@@ -353,8 +327,8 @@ export function ChatPane(p: {
           {p.auto && (
             <button className="context-more" aria-expanded={showParts} onClick={() => setShowParts(!showParts)}>
               {p.auto.omitted
-                ? `${p.auto.parts.length} Ausschnitte, ${p.auto.omitted} Abschnitte nur als Gliederung`
-                : "Ganzes Projekt"}
+                ? t("{0} Ausschnitte, {1} Abschnitte nur als Gliederung", p.auto.parts.length, p.auto.omitted)
+                : t("Ganzes Projekt")}
               {showParts ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
             </button>
           )}
@@ -365,14 +339,14 @@ export function ChatPane(p: {
               <li key={`${part.file}:${part.from}`}>
                 <button onClick={() => p.onJump(part.file, part.from)}>
                   {part.file}
-                  {part.whole ? "" : ` · Zeilen ${part.from}–${part.to}`}
+                  {part.whole ? "" : t(" · Zeilen {0}–{1}", part.from, part.to)}
                   {!part.whole && part.title ? ` · ${part.title}` : ""}
                 </button>
               </li>
             ))}
             {p.auto.bibEntries > 0 && (
               <li>
-                {bibFile(p.files)} · {p.auto.bibEntries === 1 ? "1 Quelle" : `${p.auto.bibEntries} Quellen`}
+                {bibFile(p.files)} · {p.auto.bibEntries === 1 ? t("1 Quelle") : t("{0} Quellen", p.auto.bibEntries)}
               </li>
             )}
           </ul>
@@ -382,14 +356,14 @@ export function ChatPane(p: {
             <div className="image-attachment">
               <ImagePlus size={13} />
               {imageName}
-              <button aria-label="Bild entfernen" onClick={() => setImage(null)}>
+              <button aria-label={t("Bild entfernen")} onClick={() => setImage(null)}>
                 <X size={12} />
               </button>
             </div>
           )}
           <textarea
-            aria-label="Nachricht an KI"
-            placeholder="Frage stellen oder eine Idee weiterdenken …"
+            aria-label={t("Nachricht an KI")}
+            placeholder={t("Frage stellen oder eine Idee weiterdenken …")}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -404,14 +378,14 @@ export function ChatPane(p: {
               <DropdownMenuTrigger asChild>
                 <button className="mode-button">
                   <span className="mode-dot" />
-                  {p.mode}
+                  {t(p.mode)}
                   <ChevronDown size={11} />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 {["Gutachter (Streng)", "Co-Autor", "LaTeX / TikZ"].map((mode) => (
                   <DropdownMenuItem key={mode} onSelect={() => p.onMode(mode)}>
-                    {mode}
+                    {t(mode)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -419,29 +393,29 @@ export function ChatPane(p: {
             <button
               className="mode-button"
               aria-pressed={p.reviewFirst}
-              title="Umschalten, ob Änderungen sofort ins Dokument gehen"
+              title={t("Umschalten, ob Änderungen sofort ins Dokument gehen")}
               onClick={() => p.onReviewFirst(!p.reviewFirst)}
             >
               {p.reviewFirst ? <ShieldAlert size={11} /> : <Check size={11} />}
-              {p.reviewFirst ? "Erst prüfen" : "Direkt einsetzen"}
+              {p.reviewFirst ? t("Erst prüfen") : t("Direkt einsetzen")}
             </button>
             <span className="status-spacer" />
             <button
               className="icon-button"
-              aria-label="Bild für KI auswählen"
-              title="Foto oder Whiteboard hinzufügen"
+              aria-label={t("Bild für KI auswählen")}
+              title={t("Foto oder Whiteboard hinzufügen")}
               onClick={() => imageInput.current?.click()}
             >
               <ImagePlus size={16} />
             </button>
             {p.busy ? (
-              <button className="send-button" aria-label="Stopp" onClick={p.onStop}>
+              <button className="send-button" aria-label={t("Stopp")} onClick={p.onStop}>
                 <Square size={13} />
               </button>
             ) : (
               <button
                 className="send-button"
-                aria-label="Nachricht senden"
+                aria-label={t("Nachricht senden")}
                 onClick={() => submit()}
                 disabled={!input.trim()}
               >
@@ -452,8 +426,8 @@ export function ChatPane(p: {
         </div>
         <div className="chat-disclaimer">
           {uploadError || (p.reviewFirst
-              ? "Änderungen warten im Chat, bis du sie übernimmst."
-              : "Änderungen setzt die KI direkt ein. Jede einzelne lässt sich im Chat zurücknehmen.")}
+              ? t("Änderungen warten im Chat, bis du sie übernimmst.")
+              : t("Änderungen setzt die KI direkt ein. Jede einzelne lässt sich im Chat zurücknehmen."))}
         </div>
         <input
           type="file"
@@ -464,7 +438,7 @@ export function ChatPane(p: {
             const file = e.target.files?.[0];
             if (!file) return;
             if (file.size > 8 * 1024 * 1024) {
-              setUploadError("Bitte ein Bild unter 8 MB auswählen.");
+              setUploadError(t("Bitte ein Bild unter 8 MB auswählen."));
               return;
             }
             const reader = new FileReader();

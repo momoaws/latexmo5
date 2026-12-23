@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useMemo, useState } from "react";
 import { Check, Info, LoaderCircle, ShieldAlert, ShieldCheck, Trash2, Wand2 } from "lucide-react";
 import { parseBib } from "@/services/bibliography";
@@ -87,7 +88,7 @@ export function BibliographyCheck(p: {
       } catch (e) {
         result = {
           status: "nicht prüfbar",
-          detail: e instanceof Error ? e.message : "Prüfung momentan nicht möglich.",
+          detail: e instanceof Error ? e.message : t("Prüfung momentan nicht möglich."),
         };
       }
       setChecks((prev) => ({ ...prev, [entry.key]: result }));
@@ -124,53 +125,58 @@ export function BibliographyCheck(p: {
     const keys = new Set(unused.map((entry) => entry.key));
     const next = { ...p.files };
     for (const name of bibFiles(next)) next[name] = dropEntries(next[name] ?? "", keys);
-    p.onFiles(next, `${keys.size} ungenutzte Einträge entfernt`);
+    p.onFiles(next, t("{0} ungenutzte Einträge entfernt", keys.size));
   };
 
   if (broken)
     return (
       <div className="reset-section">
         <p className="error-text">
-          Der Eintrag „{broken.key}“ in {broken.name} ist nicht abgeschlossen (Klammer fehlt).
-          Danach kann die Literaturdatei geprüft werden.
+          {t(
+            "Der Eintrag „{0}“ in {1} ist nicht abgeschlossen (Klammer fehlt). Danach kann die Literaturdatei geprüft werden.",
+            broken.key,
+            broken.name,
+          )}
         </p>
       </div>
     );
   if (!entries.length)
-    return <p className="field-hint">Die Literaturdatei enthält noch keine Einträge.</p>;
+    return <p className="field-hint">{t("Die Literaturdatei enthält noch keine Einträge.")}</p>;
 
   return (
     <div className="reset-section bib-check">
       <div>
-        <strong>Literaturdatei · {entries.length} Einträge</strong>
+        <strong>{t("Literaturdatei · {0} Einträge", entries.length)}</strong>
       </div>
       <div className="firewall-summary">
         <span className={errors ? "warning-tag" : "verified-tag"}>
           {errors ? <ShieldAlert size={12} /> : <Check size={12} />}
-          {errors} mit fehlenden Pflichtangaben
+          {t("{0} mit fehlenden Pflichtangaben", errors)}
         </span>
         <span className={duplicates.length ? "warning-tag" : "verified-tag"}>
-          {duplicates.length} doppelt
+          {t("{0} doppelt", duplicates.length)}
         </span>
         <span className={unused.length ? "warning-tag" : "verified-tag"}>
-          {unused.length} ungenutzt
+          {t("{0} ungenutzt", unused.length)}
         </span>
         {done.length > 0 && !checking && (
           <>
             <span className={retracted ? "warning-tag" : "verified-tag"}>
-              {retracted} zurückgezogen
+              {t("{0} zurückgezogen", retracted)}
             </span>
-            <span className={doubtful ? "warning-tag" : "verified-tag"}>{doubtful} fraglich</span>
+            <span className={doubtful ? "warning-tag" : "verified-tag"}>
+              {t("{0} fraglich", doubtful)}
+            </span>
           </>
         )}
       </div>
 
       <div>
-        <strong>Gibt es jede Quelle, und gilt sie noch?</strong>
+        <strong>{t("Gibt es jede Quelle, und gilt sie noch?")}</strong>
         <p>
-          Prüft bei Crossref, OpenAlex und arXiv, ob Kennung und Titel zusammenpassen, ob eine
-          Studie zurückgezogen wurde und welche Angaben fehlen. Dazu werden Titel, Erstautor und
-          Kennungen an diese Dienste gesendet.
+          {t(
+            "Prüft bei Crossref, OpenAlex und arXiv, ob Kennung und Titel zusammenpassen, ob eine Studie zurückgezogen wurde und welche Angaben fehlen. Dazu werden Titel, Erstautor und Kennungen an diese Dienste gesendet.",
+          )}
         </p>
       </div>
       <button
@@ -180,36 +186,45 @@ export function BibliographyCheck(p: {
       >
         {checking ? <LoaderCircle size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
         {checking
-          ? `Prüfe ${Object.keys(checks).length} von ${entries.length} …`
-          : "Alle Quellen prüfen"}
+          ? t("Prüfe {0} von {1} …", Object.keys(checks).length, entries.length)
+          : t("Alle Quellen prüfen")}
       </button>
       {unasked > 0 && !checking && (
         <p className="field-hint">
-          Bei {unasked} {unasked === 1 ? "Quelle" : "Quellen"} ließ sich nicht prüfen, ob sie
-          zurückgezogen wurde (keine passende DOI).
+          {t(
+            "Bei {0} {1} ließ sich nicht prüfen, ob sie zurückgezogen wurde (keine passende DOI).",
+            unasked,
+            unasked === 1 ? t("Quelle") : t("Quellen"),
+          )}
         </p>
       )}
       {gaps.length > 0 && !checking && (
         <button
           className="secondary-button full-width"
-          onClick={() => apply(gaps, `Angaben in ${gaps.length} Einträgen ergänzt`)}
+          onClick={() => apply(gaps, t("Angaben in {0} Einträgen ergänzt", gaps.length))}
         >
           <Wand2 size={13} />
-          Fehlende Angaben aus Crossref ergänzen ({gaps.length})
+          {t("Fehlende Angaben aus Crossref ergänzen ({0})", gaps.length)}
         </button>
       )}
 
       <div>
-        <strong>Zitierstil</strong>
+        <strong>{t("Zitierstil")}</strong>
         <p>
           {document.engine
             ? document.names.length === 1
-              ? `Das Dokument nutzt „${document.names[0]}“${document.family ? ` (${STYLES.find((item) => item.id === document.family)?.label})` : ""}.`
-              : "Das Dokument legt mehrere Stile fest."
-            : "Das Dokument legt keinen Zitierstil fest."}
+              ? t(
+                  "Das Dokument nutzt „{0}“{1}.",
+                  document.names[0],
+                  document.family
+                    ? ` (${STYLES.find((item) => item.id === document.family)?.label})`
+                    : "",
+                )
+              : t("Das Dokument legt mehrere Stile fest.")
+            : t("Das Dokument legt keinen Zitierstil fest.")}
         </p>
       </div>
-      <div className="auth-tabs" role="group" aria-label="Zitierstil prüfen">
+      <div className="auth-tabs" role="group" aria-label={t("Zitierstil prüfen")}>
         {STYLES.map((item) => (
           <button
             key={item.id}
@@ -230,11 +245,11 @@ export function BibliographyCheck(p: {
             if (next)
               p.onFiles(
                 next,
-                `Zitierstil auf ${STYLES.find((item) => item.id === style)?.label} umgestellt`,
+                t("Zitierstil auf {0} umgestellt", STYLES.find((item) => item.id === style)?.label),
               );
           }}
         >
-          Dokument auf {STYLES.find((item) => item.id === style)?.label} umstellen
+          {t("Dokument auf {0} umstellen", STYLES.find((item) => item.id === style)?.label)}
         </button>
       )}
       {[...document.problems, ...uniformity].map((text) => (
@@ -248,12 +263,15 @@ export function BibliographyCheck(p: {
           onClick={() =>
             apply(
               fixes.map(({ key, fix }) => ({ key, fields: fix })),
-              `Schreibweise in ${new Set(fixes.map((item) => item.key)).size} Einträgen vereinheitlicht`,
+              t(
+                "Schreibweise in {0} Einträgen vereinheitlicht",
+                new Set(fixes.map((item) => item.key)).size,
+              ),
             )
           }
         >
           <Wand2 size={13} />
-          Titel, Seiten und DOIs richtig schreiben ({fixes.length})
+          {t("Titel, Seiten und DOIs richtig schreiben ({0})", fixes.length)}
         </button>
       )}
 
@@ -266,21 +284,26 @@ export function BibliographyCheck(p: {
           {isSafeToMerge(group) ? (
             <>
               <span className="missing-label">
-                Dieselbe Quelle steht {group.length}-mal in der Literaturdatei.
+                {t("Dieselbe Quelle steht {0}-mal in der Literaturdatei.", group.length)}
               </span>
               <button
                 className="secondary-button"
                 onClick={() => {
                   const merged = mergeDuplicates(p.files, group);
-                  p.onFiles(merged.files, `Zu „${merged.key}“ zusammengeführt, Zitate angepasst`);
+                  p.onFiles(
+                    merged.files,
+                    t("Zu „{0}“ zusammengeführt, Zitate angepasst", merged.key),
+                  );
                 }}
               >
-                Zusammenführen
+                {t("Zusammenführen")}
               </button>
             </>
           ) : (
             <span className="missing-label">
-              Verschiedene Quellen teilen sich diesen Schlüssel. Bitte einen davon umbenennen.
+              {t(
+                "Verschiedene Quellen teilen sich diesen Schlüssel. Bitte einen davon umbenennen.",
+              )}
             </span>
           )}
         </div>
@@ -290,12 +313,12 @@ export function BibliographyCheck(p: {
         <div className="citation-row">
           <div className="citation-key">
             <Info size={16} />
-            <strong>Nie zitiert</strong>
+            <strong>{t("Nie zitiert")}</strong>
           </div>
           <span className="citation-location">{unused.map((entry) => entry.key).join(", ")}</span>
           <button className="secondary-button" onClick={removeUnused}>
             <Trash2 size={12} />
-            {unused.length === 1 ? "Eintrag entfernen" : `Alle ${unused.length} entfernen`}
+            {unused.length === 1 ? t("Eintrag entfernen") : t("Alle {0} entfernen", unused.length)}
           </button>
         </div>
       )}
@@ -331,16 +354,16 @@ export function BibliographyCheck(p: {
                   key={`${notice.kind}${notice.doi}`}
                 >
                   {notice.kind === "Korrektur"
-                    ? "Es gibt eine Korrektur"
+                    ? t("Es gibt eine Korrektur")
                     : notice.kind === "Bedenken"
-                      ? "Die Zeitschrift hat Bedenken veröffentlicht"
-                      : `Studie wurde ${notice.kind}`}
+                      ? t("Die Zeitschrift hat Bedenken veröffentlicht")
+                      : t("Studie wurde {0}", t(notice.kind))}
                   {notice.date && ` (${notice.date.split("-").reverse().join(".")})`}
                   {notice.doi && (
                     <>
                       {" · "}
                       <a href={`https://doi.org/${notice.doi}`} target="_blank" rel="noreferrer">
-                        Mitteilung
+                        {t("Mitteilung")}
                       </a>
                     </>
                   )}
@@ -349,12 +372,12 @@ export function BibliographyCheck(p: {
               {result && (
                 <span className={result.status === "bestätigt" ? "bib-label" : "missing-label"}>
                   {result.status === "bestätigt"
-                    ? "Bestätigt"
+                    ? t("Bestätigt")
                     : result.status === "abweichend"
-                      ? "Kennung passt nicht zum Titel"
+                      ? t("Kennung passt nicht zum Titel")
                       : result.status === "nicht gefunden"
-                        ? "Nicht gefunden"
-                        : "Nicht prüfbar"}{" "}
+                        ? t("Nicht gefunden")
+                        : t("Nicht prüfbar")}{" "}
                   · {result.detail}
                 </span>
               )}
@@ -370,10 +393,12 @@ export function BibliographyCheck(p: {
                 .filter((gap) => gap.key === entry.key)
                 .map((gap) => (
                   <span className="citation-location" key="gap">
-                    Crossref kennt:{" "}
-                    {Object.entries(gap.fields)
-                      .map(([name, value]) => `${FIELD_LABELS[name] ?? name} ${value}`)
-                      .join(", ")}
+                    {t(
+                      "Crossref kennt: {0}",
+                      Object.entries(gap.fields)
+                        .map(([name, value]) => `${t(FIELD_LABELS[name] ?? name)} ${value}`)
+                        .join(", "),
+                    )}
                   </span>
                 ))}
             </div>
@@ -381,8 +406,9 @@ export function BibliographyCheck(p: {
         })}
       </div>
       <p className="field-hint">
-        Eine bestätigte Quelle existiert – ob sie deine Aussage belegt, musst du selbst prüfen.
-        Rücknahmen stammen aus Crossref, Retraction Watch und OpenAlex.
+        {t(
+          "Eine bestätigte Quelle existiert – ob sie deine Aussage belegt, musst du selbst prüfen. Rücknahmen stammen aus Crossref, Retraction Watch und OpenAlex.",
+        )}
       </p>
     </div>
   );

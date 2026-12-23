@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { lookupArxiv } from "@/lib/arxiv.functions";
 import { parseBib } from "./bibliography";
 import {
@@ -132,17 +133,23 @@ export function judgeRecord(
 ): CiteCheck {
   const found = `„${record.title}“ (${[record.authors.split(",")[0], record.year].filter(Boolean).join(", ")})`;
   const wrong: string[] = [];
-  if (claim.title && titleSimilarity(claim.title, record.title) < 0.6) wrong.push("Titel");
+  if (claim.title && titleSimilarity(claim.title, record.title) < 0.6) wrong.push(t("Titel"));
   const author = surname(claim.author);
-  if (author && !plain(record.authors).includes(author)) wrong.push("Autor");
+  if (author && !plain(record.authors).includes(author)) wrong.push(t("Autor"));
   // Preprint and journal version are often a year apart.
   if (claim.year && record.year && Math.abs(Number(claim.year) - Number(record.year)) > 1)
-    wrong.push("Jahr");
+    wrong.push(t("Jahr"));
   if (wrong.length)
     return {
       key: claim.key,
       status: "abweichend",
-      detail: `${wrong.join(" und ")} ${wrong.length > 1 ? "passen" : "passt"} nicht. ${register} kennt ${found}.`,
+      detail: t(
+        "{0} {1} nicht. {2} kennt {3}.",
+        wrong.join(t(" und ")),
+        wrong.length > 1 ? t("passen") : t("passt"),
+        register,
+        found,
+      ),
       record,
     };
   return { key: claim.key, status: "bestätigt", detail: `${register}: ${found}`, record };
@@ -157,7 +164,7 @@ type Lookups = {
 async function crossrefRecord(doi: string): Promise<LiteratureResult | null> {
   const response = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error("Crossref ist gerade nicht erreichbar.");
+  if (!response.ok) throw new Error(t("Crossref ist gerade nicht erreichbar."));
   const { message } = (await response.json()) as {
     message: {
       title?: string[];
@@ -168,10 +175,10 @@ async function crossrefRecord(doi: string): Promise<LiteratureResult | null> {
     };
   };
   return {
-    title: message.title?.[0] ?? "Ohne Titel",
+    title: message.title?.[0] ?? t("Ohne Titel"),
     authors:
       message.author?.map((a) => `${a.given ?? ""} ${a.family ?? ""}`.trim()).join(", ") ??
-      "Unbekannt",
+      t("Unbekannt"),
     year: String(message.published?.["date-parts"]?.[0]?.[0] ?? ""),
     journal: message["container-title"]?.[0] ?? "",
     doi: message.DOI ?? doi,
@@ -203,7 +210,7 @@ export async function verifySource(
     return {
       key: claim.key,
       status: "ohne Angaben",
-      detail: "Steht nicht in der .bib-Datei, und die KI hat keinen Titel dazu genannt.",
+      detail: t("Steht nicht in der .bib-Datei, und die KI hat keinen Titel dazu genannt."),
     };
   let failed = 0;
   let asked = 0;
@@ -250,12 +257,16 @@ export async function verifySource(
     return {
       key: claim.key,
       status: "nicht erreichbar",
-      detail: `${failed} von ${asked} Abfragen sind fehlgeschlagen, die Quelle ist ungeprüft.`,
+      detail: t(
+        "{0} von {1} Abfragen sind fehlgeschlagen, die Quelle ist ungeprüft.",
+        failed,
+        asked,
+      ),
     };
   return {
     key: claim.key,
     status: "nicht gefunden",
-    detail: "Crossref, arXiv und PubMed kennen diese Quelle nicht. Sie könnte erfunden sein.",
+    detail: t("Crossref, arXiv und PubMed kennen diese Quelle nicht. Sie könnte erfunden sein."),
   };
 }
 

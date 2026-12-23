@@ -325,6 +325,10 @@ button:not([class]) {
   color: var(--foreground);
   background: var(--secondary);
 }
+.language-switch {
+  font-size: 11px;
+  font-weight: 600;
+}
 .project-heading {
   display: flex;
   align-items: center;
@@ -2873,6 +2877,14 @@ dl.paper-list dd {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+.move-bar .language-switch {
+  margin-left: auto;
+}
+.legal-translation {
+  margin: 0 0 24px;
+  font-size: 13px;
+  color: var(--muted-foreground);
 }
 .move-link {
   display: inline-flex;

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 
 export type ProjectComment = {
@@ -19,7 +20,7 @@ export const QUOTE_LIMIT = 200;
 
 function fail(action: string, error: { message: string }): Error {
   console.error(`${action}: ${error.message}`);
-  return new Error(`${action} fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen.`);
+  return new Error(t("{0} fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen.", action));
 }
 
 /** The piece of text a comment hangs on: the first line of the selection, or the whole line. */
@@ -64,7 +65,7 @@ export async function listComments(projectId: string): Promise<ProjectComment[]>
     .order("created_at")
     .order("id")
     .limit(1000);
-  if (error) throw fail("Kommentare laden", error);
+  if (error) throw fail(t("Kommentare laden"), error);
   return data;
 }
 
@@ -73,7 +74,7 @@ export async function addComment(
   comment: { body: string; file: string; line: number; quote: string } | { body: string; parentId: string },
 ): Promise<void> {
   const body = comment.body.trim().slice(0, 4000);
-  if (!body) throw new Error("Bitte schreibe zuerst einen Kommentar.");
+  if (!body) throw new Error(t("Bitte schreibe zuerst einen Kommentar."));
   const { error } = await supabase.from("project_comments").insert(
     "parentId" in comment
       ? { project_id: projectId, parent_id: comment.parentId, body }
@@ -85,7 +86,7 @@ export async function addComment(
           quote: comment.quote.slice(0, QUOTE_LIMIT),
         },
   );
-  if (error) throw fail("Kommentieren", error);
+  if (error) throw fail(t("Kommentieren"), error);
 }
 
 export async function resolveComment(id: string, resolved: boolean): Promise<void> {
@@ -93,10 +94,10 @@ export async function resolveComment(id: string, resolved: boolean): Promise<voi
     .from("project_comments")
     .update({ resolved_at: resolved ? new Date().toISOString() : null })
     .eq("id", id);
-  if (error) throw fail("Kommentar ändern", error);
+  if (error) throw fail(t("Kommentar ändern"), error);
 }
 
 export async function deleteComment(id: string): Promise<void> {
   const { error } = await supabase.from("project_comments").delete().eq("id", id);
-  if (error) throw fail("Kommentar löschen", error);
+  if (error) throw fail(t("Kommentar löschen"), error);
 }

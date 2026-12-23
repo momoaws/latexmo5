@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useMemo, useState } from "react";
 import { Download, LoaderCircle, ShieldAlert } from "lucide-react";
 import { buildSubmission, type SubmissionKind } from "@/services/submission";
@@ -52,14 +53,14 @@ export function ExportPanel(p: {
       return {
         count: 0,
         left: [],
-        notes: [error instanceof Error ? error.message : "Paket nicht möglich."],
+        notes: [error instanceof Error ? error.message : t("Paket nicht möglich.")],
       };
     }
   }, [format, p.files]);
   const chosen = FORMATS.find((item) => item.id === format);
   return (
     <>
-      <div className="citation-list" role="radiogroup" aria-label="Format">
+      <div className="citation-list" role="radiogroup" aria-label={t("Format")}>
         {FORMATS.map((item) => (
           <button
             key={item.id}
@@ -71,10 +72,10 @@ export function ExportPanel(p: {
             onClick={() => setFormat(item.id)}
           >
             <strong>
-              {item.name}
+              {t(item.name)}
               <span className="zip-badge">{item.badge}</span>
             </strong>
-            <span>{item.text}</span>
+            <span>{t(item.text)}</span>
           </button>
         ))}
       </div>
@@ -87,16 +88,21 @@ export function ExportPanel(p: {
             </div>
           ))}
           <p className="field-hint">
-            {check.count === 1 ? "1 Datei" : `${check.count} Dateien`} im Paket.
+            {t("{0} im Paket.", check.count === 1 ? t("1 Datei") : t("{0} Dateien", check.count))}
             {check.left.length > 0 &&
-              ` Nicht benutzt und deshalb weggelassen: ${check.left.slice(0, 4).join(", ")}${check.left.length > 4 ? ` und ${check.left.length - 4} weitere` : ""}.`}
+              t(
+                " Nicht benutzt und deshalb weggelassen: {0}{1}.",
+                check.left.slice(0, 4).join(", "),
+                check.left.length > 4 ? t(" und {0} weitere", check.left.length - 4) : "",
+              )}
           </p>
         </div>
       )}
       {(format === "word" || format === "markdown") && (
         <p className="field-hint">
-          Grundlage ist die Browser-Vorschau. Seitenlayout und eigene LaTeX-Makros werden nicht
-          übernommen, bitte das Ergebnis durchsehen.
+          {t(
+            "Grundlage ist die Browser-Vorschau. Seitenlayout und eigene LaTeX-Makros werden nicht übernommen, bitte das Ergebnis durchsehen.",
+          )}
         </p>
       )}
       <button
@@ -108,7 +114,7 @@ export function ExportPanel(p: {
         }}
       >
         {busy ? <LoaderCircle size={14} className="animate-spin" /> : <Download size={14} />}
-        {chosen?.name} herunterladen
+        {t("{0} herunterladen", t(chosen?.name ?? ""))}
       </button>
     </>
   );

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { ExportedProject } from "@/services/migrate";
 
 /** An export of all Prism projects holds several; one of them opens. */
@@ -16,7 +17,7 @@ export function ProjectPicker(p: {
           onClick={() => p.onPick(project)}
         >
           <strong>{project.title}</strong>
-          <span>Ordner {project.folder}</span>
+          <span>{t("Ordner {0}", project.folder)}</span>
         </button>
       ))}
     </div>

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import * as Y from "yjs";
 import { supabase } from "@/integrations/supabase/client";
 import { LiveDoc, REMOTE, type Files } from "./live-doc";
@@ -90,7 +91,7 @@ export class LiveSync {
       try {
         this.live.apply(fromBase64(data));
       } catch (error) {
-        console.error("Live-Änderung nicht lesbar", error);
+        console.error(t("Live-Änderung nicht lesbar"), error);
       }
     this.last = Math.max(this.last, pulled.seq);
     this.stateSeq = pulled.state_seq;
@@ -111,7 +112,7 @@ export class LiveSync {
       await this.io.seed(toBase64(first.state()));
       first.destroy();
       pulled = await this.io.pull(-1);
-      if (!pulled) throw new Error("Das Live-Dokument konnte nicht angelegt werden.");
+      if (!pulled) throw new Error(t("Das Live-Dokument konnte nicht angelegt werden."));
     }
     if (this.stopped) return false;
     const server = new Y.Doc();
@@ -160,7 +161,7 @@ export class LiveSync {
           if (this.stopped || !pulled) return;
           this.take(pulled);
         } catch (error) {
-          console.error("Live-Änderungen holen", error);
+          console.error(t("Live-Änderungen holen"), error);
           return;
         }
       } while (this.pullAgain);
@@ -215,7 +216,7 @@ export class LiveSync {
       await this.io.compact(toBase64(this.live.state()), upto);
       this.stateSeq = Math.max(this.stateSeq, upto);
     } catch (error) {
-      console.error("Live-Dokument zusammenfassen", error);
+      console.error(t("Live-Dokument zusammenfassen"), error);
     }
   }
 
@@ -231,7 +232,7 @@ function check(action: string, error: { message: string; code?: string } | null)
   if (!error) return;
   console.error(`${action}: ${error.message}`);
   if (error.code === "42501") throw new DeniedError(action);
-  throw new Error(`${action} fehlgeschlagen. Bitte Verbindung prüfen.`);
+  throw new Error(t("{0} fehlgeschlagen. Bitte Verbindung prüfen.", action));
 }
 
 export function supabaseIo(projectId: string): LiveIo {
@@ -241,7 +242,7 @@ export function supabaseIo(projectId: string): LiveIo {
         p_project: projectId,
         p_after: after,
       });
-      check("Live-Dokument laden", error);
+      check(t("Live-Dokument laden"), error);
       return data as Pulled | null;
     },
     seed: async (state) => {
@@ -249,14 +250,14 @@ export function supabaseIo(projectId: string): LiveIo {
         p_project: projectId,
         p_state: state,
       });
-      check("Live-Dokument anlegen", error);
+      check(t("Live-Dokument anlegen"), error);
     },
     push: async (update) => {
       const { data, error } = await supabase.rpc("push_project_update", {
         p_project: projectId,
         p_data: update,
       });
-      check("Live-Änderung senden", error);
+      check(t("Live-Änderung senden"), error);
       return Number(data);
     },
     compact: async (state, upto) => {
@@ -265,7 +266,7 @@ export function supabaseIo(projectId: string): LiveIo {
         p_state: state,
         p_upto: upto,
       });
-      check("Live-Dokument zusammenfassen", error);
+      check(t("Live-Dokument zusammenfassen"), error);
     },
   };
 }
@@ -273,6 +274,6 @@ export function supabaseIo(projectId: string): LiveIo {
 /** What the signed-in person may do in the project; null when they have no access. */
 export async function fetchRole(projectId: string): Promise<ProjectRole | null> {
   const { data, error } = await supabase.rpc("project_role", { p_project: projectId });
-  check("Zugriff prüfen", error);
+  check(t("Zugriff prüfen"), error);
   return (data as ProjectRole | null) ?? null;
 }

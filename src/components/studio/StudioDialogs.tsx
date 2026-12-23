@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -111,9 +112,9 @@ export function StudioDialogs(p: {
       setModels(available);
       if (!model) setModel(firstModel(provider, available));
       if (!available.length)
-        setError("Keine unterstützten Modelle gefunden. Eigene Modell-ID eingeben.");
+        setError(t("Keine unterstützten Modelle gefunden. Eigene Modell-ID eingeben."));
     } catch (e) {
-      if (run === lookup.current) setError(readableError(e, "Verbindung fehlgeschlagen."));
+      if (run === lookup.current) setError(readableError(e, t("Verbindung fehlgeschlagen.")));
     } finally {
       if (run === lookup.current) setLoading(false);
     }
@@ -121,28 +122,28 @@ export function StudioDialogs(p: {
   const citations = scanCitations(p.files);
   const missing = citations.filter((c) => c.missing);
   const titles: Record<string, string> = {
-    settings: "KI & Datenschutz",
-    share: "Dein Paper. Dein Projekt.",
-    export: "Projekt exportieren",
-    newfile: "Neue Datei",
-    firewall: "Zitations-Firewall",
-    conference: "Konferenz-Konverter",
-    layout: "Layout prüfen",
-    templates: "Vorlagen",
+    settings: t("KI & Datenschutz"),
+    share: t("Dein Paper. Dein Projekt."),
+    export: t("Projekt exportieren"),
+    newfile: t("Neue Datei"),
+    firewall: t("Zitations-Firewall"),
+    conference: t("Konferenz-Konverter"),
+    layout: t("Layout prüfen"),
+    templates: t("Vorlagen"),
   };
   const descriptions: Record<string, string> = {
     settings:
-      "Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext.",
-    share: "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.",
-    export: "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.",
-    newfile: "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.",
-    firewall: "Prüft Zitate im Text und jeden Eintrag der Literaturdatei.",
+      t("Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext."),
+    share: t("Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung."),
+    export: t("Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung."),
+    newfile: t("Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu."),
+    firewall: t("Prüft Zitate im Text und jeden Eintrag der Literaturdatei."),
     conference:
-      "Lass eine neue Präambel vorschlagen und prüfe die Änderungen, bevor du sie übernimmst.",
+      t("Lass eine neue Präambel vorschlagen und prüfe die Änderungen, bevor du sie übernimmst."),
     templates:
-      "Eine Vorlage öffnet sich als neues Projekt. Hochschulvorlagen folgen veröffentlichten Vorgaben, sind aber nicht offiziell. Bitte mit deiner Betreuung abgleichen.",
+      t("Eine Vorlage öffnet sich als neues Projekt. Hochschulvorlagen folgen veröffentlichten Vorgaben, sind aber nicht offiziell. Bitte mit deiner Betreuung abgleichen."),
     layout:
-      "Statische Prüfung des Quelltexts und der Browser-Vorschau. Keine vollständige TeX-Diagnose.",
+      t("Statische Prüfung des Quelltexts und der Browser-Vorschau. Keine vollständige TeX-Diagnose."),
   };
   return (
     <Dialog
@@ -177,7 +178,7 @@ export function StudioDialogs(p: {
         </DialogHeader>
         {p.dialog === "settings" && (
           <>
-            <div className="auth-tabs provider-tabs" role="tablist" aria-label="KI-Anbieter">
+            <div className="auth-tabs provider-tabs" role="tablist" aria-label={t("KI-Anbieter")}>
               {PROVIDER_IDS.map((id) => (
                 <button
                   key={id}
@@ -192,29 +193,21 @@ export function StudioDialogs(p: {
                 </button>
               ))}
             </div>
-            <p className="field-hint">
-              {current.note} {current.access} Die Modelle sind schnellste zuerst sortiert.{" "}
-              {provider !== FREE_START && (
-                <a href={current.keyUrl} target="_blank" rel="noreferrer">
-                  Eigenen Schlüssel bei {current.label} erstellen
-                  <ExternalLink size={11} />
+            <p className="field-hint">{t("{0} {1} Die Modelle sind schnellste zuerst sortiert.", t(current.note), t(current.access ?? ""))}{" "}{provider !== FREE_START && (
+                <a href={current.keyUrl} target="_blank" rel="noreferrer">{t("Eigenen Schlüssel bei {0} erstellen", current.label)}<ExternalLink size={11} />
                 </a>
               )}
             </p>
             {provider === FREE_START ? (
               <FreeAiGuide open={!Object.values(p.ai.keys).some(Boolean)} />
             ) : (
-              <button className="text-button" onClick={() => choose(FREE_START)}>
-                Noch kein Zugang? Kostenlos starten mit {PROVIDERS[FREE_START].label}
-              </button>
+              <button className="text-button" onClick={() => choose(FREE_START)}>{t("Noch kein Zugang? Kostenlos starten mit {0}", PROVIDERS[FREE_START].label)}</button>
             )}
-            <label className="form-label">
-              {current.label} API-Schlüssel
-              <input
+            <label className="form-label">{t("{0} API-Schlüssel", current.label)}<input
                 className="field"
                 type="password"
                 autoComplete="off"
-                aria-label={`${current.label} API-Schlüssel`}
+                aria-label={t("{0} API-Schlüssel", current.label)}
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
                 onPaste={(e) => {
@@ -224,11 +217,11 @@ export function StudioDialogs(p: {
                   setKey(pasted);
                   void loadModels(pasted);
                 }}
-                placeholder="Eigenen API-Schlüssel eingeben"
+                placeholder={t("Eigenen API-Schlüssel eingeben")}
               />
             </label>
             <div className="model-label">
-              <span className="form-label">Modell</span>
+              <span className="form-label">{t("Modell")}</span>
               <button
                 className="text-button"
                 disabled={!key || loading}
@@ -238,14 +231,12 @@ export function StudioDialogs(p: {
                   <LoaderCircle className="animate-spin" size={12} />
                 ) : (
                   <Search size={12} />
-                )}
-                Modelle laden
-              </button>
+                )}{t("Modelle laden")}</button>
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="model-select">
-                  {model || "Verfügbare Modelle abrufen"}
+                  {model || t("Verfügbare Modelle abrufen")}
                   <ChevronDown size={14} />
                 </button>
               </DropdownMenuTrigger>
@@ -257,35 +248,24 @@ export function StudioDialogs(p: {
                     </DropdownMenuItem>
                   ))
                 ) : (
-                  <DropdownMenuItem disabled>Zuerst Modelle laden</DropdownMenuItem>
+                  <DropdownMenuItem disabled>{t("Zuerst Modelle laden")}</DropdownMenuItem>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
-            <label className="form-label">
-              Eigene Modell-ID (optional)
-              <input
+            <label className="form-label">{t("Eigene Modell-ID (optional)")}<input
                 className="field"
-                aria-label="Eigene Modell-ID"
+                aria-label={t("Eigene Modell-ID")}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder={`Modell-ID aus deinem ${current.label}-Konto`}
+                placeholder={t("Modell-ID aus deinem {0}-Konto", current.label)}
               />
             </label>
             <div className="privacy-note">
               <ShieldCheck size={17} />
               <div>
-                <strong>Eigener Schlüssel · nur in diesem Browser</strong>
-                <p>
-                  Der Schlüssel wird nur lokal in diesem Browser gespeichert und nie in die Cloud
-                  übertragen – auch nicht, wenn du angemeldet bist. „Verbindung entfernen“ löscht
-                  ihn. Beim Senden gehen deine Nachricht, markierter Text, angehängte Bilder und der
-                  Kontext an {current.company}. Im automatischen Kontext sind das passende
-                  Abschnitte aus allen .tex-Dateien, die Gliederung und die Literaturliste; unter
-                  dem Chat steht, was mitgeht, und du kannst dort auf eigene Auswahl umstellen.
-                </p>
-                <p>
-                  Eine Verarbeitung in der EU wird nicht zugesichert.{" "}
-                  <Link to="/datenschutz">Was mit deinen Daten passiert, je Anbieter</Link>
+                <strong>{t("Eigener Schlüssel · nur in diesem Browser")}</strong>
+                <p>{t("Der Schlüssel wird nur lokal in diesem Browser gespeichert und nie in die Cloud übertragen – auch nicht, wenn du angemeldet bist. „Verbindung entfernen“ löscht ihn. Beim Senden gehen deine Nachricht, markierter Text, angehängte Bilder und der Kontext an {0}. Im automatischen Kontext sind das passende Abschnitte aus allen .tex-Dateien, die Gliederung und die Literaturliste; unter dem Chat steht, was mitgeht, und du kannst dort auf eigene Auswahl umstellen.", current.company)}</p>
+                <p>{t("Eine Verarbeitung in der EU wird nicht zugesichert.")}{" "}<Link to="/datenschutz">{t("Was mit deinen Daten passiert, je Anbieter")}</Link>
                 </p>
               </div>
             </div>
@@ -294,9 +274,7 @@ export function StudioDialogs(p: {
                 type="checkbox"
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
-              />
-              Ich möchte den automatisch oder von mir gewählten Kontext bei KI-Anfragen an {current.company} senden.
-            </label>
+              />{t("Ich möchte den automatisch oder von mir gewählten Kontext bei KI-Anfragen an {0} senden.", current.company)}</label>
             {error && <p className="error-text">{error}</p>}
             <div className="dialog-actions">
               <button
@@ -310,9 +288,7 @@ export function StudioDialogs(p: {
                   p.onConfig({ provider: left ?? provider, keys, models });
                   p.onClose();
                 }}
-              >
-                Verbindung entfernen
-              </button>
+              >{t("Verbindung entfernen")}</button>
               <button
                 className="primary-button"
                 disabled={!key.trim() || !model.trim() || !consent}
@@ -325,36 +301,25 @@ export function StudioDialogs(p: {
                   p.onClose();
                 }}
               >
-                <Check size={14} />
-                Verbindung nutzen
-              </button>
+                <Check size={14} />{t("Verbindung nutzen")}</button>
             </div>
             <div className="reset-section">
               <div>
-                <strong>Geöffnetes Projekt zurücksetzen</strong>
-                <p>
-                  Löscht den lokalen Stand in diesem Browser und stellt das Beispielprojekt wieder
-                  her. Projekte in deiner Cloud bleiben erhalten.
-                </p>
+                <strong>{t("Geöffnetes Projekt zurücksetzen")}</strong>
+                <p>{t("Löscht den lokalen Stand in diesem Browser und stellt das Beispielprojekt wieder her. Projekte in deiner Cloud bleiben erhalten.")}</p>
               </div>
               {confirmReset ? (
                 <div className="dialog-actions">
-                  <button className="secondary-button" onClick={() => setConfirmReset(false)}>
-                    Abbrechen
-                  </button>
+                  <button className="secondary-button" onClick={() => setConfirmReset(false)}>{t("Abbrechen")}</button>
                   <button className="danger-button" onClick={p.onReset}>
-                    <RotateCcw size={14} />
-                    Ja, alles zurücksetzen
-                  </button>
+                    <RotateCcw size={14} />{t("Ja, alles zurücksetzen")}</button>
                 </div>
               ) : (
                 <button
                   className="secondary-button full-width"
                   onClick={() => setConfirmReset(true)}
                 >
-                  <RotateCcw size={14} />
-                  Projekt zurücksetzen
-                </button>
+                  <RotateCcw size={14} />{t("Projekt zurücksetzen")}</button>
               )}
             </div>
           </>
@@ -365,17 +330,11 @@ export function StudioDialogs(p: {
             <div className="privacy-note">
               <Info size={16} />
               <div>
-                <strong>Dein Projekt gehört dir</strong>
-                <p>
-                  Ohne Anmeldung liegt dein Paper nur lokal in diesem Browser, mit Konto zusätzlich
-                  in deiner Cloud. Der ZIP-Export sichert es unabhängig davon. Einladungen für
-                  gemeinsame Cloud-Projekte verwaltest du über „Teilen“.
-                </p>
+                <strong>{t("Dein Projekt gehört dir")}</strong>
+                <p>{t("Ohne Anmeldung liegt dein Paper nur lokal in diesem Browser, mit Konto zusätzlich in deiner Cloud. Der ZIP-Export sichert es unabhängig davon. Einladungen für gemeinsame Cloud-Projekte verwaltest du über „Teilen“.")}</p>
               </div>
             </div>
-            <button className="secondary-button full-width" onClick={() => window.print()}>
-              Vorschau drucken / als PDF speichern
-            </button>
+            <button className="secondary-button full-width" onClick={() => window.print()}>{t("Vorschau drucken / als PDF speichern")}</button>
           </>
         )}
         {p.dialog === "newfile" && (
@@ -388,35 +347,27 @@ export function StudioDialogs(p: {
               }
             }}
           >
-            <label className="form-label">
-              Dateiname
-              <input
+            <label className="form-label">{t("Dateiname")}<input
                 className="field"
                 autoFocus
-                aria-label="Neuer Dateiname"
-                placeholder="kapitel/diskussion.tex"
+                aria-label={t("Neuer Dateiname")}
+                placeholder={t("kapitel/diskussion.tex")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <p className="field-hint">Unterstützt .tex und .bib. Ordner mit / anlegen.</p>
+            <p className="field-hint">{t("Unterstützt .tex und .bib. Ordner mit / anlegen.")}</p>
             <button className="primary-button full-width" disabled={!name.trim()}>
-              <FilePlus2 size={14} />
-              Datei erstellen
-            </button>
+              <FilePlus2 size={14} />{t("Datei erstellen")}</button>
           </form>
         )}
         {p.dialog === "firewall" && (
           <>
             <div className="firewall-summary">
               <span className="verified-tag">
-                <Check size={12} />
-                {citations.length - missing.length} in .bib
-              </span>
+                <Check size={12} />{t("{0} in .bib", citations.length - missing.length)}</span>
               <span className={missing.length ? "warning-tag" : "verified-tag"}>
-                <ShieldAlert size={12} />
-                {missing.length} fehlend
-              </span>
+                <ShieldAlert size={12} />{t("{0} fehlend", missing.length)}</span>
             </div>
             <div className="citation-list">
               {citations.map((c, i) => (
@@ -432,17 +383,13 @@ export function StudioDialogs(p: {
                   <span className="citation-location">{c.file}</span>
                   {c.missing ? (
                     <>
-                      <span className="missing-label">Halluzination / Fehlt in .bib</span>
+                      <span className="missing-label">{t("Halluzination / Fehlt in .bib")}</span>
                       <button className="secondary-button" onClick={() => p.onLiterature(c.key)}>
-                        <Search size={12} />
-                        Crossref suchen
-                      </button>
+                        <Search size={12} />{t("Crossref suchen")}</button>
                     </>
                   ) : (
                     <>
-                      <span className="bib-label">
-                        In .bib vorhanden · {verified[c.key] ?? "DOI nicht live geprüft"}
-                      </span>
+                      <span className="bib-label">{t("In .bib vorhanden · {0}", t(verified[c.key] ?? "") || t("DOI nicht live geprüft"))}</span>
                       {c.doi && (
                         <button
                           className="text-button"
@@ -453,33 +400,31 @@ export function StudioDialogs(p: {
                               .then((ok) =>
                                 setVerified((prev) => ({
                                   ...prev,
-                                  [c.key]: ok ? "DOI verifiziert" : "DOI nicht gefunden",
+                                  [c.key]: ok ? t("DOI verifiziert") : t("DOI nicht gefunden"),
                                 })),
                               )
                               .catch(() =>
                                 setVerified((prev) => ({
                                   ...prev,
-                                  [c.key]: "Crossref nicht erreichbar",
+                                  [c.key]: t("Crossref nicht erreichbar"),
                                 })),
                               );
                           }}
                         >
-                          <ExternalLink size={12} />
-                          DOI live prüfen
-                        </button>
+                          <ExternalLink size={12} />{t("DOI live prüfen")}</button>
                       )}
                     </>
                   )}
                 </div>
               ))}
-              {!citations.length && <p>Keine Zitationen im Projekt gefunden.</p>}
+              {!citations.length && <p>{t("Keine Zitationen im Projekt gefunden.")}</p>}
             </div>
             <BibliographyCheck files={p.files} onFiles={p.onFiles} />
           </>
         )}
         {p.dialog === "templates" && (
           <>
-            <div className="auth-tabs template-tabs" role="tablist" aria-label="Art der Vorlage">
+            <div className="auth-tabs template-tabs" role="tablist" aria-label={t("Art der Vorlage")}>
               {TEMPLATE_GROUPS.map((name) => (
                 <button
                   key={name}
@@ -492,7 +437,7 @@ export function StudioDialogs(p: {
                     setTemplate(null);
                   }}
                 >
-                  {name}
+                  {t(name)}
                 </button>
               ))}
             </div>
@@ -504,16 +449,14 @@ export function StudioDialogs(p: {
                   aria-pressed={template.id === chosen?.id}
                   onClick={() => setTemplate(template)}
                 >
-                  <strong>{template.name}</strong>
-                  <span>{template.description}</span>
+                  <strong>{t(template.name)}</strong>
+                  <span>{t(template.description)}</span>
                 </button>
               ))}
             </div>
             {chosen?.source && (
-              <p className="field-hint">
-                Grundlage:{" "}
-                <a href={chosen.source.url} target="_blank" rel="noreferrer">
-                  {chosen.source.label}
+              <p className="field-hint">{t("Grundlage:")}{" "}<a href={chosen.source.url} target="_blank" rel="noreferrer">
+                  {t(chosen.source.label)}
                   <ExternalLink size={11} />
                 </a>
               </p>
@@ -524,12 +467,9 @@ export function StudioDialogs(p: {
               onClick={() => chosen && p.onTemplate(chosen)}
             >
               <FilePlus2 size={14} />
-              {chosen ? `${chosen.name} als neues Projekt öffnen` : "Vorlage auswählen"}
+              {chosen ? t("{0} als neues Projekt öffnen", t(chosen.name)) : t("Vorlage auswählen")}
             </button>
-            <p className="field-hint">
-              Die Vorlage ersetzt, was gerade geöffnet ist. Ein Cloud-Projekt bleibt in deiner Cloud
-              erhalten; ein nur lokal gespeichertes Projekt bitte vorher als ZIP exportieren.
-            </p>
+            <p className="field-hint">{t("Die Vorlage ersetzt, was gerade geöffnet ist. Ein Cloud-Projekt bleibt in deiner Cloud erhalten; ein nur lokal gespeichertes Projekt bitte vorher als ZIP exportieren.")}</p>
           </>
         )}
         {p.dialog === "conference" && (
@@ -545,23 +485,18 @@ export function StudioDialogs(p: {
                   <strong>{f}</strong>
                   <span>
                     {f === "IEEE"
-                      ? "Technik & Informatik"
+                      ? t("Technik & Informatik")
                       : f === "NeurIPS"
-                        ? "Maschinelles Lernen"
+                        ? t("Maschinelles Lernen")
                         : f === "APA"
-                          ? "Psychologie & Sozialforschung"
-                          : "Informatik"}
+                          ? t("Psychologie & Sozialforschung")
+                          : t("Informatik")}
                   </span>
                 </button>
               ))}
             </div>
-            <p className="field-hint">
-              Die KI erstellt einen überprüfbaren Vorschlag. Benötigte Klassen und Pakete müssen in
-              deiner TeX-Umgebung verfügbar sein.
-            </p>
-            <button className="primary-button full-width" onClick={() => p.onConference(format)}>
-              Änderung vorschlagen
-            </button>
+            <p className="field-hint">{t("Die KI erstellt einen überprüfbaren Vorschlag. Benötigte Klassen und Pakete müssen in deiner TeX-Umgebung verfügbar sein.")}</p>
+            <button className="primary-button full-width" onClick={() => p.onConference(format)}>{t("Änderung vorschlagen")}</button>
           </>
         )}
         {p.dialog === "layout" && (
@@ -577,22 +512,16 @@ export function StudioDialogs(p: {
               ) : (
                 <div className="layout-pass">
                   <Check size={18} />
-                  <span>Keine statischen Layout-Probleme gefunden.</span>
+                  <span>{t("Keine statischen Layout-Probleme gefunden.")}</span>
                 </div>
               )}
             </div>
             <div className="privacy-note">
               <Info size={16} />
-              <p>
-                Die Browser-Vorschau unterstützt Titel, Abschnitte, einfache Formeln und Zitate.
-                Tabellen, TikZ, Bilder, komplexe Pakete und echte Seitenumbrüche benötigen einen
-                vollständigen TeX-Compiler.
-              </p>
+              <p>{t("Die Browser-Vorschau unterstützt Titel, Abschnitte, einfache Formeln und Zitate. Tabellen, TikZ, Bilder, komplexe Pakete und echte Seitenumbrüche benötigen einen vollständigen TeX-Compiler.")}</p>
             </div>
             {p.document.warnings.length > 0 && (
-              <button className="primary-button" onClick={() => p.onRepair(p.document.warnings)}>
-                Mit KI prüfen
-              </button>
+              <button className="primary-button" onClick={() => p.onRepair(p.document.warnings)}>{t("Mit KI prüfen")}</button>
             )}
           </>
         )}

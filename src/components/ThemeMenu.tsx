@@ -1,3 +1,4 @@
+import { t, useLanguage } from "@/lib/i18n";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import {
   DropdownMenu,
@@ -15,12 +16,13 @@ const CHOICES: Array<{ id: ThemeChoice; label: string; icon: typeof Sun }> = [
 
 /** Switches between the light and the dark design; used by the studio and the public pages. */
 export function ThemeMenu() {
+  useLanguage();
   const theme = useTheme();
   const choice = useThemeChoice();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="icon-button" aria-label="Design" title="Design">
+        <button className="icon-button" aria-label={t("Design")} title={t("Design")}>
           {theme === "light" ? <Sun size={14} /> : <Moon size={14} />}
         </button>
       </DropdownMenuTrigger>
@@ -33,7 +35,7 @@ export function ThemeMenu() {
             onSelect={() => setTheme(id)}
           >
             <Icon />
-            {label}
+            {t(label)}
             {choice === id && <Check className="ml-auto" />}
           </DropdownMenuItem>
         ))}

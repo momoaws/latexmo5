@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import { findMainFile } from "./migrate";
 import { parseSyncTex, type SyncMap } from "./synctex";
@@ -75,7 +76,7 @@ export function buildPdfRequest(files: Record<string, string>, sync = false): Pd
   const main = findMainFile(files);
   const source = files[main];
   if (source === undefined || !source.trim())
-    throw new PdfError("Das Projekt hat keine LaTeX-Hauptdatei.");
+    throw new PdfError(t("Das Projekt hat keine LaTeX-Hauptdatei."));
   const compiler = pickCompiler(source);
   const resources: Resource[] = [
     { main: true, content: sync ? syncPreamble(compiler) + source.replace(/^\uFEFF/, "") : source },
@@ -208,7 +209,10 @@ export async function compilePdf(
   } catch (error) {
     if ((error as DOMException).name === "AbortError") throw error;
     throw new PdfError(
-      `Der LaTeX-Dienst ${PDF_SERVICE.name} ist gerade nicht erreichbar. Bitte später erneut versuchen.`,
+      t(
+        "Der LaTeX-Dienst {0} ist gerade nicht erreichbar. Bitte später erneut versuchen.",
+        PDF_SERVICE.name,
+      ),
     );
   }
   if (response.ok && (response.headers.get("content-type") ?? "").includes("application/pdf")) {
@@ -237,8 +241,8 @@ export async function compilePdf(
   }
   throw new PdfError(
     /^!|^\S+:\d+: /m.test(log)
-      ? "LaTeX hat Fehler gemeldet, deshalb wurde kein PDF erstellt."
-      : "Das PDF konnte nicht erstellt werden.",
+      ? t("LaTeX hat Fehler gemeldet, deshalb wurde kein PDF erstellt.")
+      : t("Das PDF konnte nicht erstellt werden."),
     log,
   );
 }

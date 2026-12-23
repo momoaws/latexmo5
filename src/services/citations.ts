@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { searchArxiv, lookupArxiv } from "@/lib/arxiv.functions";
 import { locateBib, parseBib, type BibEntry } from "./bibliography";
 import {
@@ -71,7 +72,7 @@ export async function searchLiterature(
     `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=6`,
   );
   if (!response.ok)
-    throw new Error("Crossref ist gerade nicht erreichbar. Bitte erneut versuchen.");
+    throw new Error(t("Crossref ist gerade nicht erreichbar. Bitte erneut versuchen."));
   const data = (await response.json()) as {
     message: {
       items: Array<{
@@ -84,10 +85,10 @@ export async function searchLiterature(
     };
   };
   return data.message.items.map((item) => ({
-    title: item.title?.[0] ?? "Ohne Titel",
+    title: item.title?.[0] ?? t("Ohne Titel"),
     authors:
       item.author?.map((a) => `${a.given ?? ""} ${a.family ?? ""}`.trim()).join(", ") ??
-      "Unbekannt",
+      t("Unbekannt"),
     year: String(item.published?.["date-parts"]?.[0]?.[0] ?? ""),
     journal: item["container-title"]?.[0] ?? "",
     doi: item.DOI ?? "",
@@ -96,7 +97,7 @@ export async function searchLiterature(
 export async function verifyDoi(doi: string): Promise<boolean> {
   const response = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
   if (response.status === 404) return false;
-  if (!response.ok) throw new Error("DOI-Prüfung momentan nicht verfügbar.");
+  if (!response.ok) throw new Error(t("DOI-Prüfung momentan nicht verfügbar."));
   return true;
 }
 export function toBibTex(item: LiteratureResult, existing: string): { key: string; entry: string } {
@@ -124,7 +125,7 @@ export function toBibTex(item: LiteratureResult, existing: string): { key: strin
 const PUBMED = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 
 export async function searchPubmed(query: string): Promise<LiteratureResult[]> {
-  const unavailable = new Error("PubMed ist gerade nicht erreichbar. Bitte erneut versuchen.");
+  const unavailable = new Error(t("PubMed ist gerade nicht erreichbar. Bitte erneut versuchen."));
   const found = await fetch(
     `${PUBMED}/esearch.fcgi?db=pubmed&retmode=json&retmax=6&sort=relevance&term=${encodeURIComponent(query)}`,
   );
@@ -147,8 +148,8 @@ export async function searchPubmed(query: string): Promise<LiteratureResult[]> {
     if (!item) return [];
     return [
       {
-        title: text(item.title ?? "").replace(/\.$/, "") || "Ohne Titel",
-        authors: item.authors?.map((author) => author.name ?? "").filter(Boolean).join(", ") || "Unbekannt",
+        title: text(item.title ?? "").replace(/\.$/, "") || t("Ohne Titel"),
+        authors: item.authors?.map((author) => author.name ?? "").filter(Boolean).join(", ") || t("Unbekannt"),
         year: /\d{4}/.exec(item.pubdate ?? "")?.[0] ?? "",
         journal: item.fulljournalname ?? "",
         doi: item.articleids?.find((entry) => entry.idtype === "doi")?.value ?? "",
@@ -188,12 +189,12 @@ export const isRetracted = (check: SourceCheck): boolean =>
  */
 export function judgeIdentifier(claimed: string, found: string | null, register: string): SourceCheck {
   if (found === null)
-    return { status: "nicht gefunden", detail: `${register} kennt diese Kennung nicht.` };
+    return { status: "nicht gefunden", detail: t("{0} kennt diese Kennung nicht.", register) };
   if (!claimed.trim() || titleSimilarity(claimed, found) >= 0.6)
-    return { status: "bestätigt", detail: `Bei ${register} gefunden: „${found}“` };
+    return { status: "bestätigt", detail: t("Bei {0} gefunden: „{1}“", register, found) };
   return {
     status: "abweichend",
-    detail: `Die Kennung gehört bei ${register} zu einem anderen Titel: „${found}“`,
+    detail: t("Die Kennung gehört bei {0} zu einem anderen Titel: „{1}“", register, found),
   };
 }
 
@@ -209,11 +210,11 @@ export function judgeTitle(claimed: string, candidates: Array<{ title: string; r
     }
   }
   if (best && score >= 0.85)
-    return { status: "bestätigt", detail: `Bei ${best.register} gefunden: „${best.title}“` };
+    return { status: "bestätigt", detail: t("Bei {0} gefunden: „{1}“", best.register, best.title) };
   return {
     status: "nicht gefunden",
     detail:
-      "In Crossref und arXiv gibt es keinen passenden Titel. Bücher und graue Literatur fehlen dort oft – bitte von Hand prüfen.",
+      t("In Crossref und arXiv gibt es keinen passenden Titel. Bücher und graue Literatur fehlen dort oft – bitte von Hand prüfen."),
   };
 }
 
@@ -316,7 +317,7 @@ export async function lookupOpenAlex(dois: string[]): Promise<Map<string, OpenRe
     const response = await fetch(
       `https://api.openalex.org/works?per-page=50&select=doi,title,is_retracted,best_oa_location&filter=${filter}`,
     );
-    if (!response.ok) throw new Error("OpenAlex ist gerade nicht erreichbar.");
+    if (!response.ok) throw new Error(t("OpenAlex ist gerade nicht erreichbar."));
     const data = (await response.json()) as { results?: OpenAlexWork[] };
     for (const work of data.results ?? []) {
       const pdf = work.best_oa_location?.pdf_url ?? "";
@@ -366,14 +367,14 @@ export async function checkSource(
       if (!open)
         return {
           status: "nicht prüfbar",
-          detail: "Crossref kennt diese DOI nicht, und OpenAlex ist gerade nicht erreichbar.",
+          detail: t("Crossref kennt diese DOI nicht, und OpenAlex ist gerade nicht erreichbar."),
         };
       return {
         ...judgeIdentifier(title, null, "Crossref"),
-        detail: "Weder Crossref noch OpenAlex kennen diese DOI.",
+        detail: t("Weder Crossref noch OpenAlex kennen diese DOI."),
       };
     }
-    if (!response.ok) throw new Error("Crossref ist gerade nicht erreichbar.");
+    if (!response.ok) throw new Error(t("Crossref ist gerade nicht erreichbar."));
     const work = ((await response.json()) as { message?: CrossrefWork }).message ?? {};
     const verdict = judgeIdentifier(title, work.title?.[0] ?? "", "Crossref");
     // Data and notices of a different work say nothing about this entry.
@@ -385,7 +386,7 @@ export async function checkSource(
     try {
       found = await lookupArxiv({ data: { id } });
     } catch {
-      if (!record) throw new Error("arXiv ist gerade nicht erreichbar.");
+      if (!record) throw new Error(t("arXiv ist gerade nicht erreichbar."));
       const verdict = judgeIdentifier(title, record.title, "OpenAlex");
       return verdict.status === "bestätigt" ? { ...verdict, ...extras(null) } : verdict;
     }
@@ -396,13 +397,13 @@ export async function checkSource(
     };
   }
   if (!title.trim())
-    return { status: "nicht prüfbar", detail: "Der Eintrag hat weder Titel noch DOI." };
+    return { status: "nicht prüfbar", detail: t("Der Eintrag hat weder Titel noch DOI.") };
   const response = await crossref(
     `?rows=5&query.bibliographic=${encodeURIComponent(
       `${title} ${entry.fields["author"]?.split(/\s+and\s+/i)[0] ?? ""}`.trim(),
     )}`,
   );
-  if (!response.ok) throw new Error("Crossref ist gerade nicht erreichbar.");
+  if (!response.ok) throw new Error(t("Crossref ist gerade nicht erreichbar."));
   const data = (await response.json()) as { message?: { items?: CrossrefWork[] } };
   const works = (data.message?.items ?? []).filter((work) => !isNotice(work));
   const candidates = works.map((work) => ({ title: work.title?.[0] ?? "", register: "Crossref" }));

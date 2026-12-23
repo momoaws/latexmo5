@@ -1,8 +1,9 @@
+import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { dataUrlBase64, imageMime, isImageDataUrl, isImageFile } from "./assets";
 import type { Message } from "./gemini";
 export async function importProject(file: File): Promise<Record<string, string>> {
-  if (file.size > 25 * 1024 * 1024) throw new Error("ZIP-Dateien sind auf 25 MB begrenzt.");
+  if (file.size > 25 * 1024 * 1024) throw new Error(t("ZIP-Dateien sind auf 25 MB begrenzt."));
   const zip = await JSZip.loadAsync(file);
   const result: Record<string, string> = {};
   let total = 0;
@@ -18,11 +19,11 @@ export async function importProject(file: File): Promise<Record<string, string>>
       ? `data:${imageMime(name)};base64,${await entry.async("base64")}`
       : await entry.async("string");
     total += content.length;
-    if (total > 10_000_000) throw new Error("Das entpackte Projekt ist zu groß (max. 10 MB).");
+    if (total > 10_000_000) throw new Error(t("Das entpackte Projekt ist zu groß (max. 10 MB)."));
     result[name] = content;
   }
   if (!Object.keys(result).some((name) => name.endsWith(".tex")))
-    throw new Error("Im ZIP wurden keine LaTeX-Dateien gefunden.");
+    throw new Error(t("Im ZIP wurden keine LaTeX-Dateien gefunden."));
   return result;
 }
 export async function exportProject(
@@ -43,7 +44,9 @@ export async function exportProject(
   );
   zip.file(
     "README.md",
-    "# LaTeX AI Studio\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n",
+    t(
+      "# LaTeX AI Studio\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n",
+    ),
   );
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
 }

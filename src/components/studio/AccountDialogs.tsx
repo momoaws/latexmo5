@@ -1,3 +1,4 @@
+import { locale, t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -81,15 +82,13 @@ export function AccountMenu(p: {
   if (!p.user)
     return (
       <button className="header-login" onClick={() => p.onOpen("auth")}>
-        <LogIn size={12} />
-        Anmelden
-      </button>
+        <LogIn size={12} />{t("Anmelden")}</button>
     );
   const user = p.user;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="account-button" aria-label="Konto">
+        <button className="account-button" aria-label={t("Konto")}>
           <Avatar profile={p.profile} user={user} />
         </button>
       </DropdownMenuTrigger>
@@ -100,22 +99,14 @@ export function AccountMenu(p: {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => p.onOpen("projects")}>
-          <FolderOpen />
-          Meine Projekte
-        </DropdownMenuItem>
+          <FolderOpen />{t("Meine Projekte")}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => p.onOpen("share")}>
-          <Users />
-          Projekt teilen
-        </DropdownMenuItem>
+          <Users />{t("Projekt teilen")}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => p.onOpen("profile")}>
-          <UserRound />
-          Profil bearbeiten
-        </DropdownMenuItem>
+          <UserRound />{t("Profil bearbeiten")}</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={p.onSignOut}>
-          <LogOut />
-          Abmelden
-        </DropdownMenuItem>
+          <LogOut />{t("Abmelden")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -133,7 +124,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
   const submit = async () => {
     setError("");
     if (mode === "signup" && password.length < 8) {
-      setError("Das Passwort muss mindestens 8 Zeichen lang sein.");
+      setError(t("Das Passwort muss mindestens 8 Zeichen lang sein."));
       return;
     }
     setLoading(true);
@@ -156,12 +147,12 @@ function AuthForm({ onDone }: { onDone: () => void }) {
         });
         if (result.error) setError(authErrorMessage(result.error));
         else if (result.data.user?.identities?.length === 0)
-          setError("Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte melde dich an.");
+          setError(t("Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte melde dich an."));
         else if (result.data.session) onDone();
         else setSent(true); // not signed in until the link in the confirmation email is opened
       }
     } catch {
-      setError("Keine Verbindung zum Server. Bitte Internetverbindung prüfen.");
+      setError(t("Keine Verbindung zum Server. Bitte Internetverbindung prüfen."));
     } finally {
       setLoading(false);
     }
@@ -171,11 +162,8 @@ function AuthForm({ onDone }: { onDone: () => void }) {
     return (
       <div className="auth-sent" role="status">
         <MailCheck size={26} />
-        <strong>Schau in dein Postfach.</strong>
-        <p>
-          Falls es ein Konto für <b>{email.trim()}</b> gibt, haben wir einen Link zum Zurücksetzen
-          des Passworts geschickt.
-        </p>
+        <strong>{t("Schau in dein Postfach.")}</strong>
+        <p>{t("Falls es ein Konto für")}{" "}<b>{email.trim()}</b>{" "}{t("gibt, haben wir einen Link zum Zurücksetzen des Passworts geschickt.")}</p>
         <button
           className="secondary-button full-width"
           onClick={() => {
@@ -183,9 +171,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
             setMode("login");
             setPassword("");
           }}
-        >
-          Zur Anmeldung
-        </button>
+        >{t("Zur Anmeldung")}</button>
       </div>
     );
 
@@ -193,11 +179,8 @@ function AuthForm({ onDone }: { onDone: () => void }) {
     return (
       <div className="auth-sent" role="status">
         <MailCheck size={26} />
-        <strong>Fast geschafft – bitte bestätige deine E-Mail.</strong>
-        <p>
-          Wir haben einen Bestätigungslink an <b>{email.trim()}</b> geschickt. Öffne ihn, danach
-          bist du angemeldet.
-        </p>
+        <strong>{t("Fast geschafft – bitte bestätige deine E-Mail.")}</strong>
+        <p>{t("Wir haben einen Bestätigungslink an")}{" "}<b>{email.trim()}</b>{" "}{t("geschickt. Öffne ihn, danach bist du angemeldet.")}</p>
         <button
           className="secondary-button full-width"
           onClick={() => {
@@ -205,9 +188,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
             setMode("login");
             setPassword("");
           }}
-        >
-          Zur Anmeldung
-        </button>
+        >{t("Zur Anmeldung")}</button>
       </div>
     );
 
@@ -231,38 +212,31 @@ function AuthForm({ onDone }: { onDone: () => void }) {
               setError("");
             }}
           >
-            {tab === "login" ? "Anmelden" : "Registrieren"}
+            {tab === "login" ? t("Anmelden") : t("Registrieren")}
           </button>
         ))}
       </div>
-      <label className="form-label">
-        E-Mail
-        <input
+      <label className="form-label">{t("E-Mail")}<input
           className="field"
           type="email"
           required
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="name@beispiel.de"
+          placeholder={t("name@beispiel.de")}
         />
       </label>
       {mode === "forgot" ? (
-        <p className="field-hint">
-          Gib deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort
-          festlegst.
-        </p>
+        <p className="field-hint">{t("Gib deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort festlegst.")}</p>
       ) : (
-        <label className="form-label">
-          Passwort
-          <input
+        <label className="form-label">{t("Passwort")}<input
             className="field"
             type="password"
             required
             autoComplete={mode === "login" ? "current-password" : "new-password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={mode === "signup" ? "Mindestens 8 Zeichen" : "Dein Passwort"}
+            placeholder={mode === "signup" ? t("Mindestens 8 Zeichen") : t("Dein Passwort")}
           />
         </label>
       )}
@@ -276,7 +250,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
         disabled={loading || !email || (mode !== "forgot" && !password)}
       >
         {loading ? <LoaderCircle size={14} className="animate-spin" /> : <LogIn size={14} />}
-        {mode === "login" ? "Anmelden" : mode === "signup" ? "Konto erstellen" : "Link zum Zurücksetzen senden"}
+        {mode === "login" ? t("Anmelden") : mode === "signup" ? t("Konto erstellen") : t("Link zum Zurücksetzen senden")}
       </button>
       {mode !== "signup" && (
         <button
@@ -287,16 +261,11 @@ function AuthForm({ onDone }: { onDone: () => void }) {
             setError("");
           }}
         >
-          {mode === "forgot" ? "Zurück zur Anmeldung" : "Passwort vergessen?"}
+          {mode === "forgot" ? t("Zurück zur Anmeldung") : t("Passwort vergessen?")}
         </button>
       )}
-      <p className="field-hint">
-        Ohne Konto bleibt alles wie bisher: Dein Projekt wird lokal in diesem Browser gespeichert.
-        {mode === "signup" && (
-          <>
-            {" "}
-            Was mit deinen Daten passiert, steht in der{" "}
-            <Link to="/datenschutz">Datenschutzerklärung</Link>.
+      <p className="field-hint">{t("Ohne Konto bleibt alles wie bisher: Dein Projekt wird lokal in diesem Browser gespeichert.")}{mode === "signup" && (
+          <>{" "}{t("Was mit deinen Daten passiert, steht in der")}{" "}<Link to="/datenschutz">{t("Datenschutzerklärung")}</Link>.
           </>
         )}
       </p>
@@ -318,7 +287,7 @@ function ProjectList(p: {
   const [title, setTitle] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const date = (value: string) =>
-    new Date(value).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+    new Date(value).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
   return (
     <>
       <ul className="project-list">
@@ -337,18 +306,18 @@ function ProjectList(p: {
                   <input
                     className="field"
                     autoFocus
-                    aria-label="Neuer Projektname"
+                    aria-label={t("Neuer Projektname")}
                     value={title}
                     maxLength={120}
                     onChange={(e) => setTitle(e.target.value)}
                   />
-                  <button className="icon-button" aria-label="Namen speichern">
+                  <button className="icon-button" aria-label={t("Namen speichern")}>
                     <Check size={14} />
                   </button>
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label="Umbenennen abbrechen"
+                    aria-label={t("Umbenennen abbrechen")}
                     onClick={() => setEditing(null)}
                   >
                     <X size={14} />
@@ -358,12 +327,10 @@ function ProjectList(p: {
                 <div className="project-confirm">
                   <span>
                     {shared
-                      ? `„${project.title}“ verlassen? Für die anderen bleibt es erhalten.`
-                      : `„${project.title}“ endgültig löschen?`}
+                      ? t("„{0}“ verlassen? Für die anderen bleibt es erhalten.", project.title)
+                      : t("„{0}“ endgültig löschen?", project.title)}
                   </span>
-                  <button className="secondary-button" onClick={() => setConfirm(null)}>
-                    Abbrechen
-                  </button>
+                  <button className="secondary-button" onClick={() => setConfirm(null)}>{t("Abbrechen")}</button>
                   <button
                     className="danger-button"
                     disabled={p.busy}
@@ -372,7 +339,7 @@ function ProjectList(p: {
                       setConfirm(null);
                     }}
                   >
-                    {shared ? "Verlassen" : "Löschen"}
+                    {shared ? t("Verlassen") : t("Löschen")}
                   </button>
                 </div>
               ) : (
@@ -384,14 +351,14 @@ function ProjectList(p: {
                   >
                     <strong>{project.title}</strong>
                     <span>
-                      {project.id === p.activeId ? "Geöffnet · " : ""}
-                      {shared ? "Mit dir geteilt · " : ""}
+                      {project.id === p.activeId ? t("Geöffnet · ") : ""}
+                      {shared ? t("Mit dir geteilt · ") : ""}
                       {date(project.updated_at)}
                     </span>
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={`${project.title} umbenennen`}
+                    aria-label={t("{0} umbenennen", project.title)}
                     onClick={() => {
                       setTitle(project.title);
                       setEditing(project.id);
@@ -401,7 +368,7 @@ function ProjectList(p: {
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={shared ? `${project.title} verlassen` : `${project.title} löschen`}
+                    aria-label={shared ? t("{0} verlassen", project.title) : t("{0} löschen", project.title)}
                     onClick={() => setConfirm(project.id)}
                   >
                     {shared ? <LogOut size={13} /> : <Trash2 size={13} />}
@@ -411,12 +378,10 @@ function ProjectList(p: {
             </li>
           );
         })}
-        {!p.projects.length && <li className="project-empty">Noch keine Projekte in der Cloud.</li>}
+        {!p.projects.length && <li className="project-empty">{t("Noch keine Projekte in der Cloud.")}</li>}
       </ul>
       <button className="primary-button full-width" disabled={p.busy} onClick={p.onCreate}>
-        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}
-        Neues Projekt
-      </button>
+        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}{t("Neues Projekt")}</button>
     </>
   );
 }
@@ -428,7 +393,7 @@ export function invitationText(
   email: string,
   link: string,
 ): string {
-  return `${inviter} lädt dich ein, am LaTeX-Projekt „${title}“ mitzuarbeiten.\n\nÖffne ${link} und melde dich mit der Adresse ${email} an oder registriere dich damit. Das Projekt findest du danach unter „Meine Projekte“.`;
+  return t("{0} lädt dich ein, am LaTeX-Projekt „{1}“ mitzuarbeiten.\n\nÖffne {2} und melde dich mit der Adresse {3} an oder registriere dich damit. Das Projekt findest du danach unter „Meine Projekte“.", inviter, title, link, email);
 }
 
 const ROLES: Array<{ value: ShareRole; label: string }> = [
@@ -447,7 +412,7 @@ function RoleSelect(p: { label: string; value: ShareRole; onChange: (role: Share
     >
       {ROLES.map((role) => (
         <option key={role.value} value={role.value}>
-          {role.label}
+          {t(role.label)}
         </option>
       ))}
     </select>
@@ -480,7 +445,7 @@ function ShareForm(p: {
       .catch((e: unknown) => {
         if (cancelled) return;
         setShares([]);
-        setError(readableError(e, "Einladungen konnten nicht geladen werden."));
+        setError(readableError(e, t("Einladungen konnten nicht geladen werden.")));
       });
     return () => {
       cancelled = true;
@@ -490,33 +455,23 @@ function ShareForm(p: {
   if (!user)
     return (
       <>
-        <p className="field-hint">
-          Zum Teilen brauchst du ein Konto. Danach lädst du andere per E-Mail-Adresse ein und ihr
-          arbeitet am selben Projekt.
-        </p>
+        <p className="field-hint">{t("Zum Teilen brauchst du ein Konto. Danach lädst du andere per E-Mail-Adresse ein und ihr arbeitet am selben Projekt.")}</p>
         <button className="primary-button full-width" onClick={p.onSignIn}>
-          <LogIn size={14} />
-          Anmelden oder registrieren
-        </button>
+          <LogIn size={14} />{t("Anmelden oder registrieren")}</button>
       </>
     );
   if (!projectId)
     return (
       <>
-        <p className="field-hint">
-          Dieses Projekt liegt bisher nur in diesem Browser. Speichere es zuerst in der Cloud, dann
-          kannst du andere dazu einladen.
-        </p>
+        <p className="field-hint">{t("Dieses Projekt liegt bisher nur in diesem Browser. Speichere es zuerst in der Cloud, dann kannst du andere dazu einladen.")}</p>
         <button className="primary-button full-width" disabled={p.busy} onClick={p.onSaveToCloud}>
-          {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <CloudUpload size={14} />}
-          „{p.title}“ in der Cloud speichern
-        </button>
+          {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <CloudUpload size={14} />}{t("„{0}“ in der Cloud speichern", p.title)}</button>
       </>
     );
 
   const text = (address: string) =>
     invitationText(
-      p.profile.display_name.trim() || user.email || "Jemand",
+      p.profile.display_name.trim() || user.email || t("Jemand"),
       p.title,
       address,
       `${window.location.origin}/studio?einladung=1`,
@@ -539,10 +494,10 @@ function ShareForm(p: {
       setEmail("");
       // Until a sender domain is set up the server says "off" and the invitation is sent by hand.
       const mail = await sendInvite(share.id).catch(() => "off" as const);
-      if (mail === "sent") toast.success(`Eingeladen. Die E-Mail an ${share.email} ist unterwegs.`);
-      else toast.success("Eingeladen. Schicke der Person jetzt die Einladung.");
+      if (mail === "sent") toast.success(t("Eingeladen. Die E-Mail an {0} ist unterwegs.", share.email));
+      else toast.success(t("Eingeladen. Schicke der Person jetzt die Einladung."));
     } catch (e) {
-      setError(readableError(e, "Einladen fehlgeschlagen."));
+      setError(readableError(e, t("Einladen fehlgeschlagen.")));
     } finally {
       setWorking(false);
     }
@@ -562,32 +517,27 @@ function ShareForm(p: {
             className="field"
             type="email"
             required
-            aria-label="E-Mail-Adresse der Person"
+            aria-label={t("E-Mail-Adresse der Person")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@beispiel.de"
+            placeholder={t("name@beispiel.de")}
           />
-          <RoleSelect label="Zugriff der Person" value={role} onChange={setRole} />
+          <RoleSelect label={t("Zugriff der Person")} value={role} onChange={setRole} />
           <button className="primary-button" disabled={working || !email.trim()}>
-            {working ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}
-            Einladen
-          </button>
+            {working ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}{t("Einladen")}</button>
         </form>
       ) : (
-        <p className="field-hint">
-          Du bist zu diesem Projekt eingeladen. Nur die Person, der es gehört, kann weitere
-          einladen.
-        </p>
+        <p className="field-hint">{t("Du bist zu diesem Projekt eingeladen. Nur die Person, der es gehört, kann weitere einladen.")}</p>
       )}
       {error && (
         <p className="error-text" role="alert">
           {error}
         </p>
       )}
-      <div className="sidebar-section-label offer-label">MIT ZUGRIFF</div>
+      <div className="sidebar-section-label offer-label">{t("MIT ZUGRIFF")}</div>
       <ul className="project-list share-list">
-        {shares === null && <li className="project-empty">Wird geladen …</li>}
-        {shares?.length === 0 && <li className="project-empty">Noch niemand eingeladen.</li>}
+        {shares === null && <li className="project-empty">{t("Wird geladen …")}</li>}
+        {shares?.length === 0 && <li className="project-empty">{t("Noch niemand eingeladen.")}</li>}
         {shares?.map((share) => (
           <li key={share.id}>
             <span className="share-email">{share.email}</span>
@@ -599,7 +549,7 @@ function ShareForm(p: {
             {p.owner && (
               <>
                 <RoleSelect
-                  label={`Zugriff von ${share.email}`}
+                  label={t("Zugriff von {0}", share.email)}
                   value={share.role}
                   onChange={(next) =>
                     void changeShareRole(share.id, next)
@@ -609,44 +559,44 @@ function ShareForm(p: {
                         ),
                       )
                       .catch((e: unknown) =>
-                        setError(e instanceof Error ? e.message : "Zugriff ändern fehlgeschlagen."),
+                        setError(e instanceof Error ? e.message : t("Zugriff ändern fehlgeschlagen.")),
                       )
                   }
                 />
                 <button
                   className="icon-button"
-                  aria-label={`Einladung für ${share.email} kopieren`}
-                  title="Einladungstext kopieren"
+                  aria-label={t("Einladung für {0} kopieren", share.email)}
+                  title={t("Einladungstext kopieren")}
                   onClick={() =>
                     void navigator.clipboard
                       .writeText(text(share.email))
-                      .then(() => toast.success("Einladung kopiert"))
-                      .catch(() => toast.error("Kopieren nicht möglich. Bitte per E-Mail senden."))
+                      .then(() => toast.success(t("Einladung kopiert")))
+                      .catch(() => toast.error(t("Kopieren nicht möglich. Bitte per E-Mail senden.")))
                   }
                 >
                   <Copy size={13} />
                 </button>
                 <a
                   className="icon-button"
-                  aria-label={`Einladung an ${share.email} per E-Mail senden`}
-                  title="Im Mailprogramm öffnen"
+                  aria-label={t("Einladung an {0} per E-Mail senden", share.email)}
+                  title={t("Im Mailprogramm öffnen")}
                   href={`mailto:${share.email}?subject=${encodeURIComponent(
-                    `Einladung zum Projekt „${p.title}“`,
+                    t("Einladung zum Projekt „{0}“", p.title),
                   )}&body=${encodeURIComponent(text(share.email))}`}
                 >
                   <Mail size={13} />
                 </a>
                 <button
                   className="icon-button"
-                  aria-label={`${share.email} entfernen`}
-                  title="Zugriff entfernen"
+                  aria-label={t("{0} entfernen", share.email)}
+                  title={t("Zugriff entfernen")}
                   onClick={() =>
                     void removeShare(share.id)
                       .then(() =>
                         setShares((list) => (list ?? []).filter((s) => s.id !== share.id)),
                       )
                       .catch((e: unknown) =>
-                        setError(readableError(e, "Entfernen fehlgeschlagen.")),
+                        setError(readableError(e, t("Entfernen fehlgeschlagen."))),
                       )
                   }
                 >
@@ -657,11 +607,7 @@ function ShareForm(p: {
           </li>
         ))}
       </ul>
-      <p className="field-hint">
-        Eingeladene melden sich mit genau dieser E-Mail-Adresse an oder registrieren sich damit.
-        Danach finden sie das Projekt unter „Meine Projekte“. Wer kommentieren darf, kann auch
-        Änderungen vorschlagen, über die du entscheidest.
-      </p>
+      <p className="field-hint">{t("Eingeladene melden sich mit genau dieser E-Mail-Adresse an oder registrieren sich damit. Danach finden sie das Projekt unter „Meine Projekte“. Wer kommentieren darf, kann auch Änderungen vorschlagen, über die du entscheidest.")}</p>
     </>
   );
 }
@@ -691,13 +637,9 @@ function ProfileForm(p: {
       <div className="profile-avatar-row">
         <Avatar profile={{ display_name: name, avatar_url: avatar }} user={p.user} />
         <div>
-          <button type="button" className="secondary-button" onClick={() => input.current?.click()}>
-            Profilbild wählen
-          </button>
+          <button type="button" className="secondary-button" onClick={() => input.current?.click()}>{t("Profilbild wählen")}</button>
           {avatar && (
-            <button type="button" className="text-button" onClick={() => setAvatar(null)}>
-              Entfernen
-            </button>
+            <button type="button" className="text-button" onClick={() => setAvatar(null)}>{t("Entfernen")}</button>
           )}
         </div>
         <input
@@ -705,7 +647,7 @@ function ProfileForm(p: {
           type="file"
           accept="image/png,image/jpeg,image/webp"
           className="hidden"
-          aria-label="Profilbild auswählen"
+          aria-label={t("Profilbild auswählen")}
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
@@ -713,33 +655,25 @@ function ProfileForm(p: {
             setError("");
             resizeAvatar(file)
               .then(setAvatar)
-              .catch(() => setError("Dieses Bild konnte nicht gelesen werden."));
+              .catch(() => setError(t("Dieses Bild konnte nicht gelesen werden.")));
           }}
         />
       </div>
-      <label className="form-label">
-        Anzeigename
-        <input
+      <label className="form-label">{t("Anzeigename")}<input
           className="field"
           value={name}
           maxLength={80}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Wie sollen wir dich nennen?"
+          placeholder={t("Wie sollen wir dich nennen?")}
         />
       </label>
-      <label className="form-label">
-        E-Mail
-        <input className="field" value={p.user.email ?? ""} readOnly disabled />
+      <label className="form-label">{t("E-Mail")}<input className="field" value={p.user.email ?? ""} readOnly disabled />
       </label>
       {error && <p className="error-text">{error}</p>}
       <button className="primary-button full-width" disabled={p.busy}>
-        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />}
-        Profil speichern
-      </button>
+        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />}{t("Profil speichern")}</button>
       <button type="button" className="text-button" disabled={p.busy} onClick={p.onDelete}>
-        <Trash2 size={12} />
-        Konto löschen
-      </button>
+        <Trash2 size={12} />{t("Konto löschen")}</button>
     </form>
   );
 }
@@ -761,29 +695,24 @@ function DeleteAccountForm(p: {
         e.preventDefault();
         setError("");
         p.onDelete(password, wipe).catch((problem: unknown) =>
-          setError(readableError(problem, "Das Konto konnte nicht gelöscht werden.")),
+          setError(readableError(problem, t("Das Konto konnte nicht gelöscht werden."))),
         );
       }}
     >
       <ul className="delete-facts">
         <li>
           {own.length === 0
-            ? "Du hast keine eigenen Projekte in der Cloud."
+            ? t("Du hast keine eigenen Projekte in der Cloud.")
             : own.length === 1
-              ? `Dein Projekt „${own[0]?.title}“ wird gelöscht, auch für alle, die du eingeladen hast.`
-              : `Deine ${own.length} Projekte werden gelöscht, auch für alle, die du eingeladen hast.`}
+              ? t("Dein Projekt „{0}“ wird gelöscht, auch für alle, die du eingeladen hast.", own[0]?.title)
+              : t("Deine {0} Projekte werden gelöscht, auch für alle, die du eingeladen hast.", own.length)}
         </li>
-        <li>
-          In Projekten anderer bleiben deine Beiträge stehen, Kommentare und Vorschläge ohne deinen
-          Namen.
-        </li>
+        <li>{t("In Projekten anderer bleiben deine Beiträge stehen, Kommentare und Vorschläge ohne deinen Namen.")}</li>
         {own.length > 0 && (
-          <li>Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.</li>
+          <li>{t("Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.")}</li>
         )}
       </ul>
-      <label className="form-label">
-        Passwort zur Bestätigung
-        <input
+      <label className="form-label">{t("Passwort zur Bestätigung")}<input
           className="field"
           type="password"
           required
@@ -794,10 +723,7 @@ function DeleteAccountForm(p: {
       </label>
       <label className="delete-wipe">
         <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
-        <span>
-          Auch alles in diesem Browser löschen: das geöffnete Projekt, API-Schlüssel und
-          Einstellungen
-        </span>
+        <span>{t("Auch alles in diesem Browser löschen: das geöffnete Projekt, API-Schlüssel und Einstellungen")}</span>
       </label>
       {error && (
         <p className="error-text" role="alert">
@@ -805,17 +731,13 @@ function DeleteAccountForm(p: {
         </p>
       )}
       <button className="danger-button full-width" disabled={p.busy || !password}>
-        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
-        Konto endgültig löschen
-      </button>
+        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}{t("Konto endgültig löschen")}</button>
       <button
         type="button"
         className="secondary-button full-width"
         disabled={p.busy}
         onClick={p.onCancel}
-      >
-        Abbrechen
-      </button>
+      >{t("Abbrechen")}</button>
     </form>
   );
 }
@@ -846,20 +768,20 @@ export function AccountDialogs(p: {
   const kind = p.dialog ?? (p.offer && p.user ? "offer" : null);
   const titles = {
     auth: [
-      "Anmelden",
-      "Mit einem Konto liegen deine Projekte in der Cloud und auf jedem Gerät bereit.",
+      t("Anmelden"),
+      t("Mit einem Konto liegen deine Projekte in der Cloud und auf jedem Gerät bereit."),
     ],
     offer: [
-      "Lokales Projekt in die Cloud?",
-      "Du bist angemeldet. Was soll mit dem Projekt passieren, das gerade in diesem Browser geöffnet ist?",
+      t("Lokales Projekt in die Cloud?"),
+      t("Du bist angemeldet. Was soll mit dem Projekt passieren, das gerade in diesem Browser geöffnet ist?"),
     ],
     projects: [
-      "Meine Projekte",
-      "Wechsle zwischen deinen Cloud-Projekten, lege neue an oder räume auf.",
+      t("Meine Projekte"),
+      t("Wechsle zwischen deinen Cloud-Projekten, lege neue an oder räume auf."),
     ],
-    profile: ["Profil", "Dein Name und Bild erscheinen oben rechts in der Kopfzeile."],
-    delete: ["Konto löschen", "Das lässt sich nicht rückgängig machen."],
-    share: ["Projekt teilen", "Lade andere ein und arbeitet gemeinsam an diesem Projekt."],
+    profile: [t("Profil"), t("Dein Name und Bild erscheinen oben rechts in der Kopfzeile.")],
+    delete: [t("Konto löschen"), t("Das lässt sich nicht rückgängig machen.")],
+    share: [t("Projekt teilen"), t("Lade andere ein und arbeitet gemeinsam an diesem Projekt.")],
   } as const;
   return (
     <Dialog
@@ -898,14 +820,10 @@ export function AccountDialogs(p: {
                 <LoaderCircle size={14} className="animate-spin" />
               ) : (
                 <CloudUpload size={14} />
-              )}
-              „{p.localTitle}“ in der Cloud speichern
-            </button>
+              )}{t("„{0}“ in der Cloud speichern", p.localTitle)}</button>
             {p.projects.length > 0 && (
               <>
-                <div className="sidebar-section-label offer-label">
-                  ODER EIN CLOUD-PROJEKT ÖFFNEN
-                </div>
+                <div className="sidebar-section-label offer-label">{t("ODER EIN CLOUD-PROJEKT ÖFFNEN")}</div>
                 <ul className="project-list">
                   {p.projects.slice(0, 5).map((project) => (
                     <li key={project.id}>
@@ -916,8 +834,8 @@ export function AccountDialogs(p: {
                       >
                         <strong>{project.title}</strong>
                         <span>
-                          {project.user_id !== p.user?.id ? "Mit dir geteilt · " : ""}
-                          {new Date(project.updated_at).toLocaleString("de-DE", {
+                          {project.user_id !== p.user?.id ? t("Mit dir geteilt · ") : ""}
+                          {new Date(project.updated_at).toLocaleString(locale(), {
                             dateStyle: "medium",
                             timeStyle: "short",
                           })}
@@ -926,14 +844,10 @@ export function AccountDialogs(p: {
                     </li>
                   ))}
                 </ul>
-                <p className="field-hint">
-                  Beim Öffnen wird das lokale Projekt in diesem Browser ersetzt.
-                </p>
+                <p className="field-hint">{t("Beim Öffnen wird das lokale Projekt in diesem Browser ersetzt.")}</p>
               </>
             )}
-            <button className="secondary-button full-width" onClick={p.onDismissOffer}>
-              Später – vorerst nur lokal weiterarbeiten
-            </button>
+            <button className="secondary-button full-width" onClick={p.onDismissOffer}>{t("Später – vorerst nur lokal weiterarbeiten")}</button>
           </>
         )}
         {kind === "projects" && p.user && (

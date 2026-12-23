@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -157,19 +158,17 @@ export function PreviewPane({
       : Math.min(pages, Math.floor((top + 40) / (PAGE_HEIGHT * scale)) + 1);
 
   return (
-    <section className="preview-pane" aria-label="Dokumentvorschau">
+    <section className="preview-pane" aria-label={t("Dokumentvorschau")}>
       <div className="preview-toolbar">
-        <div className="mode-switch" role="group" aria-label="Art der Vorschau">
+        <div className="mode-switch" role="group" aria-label={t("Art der Vorschau")}>
           <button
             aria-pressed={!real}
-            title="Schnelle Browser-Vorschau, aktualisiert sich beim Tippen"
+            title={t("Schnelle Browser-Vorschau, aktualisiert sich beim Tippen")}
             onClick={() => pdf.onMode("draft")}
-          >
-            Entwurf
-          </button>
+          >{t("Entwurf")}</button>
           <button
             aria-pressed={real}
-            title="Das echte, von LaTeX gesetzte PDF"
+            title={t("Das echte, von LaTeX gesetzte PDF")}
             onClick={() => pdf.onMode("pdf")}
           >
             PDF
@@ -177,16 +176,16 @@ export function PreviewPane({
         </div>
         <button
           className="compile-button"
-          title="Kompilieren (⌘S · Strg+S)"
+          title={t("Kompilieren (⌘S · Strg+S)")}
           disabled={real && pdf.busy}
           onClick={onCompile}
         >
           <RefreshCw size={13} className={real && pdf.busy ? "animate-spin" : ""} />
-          {real && pdf.busy ? "LaTeX läuft …" : "Kompilieren"}
+          {real && pdf.busy ? t("LaTeX läuft …") : t("Kompilieren")}
         </button>
         <button
           className={`log-badge ${errors ? "error" : warnings ? "warning" : "ok"}`}
-          aria-label={`Protokoll: ${errors} Fehler, ${warnings} Warnungen`}
+          aria-label={t("Protokoll: {0} Fehler, {1} Warnungen", errors, warnings)}
           aria-expanded={logOpen}
           onClick={() => setLogOpen(!logOpen)}
         >
@@ -201,26 +200,23 @@ export function PreviewPane({
           {warnings > 0 && <span className="warning-count">{warnings}</span>}
         </button>
         <div className="preview-tools">
-          <span className="page-count">
-            Seite {String(page).padStart(2, "0")} <span>von {String(pages).padStart(2, "0")}</span>
+          <span className="page-count">{t("Seite {0}", String(page).padStart(2, "0"))}{" "}<span>{t("von {0}", String(pages).padStart(2, "0"))}</span>
           </span>
-          <div className="zoom-controls" role="group" aria-label="Zoom">
-            <button aria-label="Verkleinern" onClick={() => step(-10)}>
+          <div className="zoom-controls" role="group" aria-label={t("Zoom")}>
+            <button aria-label={t("Verkleinern")} onClick={() => step(-10)}>
               <Minus size={12} />
             </button>
-            <button aria-label="Zoom auf 100 %" title="100 %" onClick={() => setZoom(100)}>
+            <button aria-label={t("Zoom auf 100 %")} title="100 %" onClick={() => setZoom(100)}>
               {Math.round(scale * 100)} %
             </button>
-            <button aria-label="Vergrößern" onClick={() => step(10)}>
+            <button aria-label={t("Vergrößern")} onClick={() => step(10)}>
               <Plus size={12} />
             </button>
-            <button className={zoom === "fit" ? "active" : ""} onClick={() => setZoom("fit")}>
-              Anpassen
-            </button>
+            <button className={zoom === "fit" ? "active" : ""} onClick={() => setZoom("fit")}>{t("Anpassen")}</button>
           </div>
           <button
             className="download-button"
-            title={`Echtes PDF erstellen und herunterladen (über den externen Dienst ${PDF_SERVICE.name})`}
+            title={t("Echtes PDF erstellen und herunterladen (über den externen Dienst {0})", PDF_SERVICE.name)}
             disabled={pdf.busy}
             onClick={onPdf}
           >
@@ -229,26 +225,24 @@ export function PreviewPane({
             ) : (
               <FileDown size={13} />
             )}
-            <span>{pdf.busy ? "PDF wird erstellt …" : "PDF herunterladen"}</span>
+            <span>{pdf.busy ? t("PDF wird erstellt …") : t("PDF herunterladen")}</span>
           </button>
         </div>
       </div>
       {logOpen && (
-        <div className="log-drawer" role="region" aria-label="Protokoll">
+        <div className="log-drawer" role="region" aria-label={t("Protokoll")}>
           <div className="log-heading">
-            <strong>Protokoll</strong>
-            <span>
-              {errors} Fehler · {warnings} Warnungen
-            </span>
+            <strong>{t("Protokoll")}</strong>
+            <span>{t("{0} Fehler · {1} Warnungen", errors, warnings)}</span>
             {real && problems.some((item) => item.severity === "error") && (
               <FixButton
                 fixing={pdf.fixing}
                 onStop={pdf.onStop}
                 onFix={() => pdf.onFix(problems.filter((item) => item.severity === "error"))}
-                label="Alle Fehler von KI beheben lassen"
+                label={t("Alle Fehler von KI beheben lassen")}
               />
             )}
-            <button aria-label="Protokoll schließen" onClick={() => setLogOpen(false)}>
+            <button aria-label={t("Protokoll schließen")} onClick={() => setLogOpen(false)}>
               <X size={13} />
             </button>
           </div>
@@ -257,7 +251,7 @@ export function PreviewPane({
               <>
                 <p className="log-message">
                   {pdf.report.message}
-                  {pdf.report.failed && pdf.data && " Unten steht das letzte gelungene PDF."}
+                  {pdf.report.failed && pdf.data && t(" Unten steht das letzte gelungene PDF.")}
                 </p>
                 <ul>
                   {problems.map((item, index) => (
@@ -282,7 +276,7 @@ export function PreviewPane({
                           fixing={false}
                           onStop={pdf.onStop}
                           onFix={() => pdf.onFix([item])}
-                          label="Von KI beheben lassen"
+                          label={t("Von KI beheben lassen")}
                         />
                       )}
                     </li>
@@ -290,16 +284,14 @@ export function PreviewPane({
                 </ul>
                 {pdf.report.log && (
                   <details className="pdf-log">
-                    <summary>Vollständiges LaTeX-Protokoll</summary>
+                    <summary>{t("Vollständiges LaTeX-Protokoll")}</summary>
                     <pre>{pdf.report.log.slice(-20_000)}</pre>
                   </details>
                 )}
               </>
             ) : (
               <p className="log-empty">
-                <CircleCheck size={13} />
-                Noch kein PDF erstellt.
-              </p>
+                <CircleCheck size={13} />{t("Noch kein PDF erstellt.")}</p>
             )
           ) : document.diagnostics.length ? (
             <ul>
@@ -324,21 +316,17 @@ export function PreviewPane({
             </ul>
           ) : (
             <p className="log-empty">
-              <CircleCheck size={13} />
-              Keine Fehler oder Warnungen gefunden.
-            </p>
+              <CircleCheck size={13} />{t("Keine Fehler oder Warnungen gefunden.")}</p>
           )}
         </div>
       )}
       {real && (
         <p className="pdf-notice">
-          <span>
-            Externer Dienst: Bei jedem Kompilieren gehen alle Projektdateien an{" "}
-            <strong>{PDF_SERVICE.name}</strong>.
+          <span>{t("Externer Dienst: Bei jedem Kompilieren gehen alle Projektdateien an")}{" "}<strong>{PDF_SERVICE.name}</strong>.
           </span>
-          <Link to="/datenschutz">Mehr dazu</Link>
+          <Link to="/datenschutz">{t("Mehr dazu")}</Link>
           {hasPdfConsent() && (
-            <button onClick={pdf.onWithdraw}>Zustimmung zurückziehen</button>
+            <button onClick={pdf.onWithdraw}>{t("Zustimmung zurückziehen")}</button>
           )}
         </p>
       )}
@@ -361,15 +349,9 @@ export function PreviewPane({
             <div className="pdf-empty">
               {pdf.busy ? (
                 <>
-                  <LoaderCircle size={18} className="animate-spin" />
-                  LaTeX setzt dein PDF. Das kann bis zu einer Minute dauern.
-                </>
+                  <LoaderCircle size={18} className="animate-spin" />{t("LaTeX setzt dein PDF. Das kann bis zu einer Minute dauern.")}</>
               ) : (
-                <>
-                  Noch kein PDF.
-                  <button className="compile-button" onClick={onCompile}>
-                    PDF erstellen
-                  </button>
+                <>{t("Noch kein PDF.")}<button className="compile-button" onClick={onCompile}>{t("PDF erstellen")}</button>
                 </>
               )}
             </div>
@@ -401,7 +383,7 @@ export function PreviewPane({
               {/* A title page of its own already says what \maketitle would. */}
               {(document.title || !document.body.includes("paper-titlepage")) && (
                 <h1
-                  dangerouslySetInnerHTML={{ __html: document.title || "Unbenanntes Dokument" }}
+                  dangerouslySetInnerHTML={{ __html: document.title || t("Unbenanntes Dokument") }}
                 />
               )}
               <div
@@ -411,7 +393,7 @@ export function PreviewPane({
               <div className="paper-date" dangerouslySetInnerHTML={{ __html: document.date }} />
               {document.abstract && (
                 <div className="paper-abstract">
-                  <h4>Zusammenfassung</h4>
+                  <h4>{document.english ? "Abstract" : "Zusammenfassung"}</h4>
                   <p dangerouslySetInnerHTML={{ __html: document.abstract }} />
                 </div>
               )}
@@ -423,7 +405,7 @@ export function PreviewPane({
                   style={{ top: (index + 1) * PAGE_HEIGHT }}
                   aria-hidden="true"
                 >
-                  <span>Seite {index + 2}</span>
+                  <span>{t("Seite {0}", index + 2)}</span>
                 </div>
               ))}
             </article>
@@ -431,24 +413,22 @@ export function PreviewPane({
         )}
       </div>
       <div className="preview-floating">
-        <button aria-label="Vorschau neu laden" onClick={onCompile}>
+        <button aria-label={t("Vorschau neu laden")} onClick={onCompile}>
           <RotateCw size={15} />
         </button>
         <span />
         <button onClick={onCheck}>
-          <ScanLine size={14} />
-          Layout prüfen
-        </button>
+          <ScanLine size={14} />{t("Layout prüfen")}</button>
         <span />
         <button
-          aria-label="Vorherige Seite"
+          aria-label={t("Vorherige Seite")}
           disabled={page <= 1}
           onClick={() => goToPage(page - 1)}
         >
           <ChevronLeft size={15} />
         </button>
         <button
-          aria-label="Nächste Seite"
+          aria-label={t("Nächste Seite")}
           disabled={page >= pages}
           onClick={() => goToPage(page + 1)}
         >
@@ -460,18 +440,18 @@ export function PreviewPane({
           <Check size={11} />
           {real
             ? !pdf.data
-              ? "Noch kein PDF"
+              ? t("Noch kein PDF")
               : pdf.current
-                ? "PDF aktuell"
-                : "Text seit diesem PDF geändert"
+                ? t("PDF aktuell")
+                : t("Text seit diesem PDF geändert")
             : dirty
-              ? "Änderungen noch nicht kompiliert"
-              : "Vorschau aktuell"}
+              ? t("Änderungen noch nicht kompiliert")
+              : t("Vorschau aktuell")}
         </span>
         <span>
           {real
-            ? `Echtes PDF${pdf.synced ? " · Klick springt zur Quellzeile" : ""}`
-            : "Browser-Vorschau · A4 · Klick springt zur Quellzeile"}
+            ? t("Echtes PDF{0}", pdf.synced ? t(" · Klick springt zur Quellzeile") : "")
+            : t("Browser-Vorschau · A4 · Klick springt zur Quellzeile")}
         </span>
       </div>
     </section>
@@ -481,9 +461,7 @@ export function PreviewPane({
 function FixButton(p: { fixing: boolean; onFix: () => void; onStop: () => void; label: string }) {
   return p.fixing ? (
     <button className="fix-button" onClick={p.onStop}>
-      <Square size={10} />
-      KI arbeitet … stoppen
-    </button>
+      <Square size={10} />{t("KI arbeitet … stoppen")}</button>
   ) : (
     <button className="fix-button" onClick={p.onFix}>
       <Sparkles size={11} />

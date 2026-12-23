@@ -38,6 +38,16 @@
   gap: clamp(8px, 2vw, 22px);
   font-size: 14px;
 }
+.landing-hint {
+  margin: 0;
+  padding: 8px var(--edge);
+  background: var(--secondary);
+  font-size: 13px;
+  text-align: center;
+}
+.landing-hint a {
+  text-decoration: underline;
+}
 .landing-nav-link {
   color: var(--muted-foreground);
 }
@@ -335,6 +345,23 @@
 }
 @media (max-width: 640px) {
   .landing-bar .landing-nav-link {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .landing-bar {
+    gap: 8px;
+  }
+  .landing-bar nav {
+    gap: 2px;
+  }
+  .landing-nav-open {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .landing-brand > :first-child {
     display: none;
   }
 }

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useState } from "react";
 import {
   Check,
@@ -34,11 +35,14 @@ export function ChangeReview({
   const count = (list: Hunk[], side: "after" | "before") =>
     list.reduce((sum, hunk) => sum + hunk[side].length, 0);
   return (
-    <div className="change-review" aria-label="Änderungen der KI">
+    <div className="change-review" aria-label={t("Änderungen der KI")}>
       <div className="change-summary">
         <strong>
-          {hunks.length === 1 ? "1 Änderung" : `${hunks.length} Änderungen`} in{" "}
-          {names.length === 1 ? "1 Datei" : `${names.length} Dateien`}
+          {t(
+            "{0} in {1}",
+            hunks.length === 1 ? t("1 Änderung") : t("{0} Änderungen", hunks.length),
+            names.length === 1 ? t("1 Datei") : t("{0} Dateien", names.length),
+          )}
         </strong>
         <span className="added">+{count(hunks, "after")}</span>
         <span className="removed">−{count(hunks, "before")}</span>
@@ -46,13 +50,13 @@ export function ChangeReview({
         {open.length > 0 && (
           <button onClick={() => onSet(open, true)}>
             <Check size={12} />
-            {applied.length ? "Rest übernehmen" : "Alle übernehmen"}
+            {applied.length ? t("Rest übernehmen") : t("Alle übernehmen")}
           </button>
         )}
         {applied.length > 0 && (
           <button onClick={() => onSet(applied, false)}>
             <Undo2 size={12} />
-            {open.length ? "Rest zurücknehmen" : "Alle zurücknehmen"}
+            {open.length ? t("Rest zurücknehmen") : t("Alle zurücknehmen")}
           </button>
         )}
       </div>
@@ -69,7 +73,7 @@ export function ChangeReview({
               {shut ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
               <FileCode2 size={12} />
               <span>{name}</span>
-              {own[0]?.created && <em>neu</em>}
+              {own[0]?.created && <em>{t("neu")}</em>}
               <span className="added">+{count(own, "after")}</span>
               <span className="removed">−{count(own, "before")}</span>
             </button>
@@ -95,26 +99,26 @@ export function ChangeReview({
                     </pre>
                     <div className="change-actions">
                       <button onClick={() => onJump(hunk.file, hunk.line)}>
-                        Zeile {hunk.line}
+                        {t("Zeile {0}", hunk.line)}
                       </button>
                       <span className="status-spacer" />
                       {state === "stale" ? (
-                        <span>Inzwischen bearbeitet</span>
+                        <span>{t("Inzwischen bearbeitet")}</span>
                       ) : state === "applied" ? (
                         <>
                           <span className="added">
                             <Check size={11} />
-                            Übernommen
+                            {t("Übernommen")}
                           </span>
                           <button onClick={() => onSet([hunk], false)}>
                             <Undo2 size={11} />
-                            Zurücknehmen
+                            {t("Zurücknehmen")}
                           </button>
                         </>
                       ) : (
                         <button className="strong" onClick={() => onSet([hunk], true)}>
                           <Check size={11} />
-                          Übernehmen
+                          {t("Übernehmen")}
                         </button>
                       )}
                     </div>
@@ -149,39 +153,41 @@ export function CiteChecks({
       <div className="cite-checks">
         <p>
           <LoaderCircle className="animate-spin" size={12} />
-          Neue Quellen werden in Crossref, arXiv und PubMed nachgeschlagen …
+          {t("Neue Quellen werden in Crossref, arXiv und PubMed nachgeschlagen …")}
         </p>
       </div>
     );
   if (!checks.length) return null;
   const known = bibKeys(projectBib(files));
   return (
-    <div className="cite-checks" aria-label="Quellenprüfung">
+    <div className="cite-checks" aria-label={t("Quellenprüfung")}>
       {checks.map((check) => {
         const good = check.status === "bestätigt";
         return (
           <div key={check.key} className={good ? "cite-check good" : "cite-check bad"}>
             {good ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
             <div>
-              <strong>{check.key}</strong> · {check.status}
+              <strong>{check.key}</strong> · {t(check.status)}
               <p>{check.detail}</p>
               <div className="change-actions">
                 {check.record && (!good || !known.has(check.key)) && (
                   <button className="strong" onClick={() => onAdd(check)}>
                     <Check size={11} />
-                    {good ? "In .bib übernehmen" : "Gefundene Quelle übernehmen"}
+                    {good ? t("In .bib übernehmen") : t("Gefundene Quelle übernehmen")}
                   </button>
                 )}
-                {good && known.has(check.key) && <span className="added">In der .bib-Datei</span>}
+                {good && known.has(check.key) && (
+                  <span className="added">{t("In der .bib-Datei")}</span>
+                )}
                 {!good && (
                   <>
                     <button onClick={() => onSearch(check.key.replace(/[_:-]+/g, " "))}>
                       <Search size={11} />
-                      Quelle suchen
+                      {t("Quelle suchen")}
                     </button>
                     <button onClick={() => onRemove(check.key)}>
                       <Undo2 size={11} />
-                      Beleg entfernen
+                      {t("Beleg entfernen")}
                     </button>
                   </>
                 )}

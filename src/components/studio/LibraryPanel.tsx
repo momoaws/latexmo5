@@ -1,3 +1,4 @@
+import { locale, t } from "@/lib/i18n";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -55,7 +56,7 @@ export function LibraryPanel(p: {
     try {
       await action();
     } catch (e) {
-      setNote(e instanceof Error ? e.message : "Verbindung fehlgeschlagen.");
+      setNote(e instanceof Error ? e.message : t("Verbindung fehlgeschlagen."));
     } finally {
       setWorking(false);
     }
@@ -69,10 +70,12 @@ export function LibraryPanel(p: {
       setOpen(found);
       const pdfs = [...found.values()].filter((record) => record.pdf).length;
       setNote(
-        pdfs ? `${pdfs} frei zugängliche PDFs gefunden.` : "Keine frei zugänglichen PDFs gefunden.",
+        pdfs
+          ? t("{0} frei zugängliche PDFs gefunden.", pdfs)
+          : t("Keine frei zugänglichen PDFs gefunden."),
       );
     } catch (e) {
-      setNote(e instanceof Error ? e.message : "OpenAlex ist gerade nicht erreichbar.");
+      setNote(e instanceof Error ? e.message : t("OpenAlex ist gerade nicht erreichbar."));
     } finally {
       setSearching(false);
     }
@@ -80,8 +83,8 @@ export function LibraryPanel(p: {
 
   return (
     <div className="library-panel">
-      <div className="sidebar-section-label">SAMMLUNGEN ABGLEICHEN</div>
-      <div className="auth-tabs" role="tablist" aria-label="Literaturverwaltung">
+      <div className="sidebar-section-label">{t("SAMMLUNGEN ABGLEICHEN")}</div>
+      <div className="auth-tabs" role="tablist" aria-label={t("Literaturverwaltung")}>
         {(["zotero", "mendeley"] as const).map((id) => (
           <button
             key={id}
@@ -121,12 +124,12 @@ export function LibraryPanel(p: {
               onClick={() => void run(() => sync.loadCollections(service))}
             >
               {working ? <LoaderCircle size={13} className="animate-spin" /> : <Search size={13} />}
-              Sammlungen auswählen
+              {t("Sammlungen auswählen")}
             </button>
           )}
           <button className="text-button" onClick={() => sync.disconnect(service)}>
             <Unplug size={12} />
-            {label} trennen
+            {t("{0} trennen", label)}
           </button>
         </>
       ) : service === "zotero" ? (
@@ -140,21 +143,21 @@ export function LibraryPanel(p: {
             className="field"
             type="password"
             autoComplete="off"
-            aria-label="Zotero-Schlüssel"
-            placeholder="Zotero-Schlüssel (Lesezugriff)"
+            aria-label={t("Zotero-Schlüssel")}
+            placeholder={t("Zotero-Schlüssel (Lesezugriff)")}
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />
           <button className="primary-button full-width" disabled={working || !key.trim()}>
             {working && <LoaderCircle size={13} className="animate-spin" />}
-            Mit Zotero verbinden
+            {t("Mit Zotero verbinden")}
           </button>
           <p className="literature-hint">
-            Den Schlüssel erstellst du unter{" "}
+            {t("Den Schlüssel erstellst du unter")}{" "}
             <a href="https://www.zotero.org/settings/keys/new" target="_blank" rel="noreferrer">
-              zotero.org → Schlüssel
+              {t("zotero.org → Schlüssel")}
             </a>
-            . Lesezugriff genügt, für PDFs auch auf Dateien. Er bleibt in diesem Browser.
+            {t(". Lesezugriff genügt, für PDFs auch auf Dateien. Er bleibt in diesem Browser.")}
           </p>
         </form>
       ) : (
@@ -168,22 +171,22 @@ export function LibraryPanel(p: {
             className="field"
             autoComplete="off"
             inputMode="numeric"
-            aria-label="Mendeley-App-ID"
-            placeholder="Mendeley-App-ID"
+            aria-label={t("Mendeley-App-ID")}
+            placeholder={t("Mendeley-App-ID")}
             value={client}
             onChange={(e) => setClient(e.target.value)}
           />
           <button className="primary-button full-width" disabled={working || !client.trim()}>
             {working && <LoaderCircle size={13} className="animate-spin" />}
-            Bei Mendeley anmelden
+            {t("Bei Mendeley anmelden")}
           </button>
           <p className="literature-hint">
-            Die App-ID gibt es kostenlos unter{" "}
+            {t("Die App-ID gibt es kostenlos unter")}{" "}
             <a href="https://dev.mendeley.com/myapps.html" target="_blank" rel="noreferrer">
               dev.mendeley.com
             </a>
-            , mit der Weiterleitung <code>{mendeleyRedirect()}</code>. Eine Anmeldung gilt eine
-            Stunde.
+            {t(", mit der Weiterleitung")} <code>{mendeleyRedirect()}</code>
+            {t(". Eine Anmeldung gilt eine Stunde.")}
           </p>
         </form>
       )}
@@ -194,7 +197,7 @@ export function LibraryPanel(p: {
           onClick={() => void sync.sync(true)}
         >
           <RefreshCw size={12} className={sync.busy ? "animate-spin" : ""} />
-          {sync.busy ? "Abgleich läuft …" : "Jetzt abgleichen"}
+          {sync.busy ? t("Abgleich läuft …") : t("Jetzt abgleichen")}
         </button>
       )}
       {sync.error && <p className="error-text">{sync.error}</p>}
@@ -205,33 +208,43 @@ export function LibraryPanel(p: {
       )}
       {sync.links.length > 0 && (
         <p className="literature-hint">
-          {sync.syncedAt
-            ? `Zuletzt um ${new Date(sync.syncedAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} abgeglichen, danach alle 5 Minuten. `
-            : ""}
-          Die Auswahl steht als Kommentar in der .bib-Datei und gilt für dieses Projekt;
-          Mitarbeitende sehen den Namen der Sammlung.
+          {t(
+            "{0}Die Auswahl steht als Kommentar in der .bib-Datei und gilt für dieses Projekt; Mitarbeitende sehen den Namen der Sammlung.",
+            sync.syncedAt
+              ? t(
+                  "Zuletzt um {0} abgeglichen, danach alle 5 Minuten. ",
+                  new Date(sync.syncedAt).toLocaleTimeString(locale(), {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                )
+              : "",
+          )}
         </p>
       )}
       {foreign.length > 0 && (
         <p className="literature-hint">
-          Nicht über dein Konto abgeglichen: {foreign.map((link) => link.name).join(", ")}.
+          {t(
+            "Nicht über dein Konto abgeglichen: {0}.",
+            foreign.map((link) => link.name).join(", "),
+          )}
         </p>
       )}
       {sync.gone.length > 0 && (
         <p className="literature-hint">
-          Nicht mehr in der Sammlung, hier aber noch vorhanden: {sync.gone.join(", ")}.
+          {t("Nicht mehr in der Sammlung, hier aber noch vorhanden: {0}.", sync.gone.join(", "))}
         </p>
       )}
       <button className="text-button" onClick={() => bibInput.current?.click()}>
         <FileUp size={12} />
-        .bib-Datei einlesen
+        {t(".bib-Datei einlesen")}
       </button>
       <input
         ref={bibInput}
         type="file"
         accept=".bib,text/x-bibtex"
         className="hidden"
-        aria-label="Literaturdatei auswählen"
+        aria-label={t("Literaturdatei auswählen")}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
@@ -240,18 +253,22 @@ export function LibraryPanel(p: {
             const { added, skipped } = p.onImportBib(text);
             setNote(
               added || skipped
-                ? `${added} Einträge übernommen${skipped ? `, ${skipped} waren schon da` : ""}.`
-                : "In dieser Datei stehen keine Literatureinträge.",
+                ? t(
+                    "{0} Einträge übernommen{1}.",
+                    added,
+                    skipped ? t(", {0} waren schon da", skipped) : "",
+                  )
+                : t("In dieser Datei stehen keine Literatureinträge."),
             );
           });
         }}
       />
 
-      <div className="sidebar-section-label">QUELLEN IM PROJEKT · {entries.length}</div>
+      <div className="sidebar-section-label">{t("QUELLEN IM PROJEKT · {0}", entries.length)}</div>
       {entries.some((entry) => entry.fields["doi"]) && (
         <button className="text-button" disabled={searching} onClick={() => void findPdfs()}>
           {searching ? <LoaderCircle size={12} className="animate-spin" /> : <Search size={12} />}
-          Freie PDFs suchen (sendet die DOIs an OpenAlex)
+          {t("Freie PDFs suchen (sendet die DOIs an OpenAlex)")}
         </button>
       )}
       {entries.map((entry, i) => {
@@ -273,7 +290,7 @@ export function LibraryPanel(p: {
               {[
                 clean(entry.fields["author"]?.split(/\s+and\s+/i)[0]?.split(",")[0] ?? ""),
                 yearOf(entry),
-                cited.all || cited.keys.has(entry.key) ? "" : "nicht zitiert",
+                cited.all || cited.keys.has(entry.key) ? "" : t("nicht zitiert"),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -282,7 +299,7 @@ export function LibraryPanel(p: {
               {item?.pdf ? (
                 <button className="text-button" onClick={() => void sync.openPdf(item)}>
                   <FileText size={11} />
-                  PDF in {SERVICE_LABEL[item.service]}
+                  {t("PDF in {0}", SERVICE_LABEL[item.service])}
                 </button>
               ) : (
                 pdf && (
@@ -294,7 +311,7 @@ export function LibraryPanel(p: {
               )}
               {doi && (
                 <a href={`https://doi.org/${doi}`} target="_blank" rel="noreferrer">
-                  DOI
+                  {t("DOI")}
                   <ArrowUpRight size={11} />
                 </a>
               )}

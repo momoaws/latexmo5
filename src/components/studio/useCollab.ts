@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
@@ -99,7 +100,7 @@ export function useCollab(options: {
       const list = await listComments(id);
       if (idRef.current === id) setComments(list);
     } catch (error) {
-      toast.error(message(error, "Kommentare konnten nicht geladen werden."));
+      toast.error(message(error, t("Kommentare konnten nicht geladen werden.")));
     }
   }, []);
 
@@ -110,7 +111,7 @@ export function useCollab(options: {
       const list = await listSuggestions(id);
       if (idRef.current === id) setSuggestions(list);
     } catch (error) {
-      toast.error(message(error, "Vorschläge konnten nicht geladen werden."));
+      toast.error(message(error, t("Vorschläge konnten nicht geladen werden.")));
     }
   }, []);
 
@@ -233,24 +234,24 @@ export function useCollab(options: {
       const done = await suggest(async () => {
         await addSuggestions(id, list);
         return true;
-      }, "Vorschlagen fehlgeschlagen.");
+      }, t("Vorschlagen fehlgeschlagen."));
       return done === true;
     },
     /** True when this person decided; false when someone else was faster. */
     decide: (id: string, status: "accepted" | "rejected") =>
-      suggest(() => decideSuggestion(id, status), "Vorschlag konnte nicht bearbeitet werden."),
+      suggest(() => decideSuggestion(id, status), t("Vorschlag konnte nicht bearbeitet werden.")),
     withdraw: (id: string) =>
-      suggest(() => withdrawSuggestion(id), "Vorschlag konnte nicht zurückgezogen werden."),
+      suggest(() => withdrawSuggestion(id), t("Vorschlag konnte nicht zurückgezogen werden.")),
     signal,
     announce,
     comment: (input: Parameters<typeof addComment>[1]) => {
       const id = idRef.current;
       return id
-        ? act(() => addComment(id, input), "Kommentieren fehlgeschlagen.")
+        ? act(() => addComment(id, input), t("Kommentieren fehlgeschlagen."))
         : Promise.resolve(false);
     },
     resolve: (id: string, resolved: boolean) =>
-      act(() => resolveComment(id, resolved), "Kommentar konnte nicht geändert werden."),
-    remove: (id: string) => act(() => deleteComment(id), "Kommentar konnte nicht gelöscht werden."),
+      act(() => resolveComment(id, resolved), t("Kommentar konnte nicht geändert werden.")),
+    remove: (id: string) => act(() => deleteComment(id), t("Kommentar konnte nicht gelöscht werden.")),
   };
 }

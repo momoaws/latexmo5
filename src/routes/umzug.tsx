@@ -1,3 +1,5 @@
+import { HomeLink, LanguageSwitch } from "@/components/LanguageSwitch";
+import { t, usePageLanguage } from "@/lib/i18n";
 import { LegalLinks } from "@/components/Legal";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -9,13 +11,13 @@ import {
   type ExportedProject,
   type ImportedProject,
 } from "@/services/migrate";
-import { starterFiles } from "@/services/starter";
+import { isStarter } from "@/services/starter";
 import { loadCloudLink, loadWorkspace, saveCloudLink } from "@/services/workspace-storage";
 
 export const Route = createFileRoute("/umzug")({
   head: () => ({
     meta: [
-      { title: "Prism ist offline – hier weiterschreiben | LaTeX AI Studio" },
+      { title: t("Prism ist offline – hier weiterschreiben | LaTeX AI Studio") },
       {
         name: "description",
         content:
@@ -39,11 +41,7 @@ function unsavedLocalProject(): string | null {
   if (!saved?.files) return null;
   const link = loadCloudLink();
   if (link && !link.dirty) return null; // safe in the cloud
-  const names = Object.keys(saved.files);
-  const untouched =
-    names.length === Object.keys(starterFiles).length &&
-    names.every((name) => saved.files?.[name] === starterFiles[name]);
-  return untouched ? null : (saved.title ?? "Neues Projekt");
+  return isStarter(saved.files) ? null : (saved.title ?? t("Neues Projekt"));
 }
 
 const steps = [
@@ -62,6 +60,7 @@ const steps = [
 ];
 
 function MovePage() {
+  usePageLanguage();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -90,7 +89,7 @@ function MovePage() {
       else open(project);
     } catch (problem) {
       setError(
-        problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.",
+        problem instanceof Error ? problem.message : t("Der Export konnte nicht gelesen werden."),
       );
     } finally {
       setReading(false);
@@ -110,7 +109,7 @@ function MovePage() {
       else setChoices(projects);
     } catch (problem) {
       setError(
-        problem instanceof Error ? problem.message : "Der Export konnte nicht gelesen werden.",
+        problem instanceof Error ? problem.message : t("Der Export konnte nicht gelesen werden."),
       );
     } finally {
       setReading(false);
@@ -120,21 +119,21 @@ function MovePage() {
   return (
     <div className="move-page">
       <header className="move-bar">
-        <Link to="/" className="move-brand">
-          LaTeX AI Studio
-        </Link>
+        <HomeLink className="move-brand">LaTeX AI Studio</HomeLink>
+        <LanguageSwitch />
         <Link to="/studio" className="move-link">
-          Zum Arbeitsbereich
+          {t("Zum Arbeitsbereich")}
           <ArrowRight size={13} />
         </Link>
       </header>
 
       <main className="move-main">
-        <p className="move-kicker">Umzug in einem Klick</p>
-        <h1>Prism ist offline – hier weiterschreiben</h1>
+        <p className="move-kicker">{t("Umzug in einem Klick")}</p>
+        <h1>{t("Prism ist offline – hier weiterschreiben")}</h1>
         <p className="move-lead">
-          Lade deinen Export aus Prism oder Overleaf hoch. Dein Projekt ist sofort geöffnet, mit
-          allen Dateien, deiner Literatur und deinen Bildern.
+          {t(
+            "Lade deinen Export aus Prism oder Overleaf hoch. Dein Projekt ist sofort geöffnet, mit allen Dateien, deiner Literatur und deinen Bildern.",
+          )}
         </p>
 
         <div
@@ -152,9 +151,9 @@ function MovePage() {
           }}
         >
           <FileArchive size={26} aria-hidden="true" />
-          <strong>Export hier ablegen</strong>
+          <strong>{t("Export hier ablegen")}</strong>
           <span>
-            ZIP aus Prism oder Overleaf, auch mit mehreren Projekten, oder einzelne Dateien
+            {t("ZIP aus Prism oder Overleaf, auch mit mehreren Projekten, oder einzelne Dateien")}
           </span>
           <button
             className="move-button"
@@ -162,7 +161,7 @@ function MovePage() {
             onClick={() => input.current?.click()}
           >
             {reading ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
-            {reading ? "Wird gelesen …" : "Export auswählen"}
+            {reading ? t("Wird gelesen …") : t("Export auswählen")}
           </button>
           <input
             ref={input}
@@ -170,7 +169,7 @@ function MovePage() {
             multiple
             accept=".zip,.tex,.bib,.cls,.sty,.bst,.png,.jpg,.jpeg,.svg,.webp,.pdf,.eps"
             className="hidden"
-            aria-label="Export aus Prism oder Overleaf"
+            aria-label={t("Export aus Prism oder Overleaf")}
             onChange={(e) => {
               void take(Array.from(e.target.files ?? []));
               e.target.value = "";
@@ -186,10 +185,12 @@ function MovePage() {
         )}
 
         {choices.length > 0 && !waiting && (
-          <section aria-label="Projekt auswählen">
+          <section aria-label={t("Projekt auswählen")}>
             <p className="move-lead">
-              Der Export enthält {choices.length} Projekte. Welches möchtest du öffnen? Die anderen
-              holst du später mit derselben Datei.
+              {t(
+                "Der Export enthält {0} Projekte. Welches möchtest du öffnen? Die anderen holst du später mit derselben Datei.",
+                choices.length,
+              )}
             </p>
             <ProjectPicker
               projects={choices}
@@ -203,62 +204,69 @@ function MovePage() {
           <div
             className="move-confirm"
             role="alertdialog"
-            aria-label="Vorhandenes Projekt ersetzen"
+            aria-label={t("Vorhandenes Projekt ersetzen")}
           >
             <p>
-              In diesem Browser liegt bereits „{waiting.replaces}“, das nicht in der Cloud gesichert
-              ist. Es wird durch „{waiting.project.title}“ ersetzt.
+              {t(
+                "In diesem Browser liegt bereits „{0}“, das nicht in der Cloud gesichert ist. Es wird durch „{1}“ ersetzt.",
+                waiting.replaces,
+                waiting.project.title,
+              )}
             </p>
             <div>
               <button className="move-button" onClick={() => open(waiting.project)}>
-                Ersetzen und öffnen
+                {t("Ersetzen und öffnen")}
               </button>
               <button className="move-ghost" onClick={() => setWaiting(null)}>
-                Abbrechen
+                {t("Abbrechen")}
               </button>
             </div>
           </div>
         )}
 
         <section className="move-request" aria-labelledby="prism-holen">
-          <h2 id="prism-holen">So bekommst du deine Projekte aus Prism</h2>
+          <h2 id="prism-holen">{t("So bekommst du deine Projekte aus Prism")}</h2>
           <p>
-            Der Export in Prism selbst geht nicht mehr. Du kannst deine Projekte aber{" "}
-            <strong>bis zum 1. Januar 2027</strong> bei OpenAI anfordern. Bis zum 1. Februar 2027
-            löscht OpenAI die Daten.
+            {t("Der Export in Prism selbst geht nicht mehr. Du kannst deine Projekte aber")}{" "}
+            <strong>{t("bis zum 1. Januar 2027")}</strong>{" "}
+            {t("bei OpenAI anfordern. Bis zum 1. Februar 2027 löscht OpenAI die Daten.")}
           </p>
           <ol>
             <li>
-              Öffne das{" "}
+              {t("Öffne das")}{" "}
               <a href="https://privacy.openai.com" target="_blank" rel="noreferrer">
-                Datenschutzportal von OpenAI
+                {t("Datenschutzportal von OpenAI")}
               </a>{" "}
-              und wähle „Make a Privacy Request“, „I have a consumer ChatGPT account“ und dann
-              „Download my data“.
+              {t(
+                "und wähle „Make a Privacy Request“, „I have a consumer ChatGPT account“ und dann „Download my data“.",
+              )}
             </li>
             <li>
-              Melde dich mit dem Konto an, das du für Prism benutzt hast, und fordere alle Daten an.
+              {t(
+                "Melde dich mit dem Konto an, das du für Prism benutzt hast, und fordere alle Daten an.",
+              )}
             </li>
             <li>
-              Warte auf die E-Mail vom OpenAI Privacy Center, das dauert mindestens 24 Stunden. Dort
-              führt „View My Report“ zu „Download Archive“.
+              {t(
+                "Warte auf die E-Mail vom OpenAI Privacy Center, das dauert mindestens 24 Stunden. Dort führt „View My Report“ zu „Download Archive“.",
+              )}
             </li>
             <li>
-              Lade das Archiv hier hoch. Das Studio nimmt daraus nur den Ordner „Prism“. Ist es
-              größer als 200 MB, entpacke es und lade nur diesen Ordner als ZIP hoch.
+              {t(
+                "Lade das Archiv hier hoch. Das Studio nimmt daraus nur den Ordner „Prism“. Ist es größer als 200 MB, entpacke es und lade nur diesen Ordner als ZIP hoch.",
+              )}
             </li>
           </ol>
           <p>
-            Projekte, die dir jemand freigegeben hat, sind nicht dabei: Bitte die Person, der sie
-            gehören, um eine Kopie. Bei gesperrten Konten und Konten von Business, Enterprise oder
-            Edu schreibst du von deiner Prism-Adresse an support@openai.com, Betreff „Prism project
-            export issue“.{" "}
+            {t(
+              "Projekte, die dir jemand freigegeben hat, sind nicht dabei: Bitte die Person, der sie gehören, um eine Kopie. Bei gesperrten Konten und Konten von Business, Enterprise oder Edu schreibst du von deiner Prism-Adresse an support@openai.com, Betreff „Prism project export issue“.",
+            )}{" "}
             <a
               href="https://help.openai.com/en/articles/20001615-prism-to-codex-migration-guide"
               target="_blank"
               rel="noreferrer"
             >
-              Anleitung von OpenAI
+              {t("Anleitung von OpenAI")}
             </a>
           </p>
         </section>
@@ -268,8 +276,8 @@ function MovePage() {
             <li key={step.title}>
               <span>{index + 1}</span>
               <div>
-                <h2>{step.title}</h2>
-                <p>{step.text}</p>
+                <h2>{t(step.title)}</h2>
+                <p>{t(step.text)}</p>
               </div>
             </li>
           ))}
@@ -277,33 +285,39 @@ function MovePage() {
 
         <section className="move-notes">
           <div>
-            <h2>Das kommt mit</h2>
+            <h2>{t("Das kommt mit")}</h2>
             <ul>
               <li>
-                Alle .tex-Dateien samt Ordnern und verschachtelten Kapiteln, die Hauptdatei wird
-                erkannt
+                {t(
+                  "Alle .tex-Dateien samt Ordnern und verschachtelten Kapiteln, die Hauptdatei wird erkannt",
+                )}
               </li>
-              <li>Literatur (.bib) sowie eigene Klassen und Stile (.cls, .sty, .bst)</li>
-              <li>Bilder als PNG, JPG, SVG, WebP, PDF und EPS</li>
-              <li>Der Titel deines Dokuments als Projektname</li>
+              <li>{t("Literatur (.bib) sowie eigene Klassen und Stile (.cls, .sty, .bst)")}</li>
+              <li>{t("Bilder als PNG, JPG, SVG, WebP, PDF und EPS")}</li>
+              <li>{t("Der Titel deines Dokuments als Projektname")}</li>
             </ul>
           </div>
           <div>
-            <h2>Gut zu wissen</h2>
+            <h2>{t("Gut zu wissen")}</h2>
             <ul>
               <li>
-                Abbildungen als PDF oder EPS erscheinen im heruntergeladenen PDF, nicht in der
-                Vorschau
+                {t(
+                  "Abbildungen als PDF oder EPS erscheinen im heruntergeladenen PDF, nicht in der Vorschau",
+                )}
               </li>
-              <li>Kommentare und Versionsverlauf aus dem alten Werkzeug stecken nicht im Export</li>
               <li>
-                Mit einem Konto liegt dein Projekt zusätzlich in der Cloud und lässt sich teilen
+                {t("Kommentare und Versionsverlauf aus dem alten Werkzeug stecken nicht im Export")}
+              </li>
+              <li>
+                {t(
+                  "Mit einem Konto liegt dein Projekt zusätzlich in der Cloud und lässt sich teilen",
+                )}
               </li>
             </ul>
           </div>
         </section>
         <p className="privacy-foot">
-          <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
+          <Link to="/datenschutz">{t("Wohin gehen meine Daten?")}</Link>
         </p>
       </main>
       <LegalLinks />
