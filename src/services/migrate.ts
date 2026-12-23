@@ -31,6 +31,9 @@ const PRISM_EXTRAS = /^(?:[^/]+\/)?(conversations\/.*\.json|export-errors\.json)
 
 type Entry = { name: string; bytes: () => Promise<Uint8Array> };
 
+/** Lists around the projects in OpenAI's archive; a project's own files lie in its folder. */
+const LOOSE_EXTRAS = /^[^/]+\.(json|html?|csv|txt|md)$/i;
+
 /** Older documents are not stored as UTF-8; read them right and tell LaTeX about the new encoding. */
 export function decodeSource(bytes: Uint8Array): string {
   try {
@@ -178,6 +181,54 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** The files inside a ZIP that lies in the upload, in a folder named after it. */
+async function unpackInner(entry: Entry): Promise<Entry[]> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(await entry.bytes());
+  } catch {
+    throw new Error(`„${entry.name}“ im Archiv konnte nicht gelesen werden.`);
+  }
+  const inner = Object.values(zip.files).filter((file) => !file.dir && !unsafe(file.name));
+  const rename = stripCommonRoot(inner.map((file) => file.name));
+  const folder = entry.name.replace(/\.zip$/i, "").replace(/\//g, " - ");
+  return inner
+    .map((file) => ({
+      name: `${folder}/${rename(file.name)}`,
+      bytes: () => file.async("uint8array"),
+    }))
+    .filter((file) => !NOISE.test(file.name));
+}
+
+/**
+ * Since Prism went offline, OpenAI hands the projects out in an archive of all account data, in a
+ * folder called "Prism". Returns only what lies in there; any other upload stays as it is. How the
+ * folder is laid out inside is not documented, so a ZIP for each project is read as well.
+ */
+async function prismFolder(entries: Entry[]): Promise<{ entries: Entry[]; folder?: string }> {
+  const root = entries
+    .map((entry) => /^(?:[^/]+\/)?prism\//i.exec(entry.name)?.[0])
+    .find((prefix) => prefix !== undefined);
+  // A project may have a folder of that name itself: then its sources also lie elsewhere.
+  if (!root || entries.some((entry) => isTex(entry.name) && !entry.name.startsWith(root)))
+    return { entries };
+  let own = entries
+    .filter((entry) => entry.name.startsWith(root))
+    .map((entry) => ({ ...entry, name: entry.name.slice(root.length) }));
+  if (!own.some((entry) => isTex(entry.name))) {
+    const zips = own.filter((entry) => /\.zip$/i.test(entry.name));
+    if (zips.length) own = (await Promise.all(zips.map(unpackInner))).flat();
+  }
+  // The sources lie directly in the folder: it is the project.
+  if (own.some((entry) => isTex(entry.name) && !entry.name.includes("/"))) return { entries: own };
+  own = own.filter((entry) => !LOOSE_EXTRAS.test(entry.name));
+  const folders = new Set(
+    own.filter((entry) => !PRISM_EXTRAS.test(entry.name)).map((entry) => entry.name.split("/")[0]),
+  );
+  const [folder] = folders;
+  return { entries: own, ...(folders.size === 1 && folder ? { folder } : {}) };
+}
+
 /**
  * The folders of an export that are projects of their own, or null when the upload is one project.
  * Only splits when nothing would get lost: every source lies in a folder with its own document,
@@ -217,7 +268,11 @@ export async function findProjects(uploads: File[]): Promise<ExportedProject[]> 
   const archive = uploads.find((file) => /\.zip$/i.test(file.name));
   const size = archive ? archive.size : uploads.reduce((sum, file) => sum + file.size, 0);
   if (size > (archive ? MAX_ARCHIVE_BYTES : MAX_UPLOAD_BYTES))
-    throw new Error(`Der Export ist zu groß (max. ${archive ? 200 : 25} MB).`);
+    throw new Error(
+      archive
+        ? "Der Export ist zu groß (max. 200 MB). Bei einem Archiv von OpenAI bitte entpacken und nur den Ordner „Prism“ als ZIP hochladen."
+        : "Der Export ist zu groß (max. 25 MB).",
+    );
   let entries: Entry[];
   let fallback: string;
   if (archive) {
@@ -239,9 +294,11 @@ export async function findProjects(uploads: File[]): Promise<ExportedProject[]> 
     const first = uploads.find((file) => isTex(file.name)) ?? uploads[0];
     fallback = (first?.name ?? "").replace(/\.[^.]+$/, "");
   }
-  const usable = entries.filter(
-    (entry) => !unsafe(entry.name) && !NOISE.test(entry.name) && !PRISM_EXTRAS.test(entry.name),
+  const { entries: found, folder: only } = await prismFolder(
+    entries.filter((entry) => !unsafe(entry.name) && !NOISE.test(entry.name)),
   );
+  if (only) fallback = only;
+  const usable = found.filter((entry) => !PRISM_EXTRAS.test(entry.name));
   const exportErrors = entries.some((entry) => /(^|\/)export-errors\.json$/i.test(entry.name));
   const read = async (own: Entry[], title: string): Promise<ImportedProject> => ({
     ...(await collect(own, title)),

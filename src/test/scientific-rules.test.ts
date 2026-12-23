@@ -49,6 +49,29 @@ describe("Scientific document rules", () => {
     const item = outline.find((i) => i.title === "Studiendesign");
     expect(item).toMatchObject({ file: "chapters/methodik.tex", level: 2, line: 7 });
   });
+  it("lists the headings of an included file where the document includes it", () => {
+    expect(parseOutline(starterFiles).map((item) => item.title)).toEqual([
+      "KI-gestütztes Schreiben und die Produktivität von Studierenden",
+      "Einleitung",
+      "Methodik",
+      "Studiendesign",
+      "Auswertung",
+      "Ergebnisse und Diskussion",
+      "Fazit",
+    ]);
+    const files = {
+      "main.tex":
+        "\\begin{document}\n\\section{A}\n% \\section{Alt}\n\\input{b}\n\\section{C}\n\\end{document}",
+      "b.tex": "\\section{B}\n\\input{main}",
+      "a-entwurf.tex": "\\section{Entwurf}",
+    };
+    expect(parseOutline(files).map(({ title, file, line }) => [title, file, line])).toEqual([
+      ["A", "main.tex", 2],
+      ["B", "b.tex", 1],
+      ["C", "main.tex", 5],
+      ["Entwurf", "a-entwurf.tex", 1],
+    ]);
+  });
   it("allows only exact, unambiguous proposed replacements", () => {
     const next = applyDiff(starterFiles, diff);
     expect(next["main.tex"]).toContain(introductionImproved);

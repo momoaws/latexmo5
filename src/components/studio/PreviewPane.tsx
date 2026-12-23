@@ -397,10 +397,6 @@ export function PreviewPane({
                 <div className="paper-abstract">
                   <h4>Zusammenfassung</h4>
                   <p dangerouslySetInnerHTML={{ __html: document.abstract }} />
-                  <div className="paper-keywords">
-                    <strong>Schlüsselwörter:</strong> Künstliche Intelligenz · Wissenschaftliches
-                    Schreiben · Produktivität
-                  </div>
                 </div>
               )}
               <div className="paper-body" dangerouslySetInnerHTML={{ __html: document.body }} />
