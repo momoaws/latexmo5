@@ -2205,6 +2205,30 @@ button.tree-placeholder:hover {
   font-weight: 500;
   white-space: nowrap;
 }
+/* The preview can be dragged to any width: give way step by step, never cut off the PDF button. */
+.preview-toolbar {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
+  .preview-tools .page-count {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .preview-tools .download-button span {
+    display: none;
+  }
+}
+@container (max-width: 385px) {
+  .preview-toolbar .compile-button svg,
+  .preview-tools .zoom-controls button:nth-child(2) {
+    display: none;
+  }
+  .preview-tools .zoom-controls button {
+    min-width: 20px;
+    padding: 0 4px;
+  }
+}
 .log-badge {
   display: flex;
   align-items: center;
