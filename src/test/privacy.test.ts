@@ -6,11 +6,17 @@ import { PDF_SERVICE } from "@/services/pdf";
 import { PDF_RECIPIENT, RECIPIENTS } from "@/services/privacy";
 
 const root = path.resolve(__dirname, "..");
-const sources = ["services", "lib", "components/studio", "routes", "hooks"].flatMap((folder) =>
-  readdirSync(path.join(root, folder))
-    .filter((name) => /\.tsx?$/.test(name) && name !== "privacy.ts")
-    .map((name) => path.join(root, folder, name)),
-);
+const functions = path.resolve(root, "../supabase/functions");
+const sources = ["services", "lib", "components/studio", "routes", "hooks"]
+  .flatMap((folder) =>
+    readdirSync(path.join(root, folder))
+      .filter((name) => /\.tsx?$/.test(name) && name !== "privacy.ts")
+      .map((name) => path.join(root, folder, name)),
+  )
+  .concat(
+    // Functions on the database server send data on as well.
+    readdirSync(functions).map((name) => path.join(functions, name, "index.ts")),
+  );
 /** Pages the app only links to or names; nothing is sent there unless the visitor follows the link. */
 const LINKS = new Set([
   ...Object.values(PROVIDERS).map((provider) => new URL(provider.keyUrl).hostname),
@@ -18,6 +24,7 @@ const LINKS = new Set([
   "arxiv.org",
   "pubmed.ncbi.nlm.nih.gov",
   "www.zotero.org",
+  "latexmo5.lovable.app",
   "www.mendeley.com",
   "dev.mendeley.com",
   "info.arxiv.org",
