@@ -10,6 +10,7 @@ import {
   type ImageInput,
   type Message,
 } from "./gemini";
+import { FREE_MODELS, busy, explain, freeModel, minuteLimit } from "./openrouter";
 
 export type ProviderId = "gemini" | "groq" | "cerebras" | "openrouter" | "mistral" | "deepseek";
 
@@ -69,7 +70,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     label: "OpenRouter",
     company: "OpenRouter",
     keyUrl: "https://openrouter.ai/settings/keys",
-    note: "Viele Modelle verschiedener Hersteller; hier werden nur die kostenlosen gelistet.",
+    note: "Zeigt nur kostenlose Modelle, die mit dieser App getestet sind. Deren Anbieter dürfen mit deinen Texten trainieren. Für vertrauliche Arbeiten nimm Groq.",
     access: "Ohne Guthaben 50 Anfragen am Tag.",
     base: "https://openrouter.ai/api/v1",
   },
@@ -102,7 +103,7 @@ function speed(name: string): number {
   return 0;
 }
 
-const NOT_CHAT = /whisper|tts|guard|embed|moderation|ocr|speech|transcribe|orpheus|playai|rerank/i;
+const NOT_CHAT = /lyria|whisper|tts|guard|embed|moderation|ocr|speech|transcribe|orpheus|playai|rerank/i;
 
 type ModelEntry = {
   id?: unknown;
@@ -110,9 +111,12 @@ type ModelEntry = {
   capabilities?: { completion_chat?: unknown };
 };
 
-/** Picks the chat models a provider lists. For OpenRouter only the ones that cost nothing. */
+/**
+ * Picks the chat models a provider lists. For OpenRouter only free ones, and of these the ones
+ * tested with this app, best first; without any of them all free ones that answer in text.
+ */
 export function chatModels(provider: ProviderId, entries: ModelEntry[]): string[] {
-  return entries
+  const models = entries
     .filter((entry): entry is ModelEntry & { id: string } => typeof entry.id === "string")
     .filter((entry) => !NOT_CHAT.test(entry.id))
     .filter(
@@ -124,6 +128,9 @@ export function chatModels(provider: ProviderId, entries: ModelEntry[]): string[
     .map((entry) => entry.id)
     .filter((id, index, list) => list.indexOf(id) === index)
     .sort((a, b) => speed(b) - speed(a) || b.localeCompare(a, undefined, { numeric: true }));
+  if (provider !== "openrouter") return models;
+  const tested = FREE_MODELS.map((model) => model.id).filter((id) => models.includes(id));
+  return tested.length ? tested : models;
 }
 
 /** The model a new key starts with. */
@@ -135,9 +142,11 @@ export function firstModel(provider: ProviderId, models: string[]): string {
 export async function fetchModels(provider: ProviderId, apiKey: string): Promise<string[]> {
   const base = PROVIDERS[provider].base;
   if (!base) return fetchGeminiModels(apiKey);
-  const response = await fetch(`${base}/models`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
+  const headers = { Authorization: `Bearer ${apiKey}` };
+  // OpenRouter lists its models for anyone, so only this shows whether the key works.
+  if (provider === "openrouter" && !(await fetch(`${base}/key`, { headers })).ok)
+    throw new Error(t("OpenRouter kennt diesen Schlüssel nicht. Vielleicht wurde er gelöscht."));
+  const response = await fetch(`${base}/models`, { headers });
   if (!response.ok)
     throw new Error(t("Modelle konnten nicht geladen werden. API-Schlüssel und Berechtigung prüfen."));
   const data = (await response.json()) as { data?: ModelEntry[] };
@@ -159,13 +168,20 @@ export type ChatOptions = {
   /** Replaces the whole system prompt, for single tasks outside the chat. */
   system?: string;
   maxTokens?: number;
-  /** A limit per minute is used up; the request goes out again by itself after these seconds. */
-  onWait?: (seconds: number) => void;
+  /**
+   * A limit per minute is used up, or with `busy` the model is overloaded for everybody; the
+   * request goes out again by itself after these seconds.
+   */
+  onWait?: (seconds: number, busy?: boolean) => void;
 };
 
 /** Longest wait for a limit per minute; whatever takes longer is a limit per day. */
 const MAX_WAIT = 65;
 const MAX_WAITS = 3;
+/** Pauses before an overloaded model of OpenRouter is asked again. */
+const BUSY_WAITS = [3, 6, 12, 20];
+/** Room for thinking and the answer; free models cost nothing by the token. */
+const OPENROUTER_TOKENS = 8192;
 
 /** Seconds until a provider takes requests again, or null when it does not say. */
 export function retrySeconds(header: string | null, detail: string): number | null {
@@ -201,14 +217,18 @@ export async function streamChat(options: ChatOptions): Promise<void> {
   if (!provider.base) return streamGemini(options);
 
   const recent = options.messages.slice(-8);
-  const ask = (model: string) =>
-    fetch(`${provider.base}/chat/completions`, {
+  const ask = (model: string) => {
+    const known = options.provider === "openrouter" ? freeModel(model) : undefined;
+    return fetch(`${provider.base}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.apiKey}` },
       body: JSON.stringify({
         model,
         stream: true,
-        max_tokens: options.maxTokens ?? 2048,
+        max_tokens: known ? OPENROUTER_TOKENS : (options.maxTokens ?? 2048),
+        ...(known
+          ? { reasoning: { effort: options.system ? known.effort.task : known.effort.chat } }
+          : {}),
         messages: [
           { role: "system", content: options.system ?? systemPrompt(options.mode, options.files, options.context) },
           ...recent.map((message, index) => ({
@@ -230,13 +250,21 @@ export async function streamChat(options: ChatOptions): Promise<void> {
       }),
       signal: options.signal,
     });
+  };
 
   let model = options.model;
   let response = await ask(model);
   for (let waits = 0; !response.ok; ) {
     const retryAfter = response.headers.get("retry-after");
     const error = await refused(provider.label, response, Boolean(options.image));
-    if (options.image && error.status === 400 && provider.vision && model !== provider.vision)
+    if (options.provider === "openrouter") {
+      const limit = minuteLimit(error);
+      const seconds = limit !== null ? Math.ceil(limit) + 1 : busy(error) ? BUSY_WAITS[waits] : undefined;
+      if (seconds === undefined || waits >= BUSY_WAITS.length) throw explain(error, model);
+      waits++;
+      options.onWait?.(seconds, limit === null);
+      await pause(seconds, options.signal);
+    } else if (options.image && error.status === 400 && provider.vision && model !== provider.vision)
       model = provider.vision;
     else {
       const seconds = error.status === 429 && !tooLong(error) ? retrySeconds(retryAfter, error.detail) : null;
@@ -317,7 +345,7 @@ export async function askOnce(
     prompt: string;
     image?: ImageInput | null;
     onToken?: (text: string) => void;
-    onWait?: (seconds: number) => void;
+    onWait?: (seconds: number, busy?: boolean) => void;
     maxTokens?: number;
   },
 ): Promise<string> {
