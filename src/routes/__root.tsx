@@ -12,6 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { enableOfflineStart } from "../lib/offline";
+import { START_SCRIPT } from "../lib/start-script";
+import { watchTheme } from "../lib/theme";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -107,8 +109,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="de">
+    <html lang="de" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: START_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
@@ -122,6 +125,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(enableOfflineStart, []);
+  useEffect(watchTheme, []);
 
   return (
     <QueryClientProvider client={queryClient}>

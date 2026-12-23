@@ -73,7 +73,7 @@ Deno.serve(async (request) => {
       : share.role === "commenter"
         ? "Du kannst es lesen, kommentieren und Änderungen vorschlagen."
         : "Ihr könnt es gemeinsam bearbeiten.";
-  const link = `${APP_URL}/?einladung=1`;
+  const link = `${APP_URL}/studio?einladung=1`;
   const how = `Melde dich mit genau dieser Adresse an oder registriere dich damit: ${share.email}`;
 
   // Noted before sending, so parallel calls cannot get around the limit.

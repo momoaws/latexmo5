@@ -511,7 +511,7 @@ function ShareForm(p: {
       p.profile.display_name.trim() || user.email || "Jemand",
       p.title,
       address,
-      `${window.location.origin}/?einladung=1`,
+      `${window.location.origin}/studio?einladung=1`,
     );
   const invite = async () => {
     const checked = inviteEmail(

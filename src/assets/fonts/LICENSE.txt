@@ -1,0 +1,4 @@
+lmroman17-regular.woff2 is a subset of Latin Modern Roman 17 (version 2.005),
+Copyright 2003-2021 by B. Jackowski and J. M. Nowacki (on behalf of TeX Users Groups),
+released under the GUST Font License: https://www.gust.org.pl/projects/e-foundry/licenses/GUST-FONT-LICENSE.txt
+Changes: reduced to Latin characters and converted to WOFF2.
