@@ -232,7 +232,12 @@ export function saveLayout(layout: SavedLayout): void {
 }
 
 /** How the assistant works with the project: what it reads and when its edits go in. */
-export type AiPrefs = { autoContext: boolean; reviewFirst: boolean };
+export type AiPrefs = {
+  autoContext: boolean;
+  reviewFirst: boolean;
+  /** Typeset after every change of the assistant and let it repair what LaTeX reports. */
+  pdfCheck: boolean;
+};
 const AI_PREFS_STORAGE_KEY = "latex-studio-ai-prefs";
 
 export function loadAiPrefs(): AiPrefs {
@@ -242,11 +247,12 @@ export function loadAiPrefs(): AiPrefs {
       return {
         autoContext: parsed["autoContext"] !== false,
         reviewFirst: parsed["reviewFirst"] === true,
+        pdfCheck: parsed["pdfCheck"] === true,
       };
   } catch {
     /* The defaults work without storage. */
   }
-  return { autoContext: true, reviewFirst: false };
+  return { autoContext: true, reviewFirst: false, pdfCheck: false };
 }
 
 export function saveAiPrefs(prefs: AiPrefs): void {
