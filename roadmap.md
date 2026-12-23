@@ -104,3 +104,9 @@
 - [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
 - [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
 - [ ] Neue Vorlagen über den LaTeX-Dienst latex.ytotech.com übersetzen (von der Entwicklungsumgebung nicht erreichbar).
+
+## Kostenloser Einstieg
+
+- [x] Anleitung zum eigenen, kostenlosen KI-Schlüssel (Groq) in „KI & Datenschutz“, erreichbar aus dem leeren Chat; nach dem Einfügen lädt die App die Modelle und wählt eines aus.
+- [x] Dauerhafter Hinweis auf den externen PDF-Dienst über dem echten PDF, Zustimmung dort widerrufbar.
+- [ ] Anleitung mit einem echten neuen Groq-Konto durchgehen.

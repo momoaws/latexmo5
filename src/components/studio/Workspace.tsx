@@ -1462,6 +1462,12 @@ export default function Workspace() {
       pdf={{
         mode: pdf.mode,
         onMode: pdf.show,
+        onWithdraw: () => {
+          // A running check would go on sending the project.
+          if (pdfCheck) abort.current?.abort();
+          pdf.withdraw();
+          toast.success("Zustimmung zurückgezogen. Vor dem nächsten PDF fragt die App wieder.");
+        },
         data: pdf.built?.data ?? null,
         synced: Boolean(pdf.built?.sync),
         current: pdf.current,

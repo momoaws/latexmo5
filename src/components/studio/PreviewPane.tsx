@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -21,6 +22,7 @@ import type { CompiledDocument } from "@/services/compiler";
 import { canRepair, type LatexProblem } from "@/services/latex-log";
 import type { SyncPoint } from "@/services/synctex";
 import { CHECK_COST } from "./PdfCheck";
+import { PDF_SERVICE, hasPdfConsent } from "@/services/pdf";
 import { PdfPages } from "./PdfPages";
 import type { PdfFocus, PdfReport, PreviewMode } from "./useRealPdf";
 
@@ -32,6 +34,8 @@ export type SourceLocation = { file: string; line: number };
 export type PdfView = {
   mode: PreviewMode;
   onMode: (mode: PreviewMode) => void;
+  /** Takes back the consent to send the project to the outside service. */
+  onWithdraw: () => void;
   data: Uint8Array | null;
   /** Whether clicks can lead back to the source. */
   synced: boolean;
@@ -219,7 +223,7 @@ export function PreviewPane({
           </div>
           <button
             className="download-button"
-            title="Echtes PDF mit LaTeX erstellen und herunterladen"
+            title={`Echtes PDF erstellen und herunterladen (über den externen Dienst ${PDF_SERVICE.name})`}
             disabled={pdf.busy}
             onClick={onPdf}
           >
@@ -329,6 +333,18 @@ export function PreviewPane({
             </p>
           )}
         </div>
+      )}
+      {real && (
+        <p className="pdf-notice">
+          <span>
+            Externer Dienst: Bei jedem Kompilieren gehen alle Projektdateien an{" "}
+            <strong>{PDF_SERVICE.name}</strong>.
+          </span>
+          <Link to="/datenschutz">Mehr dazu</Link>
+          {hasPdfConsent() && (
+            <button onClick={pdf.onWithdraw}>Zustimmung zurückziehen</button>
+          )}
+        </p>
       )}
       <div
         className="preview-scroll"
