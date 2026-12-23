@@ -21,7 +21,7 @@ import type { CompiledDocument } from "@/services/compiler";
 import type { LatexProblem } from "@/services/latex-log";
 import type { SyncPoint } from "@/services/synctex";
 import { PdfPages } from "./PdfPages";
-import type { PdfFocus, PreviewMode } from "./useRealPdf";
+import type { PdfFocus, PdfReport, PreviewMode } from "./useRealPdf";
 
 const PAGE_WIDTH = 794;
 const PAGE_HEIGHT = 1123;
@@ -36,7 +36,7 @@ export type PdfView = {
   synced: boolean;
   current: boolean;
   busy: boolean;
-  failure: { message: string; log: string; problems: LatexProblem[] } | null;
+  report: PdfReport | null;
   focus: PdfFocus | null;
   onPick: (at: SyncPoint) => void;
   onJump: (problem: LatexProblem) => void;
@@ -77,18 +77,23 @@ export function PreviewPane({
   const [pdfSize, setPdfSize] = useState({ pages: 1, width: PAGE_WIDTH });
   const pageWidth = real ? pdfSize.width : PAGE_WIDTH;
   const pages = real ? pdfSize.pages : Math.max(1, Math.ceil((height - 2) / PAGE_HEIGHT));
-  const problems = pdf.failure?.problems ?? [];
+  const problems = pdf.report?.problems ?? [];
   const found = real ? problems : document.diagnostics;
   const errors =
     found.filter((d) => d.severity === "error").length ||
     // A run can fail without an error TeX could name.
-    (real && pdf.failure ? 1 : 0);
+    (real && pdf.report?.failed ? 1 : 0);
   const warnings = found.filter((d) => d.severity === "warning").length;
 
   // A failed run opens its errors, a good one closes them.
   useEffect(() => {
-    if (real) setLogOpen(pdf.failure !== null);
-  }, [real, pdf.failure]);
+    if (real)
+      setLogOpen(
+        Boolean(
+          pdf.report?.failed || pdf.report?.problems.some((item) => item.severity === "error"),
+        ),
+      );
+  }, [real, pdf.report]);
 
   useEffect(() => {
     const el = container.current;
@@ -244,11 +249,11 @@ export function PreviewPane({
             </button>
           </div>
           {real ? (
-            pdf.failure ? (
+            pdf.report ? (
               <>
                 <p className="log-message">
-                  {pdf.failure.message}
-                  {pdf.data && " Unten steht das letzte gelungene PDF."}
+                  {pdf.report.message}
+                  {pdf.report.failed && pdf.data && " Unten steht das letzte gelungene PDF."}
                 </p>
                 <ul>
                   {problems.map((item, index) => (
@@ -279,17 +284,17 @@ export function PreviewPane({
                     </li>
                   ))}
                 </ul>
-                {pdf.failure.log && (
+                {pdf.report.log && (
                   <details className="pdf-log">
                     <summary>Vollständiges LaTeX-Protokoll</summary>
-                    <pre>{pdf.failure.log.slice(-20_000)}</pre>
+                    <pre>{pdf.report.log.slice(-20_000)}</pre>
                   </details>
                 )}
               </>
             ) : (
               <p className="log-empty">
                 <CircleCheck size={13} />
-                {pdf.data ? "LaTeX hat das PDF ohne Fehler erstellt." : "Noch kein PDF erstellt."}
+                Noch kein PDF erstellt.
               </p>
             )
           ) : document.diagnostics.length ? (
@@ -341,7 +346,7 @@ export function PreviewPane({
               {pdf.busy ? (
                 <>
                   <LoaderCircle size={18} className="animate-spin" />
-                  LaTeX setzt dein PDF. Das kann einen Moment dauern.
+                  LaTeX setzt dein PDF. Das kann bis zu einer Minute dauern.
                 </>
               ) : (
                 <>

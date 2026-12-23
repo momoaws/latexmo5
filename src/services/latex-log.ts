@@ -66,7 +66,7 @@ const EXPLAIN: Array<[RegExp, (match: RegExpExecArray, command: string) => strin
   ],
   [/Unicode character (.+?) \(U\+/, (m) => `Das Zeichen „${m[1]}“ kennt LaTeX hier nicht.`],
   [
-    /^LaTeX Warning: Citation [`']([^']+)'/,
+    /^(?:LaTeX|Package natbib) Warning: Citation [`']([^']+)'/,
     (m) => `Die Quelle „${m[1]}“ steht nicht in der Literaturdatei.`,
   ],
   [/^LaTeX Warning: Reference [`']([^']+)'/, (m) => `Zu \\ref{${m[1]}} gibt es kein \\label.`],
@@ -172,7 +172,7 @@ export function parseLatexLog(
       continue;
     }
     const inline = /^((?:\.{0,2}\/)?[^\s:()]+\.\w+):(\d+): (.+)$/.exec(line);
-    if (line.startsWith("!") || (inline && own(inline[1] ?? ""))) {
+    if (line.startsWith("!") || inline) {
       const raw = (inline ? (inline[3] ?? "") : line.slice(1)).trim();
       const block: string[] = [];
       let where: RegExpExecArray | null = null;
@@ -189,11 +189,20 @@ export function parseLatexLog(
         }
       }
       if (/==> Fatal error|^Emergency stop/.test(raw) && problems.length) continue;
-      const number = where ? Number(where[1]) : inline ? Number(inline[2]) : undefined;
+      // An error inside a package counts for the project file that was being read, without a line.
+      const inlineFile = inline ? own(inline[1] ?? "") : undefined;
+      const inPackage = inline !== null && inlineFile === undefined;
+      const number = inPackage
+        ? undefined
+        : where
+          ? Number(where[1])
+          : inline
+            ? Number(inline[2])
+            : undefined;
       const shown = (where?.[2] ?? "").replace(/^\.\.\./, "").trim();
       const fits = (file: string) =>
         number !== undefined && (lineText(file, number)?.includes(shown) ?? false);
-      let file = inline ? own(inline[1] ?? "") : own(current() ?? "");
+      let file = inlineFile ?? own(current() ?? "");
       // Brackets in the log can mislead; the quoted source text settles which file it is.
       if (!inline && shown.length > 1 && !(file && fits(file)))
         file = [main, ...sources.keys()].find(fits) ?? file;
@@ -202,7 +211,8 @@ export function parseLatexLog(
       add("error", raw, file, number, command);
       continue;
     }
-    const warning = /^LaTeX Warning: (Citation|Reference) .* on input line (\d+)/.exec(line);
+    const warning =
+      /^(?:LaTeX|Package natbib) Warning: (Citation|Reference) .* on input line (\d+)/.exec(line);
     if (warning) {
       add("warning", line, own(current() ?? ""), Number(warning[2]));
       continue;

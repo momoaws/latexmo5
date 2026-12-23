@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPdfRequest, pickCompiler, syncPreamble, takeSyncTex } from "../services/pdf";
+import { buildPdfRequest, pickCompiler, syncPreamble, takeRecords } from "../services/pdf";
 import { parseLatexLog, repairPrompt } from "../services/latex-log";
 import { areaOf, parseSyncTex, sourceAt } from "../services/synctex";
 import { currentLine } from "../components/studio/useRealPdf";
@@ -61,15 +61,15 @@ describe("SyncTeX", () => {
     const pdf = bytes(
       `%PDF-1.5\n9 0 obj\n<<\n/LXSyncTeX true\n/Length ${record.length}      \n>>\nstream\n${record}\nendstream\nendobj\n%%EOF`,
     );
-    const result = await takeSyncTex(pdf);
-    expect(result.text).toBe("Input:1:/tmp/job/geheim.tex");
+    const result = await takeRecords(pdf);
+    expect(result.sync).toBe("Input:1:/tmp/job/geheim.tex");
     expect(result.pdf.length).toBe(pdf.length);
     expect(Buffer.from(result.pdf).toString("latin1")).not.toContain(record);
   });
 
   it("returns a PDF without a record unchanged", async () => {
     const pdf = bytes("%PDF-1.5\n%%EOF");
-    expect(await takeSyncTex(pdf)).toEqual({ pdf, text: null });
+    expect(await takeRecords(pdf)).toEqual({ pdf, sync: null, log: "" });
   });
 
   // Two typeset lines: one from main.tex, one from a chapter. 65781.76 units are one point.
@@ -142,6 +142,19 @@ describe("LaTeX-Fehler", () => {
     const log =
       "(./__main_document__.tex (./chapters/a.tex :-) )\n! Undefined control sequence.\nl.2 Ein \\textbff\n                {Wort} mehr.\n";
     expect(parseLatexLog(log, files, "main.tex")[0]?.file).toBe("chapters/a.tex");
+  });
+
+  it("reads the file:line: style of the service, also for errors inside packages", () => {
+    const own =
+      "(./__main_document__.tex (./chapters/a.tex\n./chapters/a.tex:2: Undefined control sequence.\nl.2 Ein \\textbff\n                {Wort} mehr.\n)";
+    expect(parseLatexLog(own, files, "main.tex")).toMatchObject([
+      { file: "chapters/a.tex", line: 2, severity: "error" },
+    ]);
+    const foreign =
+      "(./__main_document__.tex (/usr/share/x.sty\n/usr/share/x.sty:40: Package x Error: Falsche Option.\n\nl.40 \\x\n";
+    const [problem] = parseLatexLog(foreign, files, "main.tex");
+    expect(problem).toMatchObject({ file: "main.tex", raw: "Package x Error: Falsche Option." });
+    expect(problem?.line).toBeUndefined();
   });
 
   it("points a missing package at the line that loads it", () => {

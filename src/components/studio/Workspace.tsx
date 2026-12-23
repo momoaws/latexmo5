@@ -618,7 +618,7 @@ export default function Workspace() {
   // The marks in the editor outlive a render, so their buttons always call the newest version.
   const fixRef = useRef(fixProblems);
   fixRef.current = fixProblems;
-  const pdfProblems = pdf.failure?.problems;
+  const pdfProblems = pdf.report?.problems;
   const errorMarks = useMemo<ErrorMark[]>(
     () =>
       (pdfProblems ?? []).flatMap((problem) => {
@@ -774,7 +774,7 @@ export default function Workspace() {
         synced: Boolean(pdf.built?.sync),
         current: pdf.current,
         busy: pdf.busy,
-        failure: pdf.failure,
+        report: pdf.report,
         focus: pdf.focus,
         onPick: (at) => {
           const location = pdf.locate(at);

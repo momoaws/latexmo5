@@ -9,7 +9,13 @@ import type { SourceLocation } from "./PreviewPane";
 
 type Files = Record<string, string>;
 type Built = RealPdf & { files: Files };
-type Failure = { message: string; log: string; problems: LatexProblem[] };
+/** What the last run reported: `failed` when it brought no new PDF. */
+export type PdfReport = {
+  failed: boolean;
+  message: string;
+  log: string;
+  problems: LatexProblem[];
+};
 export type PreviewMode = "draft" | "pdf";
 export type PdfFocus = SyncArea & { nonce: number };
 
@@ -24,7 +30,7 @@ export function useRealPdf(filesRef: RefObject<Files>, files: Files) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [built, setBuilt] = useState<Built | null>(null);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [report, setReport] = useState<PdfReport | null>(null);
   const [focus, setFocus] = useState<PdfFocus | null>(null);
   const running = useRef<AbortController | null>(null);
   const afterConsent = useRef<(pdf: Built) => void>(() => undefined);
@@ -46,14 +52,25 @@ export function useRealPdf(filesRef: RefObject<Files>, files: Files) {
       try {
         const next = { ...(await compilePdf(source, run.signal)), files: source };
         if (run.signal.aborted) return;
+        const problems = parseLatexLog(next.log, source, findMainFile(source));
+        const errors = problems.some((problem) => problem.severity === "error");
         setBuilt(next);
-        setFailure(null);
+        setReport({
+          failed: false,
+          message: errors
+            ? "LaTeX hat trotz Fehlern ein PDF erstellt. Es kann unvollständig sein."
+            : "LaTeX hat das PDF ohne Fehler erstellt.",
+          log: next.log,
+          problems,
+        });
+        if (errors) toast.warning("PDF erstellt, aber LaTeX hat Fehler gemeldet");
         done(next);
       } catch (error) {
         if (run.signal.aborted) return;
         const log = error instanceof PdfError ? error.log : "";
         const problems = parseLatexLog(log, source, findMainFile(source));
-        setFailure({
+        setReport({
+          failed: true,
           message:
             error instanceof PdfError ? error.message : "Das PDF konnte nicht erstellt werden.",
           log,
@@ -80,14 +97,14 @@ export function useRealPdf(filesRef: RefObject<Files>, files: Files) {
     busy,
     asking,
     built,
-    failure,
+    report,
     focus,
     /** Whether the shown PDF still matches the text. */
     current,
     compile,
     show(next: PreviewMode) {
       setMode(next);
-      if (next === "pdf" && !built && !failure && !busy) void compile();
+      if (next === "pdf" && !built && !report && !busy) void compile();
     },
     agree() {
       savePdfConsent();
@@ -105,7 +122,7 @@ export function useRealPdf(filesRef: RefObject<Files>, files: Files) {
       setBusy(false);
       setAsking(false);
       setBuilt(null);
-      setFailure(null);
+      setReport(null);
       setFocus(null);
       setMode("draft");
     }, []),
