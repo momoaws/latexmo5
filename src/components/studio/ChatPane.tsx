@@ -210,6 +210,14 @@ export function ChatPane(p: {
               Ich unterstütze dich bei Argumentation, Methodik und LaTeX — vom ersten Gedanken bis
               zum fertigen Paper.
             </p>
+            {!p.apiReady && (
+              <div className="ai-start">
+                <p>Die KI läuft mit deinem eigenen Zugang. Einen kostenlosen hast du in drei Schritten.</p>
+                <button className="primary-button" onClick={p.onSettings}>
+                  KI kostenlos einrichten
+                </button>
+              </div>
+            )}
             {p.example && (
               <DiffCard
                 diff={p.example}

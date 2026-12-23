@@ -28,6 +28,11 @@ export function PdfConsentDialog(p: {
             {PDF_SERVICE.location === "eu"
               ? "Er verarbeitet die Daten in der EU."
               : "Der Dienst gehört nicht zu dieser App; wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht geprüft."}{" "}
+            {PDF_SERVICE.location !== "eu" && (
+              <strong>
+                Vertrauliche Arbeiten, etwa mit Sperrvermerk, bitte nicht damit übersetzen.
+              </strong>
+            )}{" "}
             Chatverlauf, Konto und KI-Schlüssel werden nicht übertragen.{" "}
             <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
           </DialogDescription>

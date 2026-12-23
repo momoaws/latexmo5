@@ -19,11 +19,21 @@ type Provider = {
   /** Where a visitor creates their own key. */
   keyUrl: string;
   note: string;
+  /** What a key costs and which terms matter before using it; only what the provider states. */
+  access?: string;
+  /** Model picked for a new key when the provider lists it; otherwise the fastest one. */
+  starter?: string;
   /** OpenAI-compatible endpoint; Gemini uses its own API. */
   base?: string;
 };
 
 export const PROVIDER_IDS: ProviderId[] = ["groq", "cerebras", "gemini", "openrouter", "mistral", "deepseek"];
+
+/**
+ * The provider the guide for newcomers leads to. Not Gemini: Google's terms allow apps for people
+ * in the EU, Switzerland and the UK only with paid access. Checked on 23 December 2026.
+ */
+export const FREE_START: ProviderId = "groq";
 
 export const PROVIDERS: Record<ProviderId, Provider> = {
   groq: {
@@ -31,6 +41,8 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     company: "Groq",
     keyUrl: "https://console.groq.com/keys",
     note: "Sehr schnelle Antworten mit offenen Modellen.",
+    access: "Kostenloser Zugang mit Tageslimit.",
+    starter: "openai/gpt-oss-120b",
     base: "https://api.groq.com/openai/v1",
   },
   cerebras: {
@@ -38,6 +50,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     company: "Cerebras",
     keyUrl: "https://cloud.cerebras.ai",
     note: "Sehr schnelle Antworten mit offenen Modellen.",
+    access: "Nur Startguthaben für 30 Tage, Zahlungsmittel nötig.",
     base: "https://api.cerebras.ai/v1",
   },
   gemini: {
@@ -45,12 +58,15 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     company: "Google Gemini",
     keyUrl: "https://aistudio.google.com/apikey",
     note: "Googles Modelle, auch für angehängte Bilder.",
+    access:
+      "In der EU, der Schweiz und Großbritannien erlaubt Google die Nutzung in Apps wie dieser nur mit bezahltem Zugang.",
   },
   openrouter: {
     label: "OpenRouter",
     company: "OpenRouter",
     keyUrl: "https://openrouter.ai/settings/keys",
     note: "Viele Modelle verschiedener Hersteller; hier werden nur die kostenlosen gelistet.",
+    access: "Ohne Guthaben 50 Anfragen am Tag.",
     base: "https://openrouter.ai/api/v1",
   },
   mistral: {
@@ -58,6 +74,8 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     company: "Mistral AI",
     keyUrl: "https://console.mistral.ai/api-keys",
     note: "Europäische Modelle von Mistral.",
+    access:
+      "Kostenloser Testzugang mit bestätigter Telefonnummer. Mistral darf mit diesen Anfragen trainieren.",
     base: "https://api.mistral.ai/v1",
   },
   deepseek: {
@@ -102,6 +120,12 @@ export function chatModels(provider: ProviderId, entries: ModelEntry[]): string[
     .map((entry) => entry.id)
     .filter((id, index, list) => list.indexOf(id) === index)
     .sort((a, b) => speed(b) - speed(a) || b.localeCompare(a, undefined, { numeric: true }));
+}
+
+/** The model a new key starts with. */
+export function firstModel(provider: ProviderId, models: string[]): string {
+  const starter = PROVIDERS[provider].starter;
+  return starter && models.includes(starter) ? starter : (models[0] ?? "");
 }
 
 export async function fetchModels(provider: ProviderId, apiKey: string): Promise<string[]> {
