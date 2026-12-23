@@ -1188,12 +1188,6 @@ button:not([class]) {
   position: relative;
   margin: 20px 0;
 }
-.paper-equation > span {
-  position: absolute;
-  right: 0;
-  top: 15px;
-  font-size: 12px;
-}
 .paper-equation .katex {
   font-size: 1.15em;
 }
