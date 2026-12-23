@@ -2,7 +2,7 @@
 // browser. Only files of the app itself are kept. Requests to other services, server functions,
 // sign-in links and project data never go through this cache.
 const CACHE = "latex-studio-app";
-const PAGES = ["/", "/umzug", "/datenschutz"];
+const PAGES = ["/", "/studio", "/umzug", "/datenschutz"];
 const PAGE_WAIT = 6000;
 
 self.addEventListener("install", () => self.skipWaiting());
