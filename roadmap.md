@@ -79,3 +79,12 @@
 - [x] Seite „Wohin gehen meine Daten?“ unter /datenschutz.
 - [ ] EU-Compiler: sobald er belegt ist, `PDF_SERVICE.location` auf "eu" setzen; Seite und Einwilligung werben dann damit.
 - [ ] Rechtliche Datenschutzerklärung und Impressum (brauchen Angaben des Betreibers).
+
+## KI-Schreibfluss
+
+- [x] Zeilengenaue Änderungsansicht über mehrere Dateien, jede Stelle einzeln übernehmbar oder zurücknehmbar; wahlweise „Direkt einsetzen“ oder „Erst prüfen“.
+- [x] Automatischer Kontext aus \input-Kapiteln, \ref-Zielen, Gliederung und .bib; lange Arbeiten gehen in passenden Abschnitten statt ganz mit.
+- [x] KI-Aktionen am markierten Text und per ⌘K/Strg+K: umschreiben, kürzen, akademischer, DE↔EN, Beleg suchen, TikZ, Tabelle.
+- [x] Bild oder Skizze in LaTeX/TikZ umwandeln (braucht ein Modell mit Bildverständnis).
+- [x] Neue \cite-Schlüssel gegen .bib, Crossref, arXiv und PubMed prüfen; fehlende Schlüssel sind im Editor unterstrichen.
+- [ ] Mit echten KI-Schlüsseln und echten Skizzen ausprobieren (bisher nur mit simulierten Antworten im Browser geprüft).

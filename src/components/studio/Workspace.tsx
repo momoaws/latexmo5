@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Cloud,
@@ -17,7 +17,7 @@ import {
 import { EditorView } from "@codemirror/view";
 import { Toaster, toast } from "sonner";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { EditorPane } from "./EditorPane";
+import { EditorPane, acceptLatex } from "./EditorPane";
 import { PreviewPane, type SourceLocation } from "./PreviewPane";
 import { Sidebar, StudioLogo } from "./Sidebar";
 import { ChatPane } from "./ChatPane";
@@ -65,9 +65,22 @@ import {
   type ProposedDiff,
   type ImageInput,
 } from "@/services/gemini";
-import { PROVIDERS, streamChat } from "@/services/ai";
+import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai";
+import { buildContext, contextBudget } from "@/services/ai-context";
+import { planChanges, setHunk, type Hunk } from "@/services/changes";
+import {
+  addSource,
+  bibFile,
+  newSources,
+  projectBib,
+  removeCitation,
+  verifySource,
+  type CiteCheck,
+} from "@/services/cite-guard";
+import { preparePreamble } from "@/services/inline-actions";
+import { SketchDialog } from "./SketchDialog";
 import { supabase } from "@/integrations/supabase/client";
-import { mergeBib, toBibTex, type LiteratureResult } from "@/services/citations";
+import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
 import {
   clearPendingImport,
@@ -83,10 +96,12 @@ import {
   distrustCloudLink,
   loadCloudLink,
   loadAiConfig,
+  loadAiPrefs,
   loadLayout,
   loadStoredAssets,
   loadWorkspace,
   saveAiConfig,
+  saveAiPrefs,
   saveLayout,
   saveWorkspace,
   storeAssets,
@@ -175,6 +190,11 @@ export default function Workspace() {
   const [selected, setSelected] = useState("");
   const [chatSelection, setChatSelection] = useState("");
   const [context, setContext] = useState(["main.tex", "references.bib"]);
+  const [prefs, setPrefs] = useState(loadAiPrefs);
+  useEffect(() => saveAiPrefs(prefs), [prefs]);
+  /** Files that take priority while the assistant picks its own context. */
+  const [pinned, setPinned] = useState<string[]>([]);
+  const [checking, setChecking] = useState(false);
   const [mode, setMode] = useState(saved?.mode ?? DEFAULT_MODE);
   const [messages, setMessages] = useState<Message[]>(saved?.messages ?? []);
   const [busy, setBusy] = useState(false);
@@ -690,6 +710,7 @@ export default function Workspace() {
 
   const commit = (next: Record<string, string>): boolean => {
     if (!updateFiles(next)) return false;
+    if (next[active] === undefined) setActive(findMainFile(next));
     setCompiled(build(next));
     setDirty(false);
     return true;
@@ -721,26 +742,128 @@ export default function Workspace() {
     }
   };
 
-  /** Puts every edit of a finished answer into the files; the ones that do not fit stay as cards. */
-  const applyAll = (diffs: ProposedDiff[]) => {
-    if (!diffs.length) return;
-    let next = working();
-    let done = 0;
-    for (const diff of diffs) {
+  /**
+   * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
+   * and looks up every source the answer brings in.
+   */
+  const finish = (history: Message[], content: string) => {
+    const { diffs, sources, text } = parseAssistant(content);
+    const before = working();
+    const plan = planChanges(before, diffs);
+    const answer: Message = {
+      role: "assistant",
+      content,
+      ...(plan.hunks.length ? { changes: plan.hunks } : {}),
+      ...(plan.failed.length ? { failed: plan.failed.map((diff) => diffs.indexOf(diff)) } : {}),
+    };
+    setMessages([...history, answer]);
+    const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
+    const done = plan.hunks.length === 1 ? "1 Änderung eingesetzt" : `${plan.hunks.length} Änderungen eingesetzt`;
+    if (plan.failed.length)
+      toast.warning(
+        `${placed ? `${done}. ` : ""}${plan.failed.length} von ${diffs.length} Vorschlägen passten nicht zur Datei und stehen noch im Chat.`,
+      );
+    else if (placed) toast.success(done);
+    const claims = newSources(
+      before,
+      [...diffs.map((diff) => ({ file: diff.file, text: diff.replacement })), { file: "", text }],
+      sources,
+    ).slice(0, 12);
+    if (!claims.length) return;
+    setChecking(true);
+    void Promise.all(claims.map((claim) => verifySource(claim)))
+      .then((checks) => {
+        setMessages((all) =>
+          all.map((m) => (m.role === "assistant" && m.content === content ? { ...m, checks } : m)),
+        );
+        const doubtful = checks.filter((check) => check.status !== "bestätigt").length;
+        if (doubtful)
+          toast.warning(
+            doubtful === 1 ? "Eine neue Quelle ist nicht bestätigt." : `${doubtful} neue Quellen sind nicht bestätigt.`,
+          );
+      })
+      .finally(() => setChecking(false));
+  };
+
+  // The answer arrives long after the question: by then the project may be in another mode.
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+
+  const setHunks = (hunks: Hunk[], applied: boolean) => {
+    const before = working();
+    let next = before;
+    let failed = 0;
+    for (const hunk of hunks) {
       try {
-        next = applyDiff(next, diff);
-        done += 1;
+        next = setHunk(next, hunk, applied);
       } catch {
-        /* Stays visible as a proposal the user can retry. */
+        failed++;
       }
     }
-    if (done && !commit(next)) return;
-    if (done === diffs.length)
-      toast.success(done === 1 ? "Änderung automatisch eingesetzt" : `${done} Änderungen automatisch eingesetzt`);
-    else
-      toast.warning(
-        `${diffs.length - done} von ${diffs.length} Änderungen passten nicht zur Datei und wurden nicht eingesetzt.`,
-      );
+    if (next !== before && !commit(next)) return;
+    if (failed) toast.error("Eine Stelle wurde inzwischen bearbeitet und blieb unverändert.");
+  };
+
+  /** Adds a found source, or returns the key it already has in the project. Empty when it could not be added. */
+  const citeSource = (item: LiteratureResult): string => {
+    const current = working();
+    const bib = projectBib(current);
+    const existing = parseBib(bib).find((entry) => {
+      const doi = entry.fields["doi"]?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").toLowerCase();
+      if (doi && item.doi) return doi === item.doi.toLowerCase();
+      return entry.fields["year"] === item.year && titleSimilarity(entry.fields["title"] ?? "", item.title) === 1;
+    });
+    if (existing) return existing.key;
+    const name = bibFile(current);
+    const { key, entry } = toBibTex(item, bib);
+    const old = (current[name] ?? "").trimEnd();
+    return updateFiles({ ...current, [name]: `${old}${old ? "\n\n" : ""}${entry}\n` }) ? key : "";
+  };
+
+  const patchFile = (file: string, at: number, insert: string): boolean => {
+    const current = working();
+    const source = current[file] ?? "";
+    return updateFiles({ ...current, [file]: source.slice(0, at) + insert + source.slice(at) });
+  };
+
+  /** Puts generated LaTeX at the cursor, or at the end of the document when no .tex file is open. */
+  const insertLatex = (latex: string) => {
+    const view = editor.current;
+    if (locked) {
+      updateFiles(working());
+      return;
+    }
+    if (active.endsWith(".tex") && editorVisible && view) {
+      const at = view.state.selection.main.head;
+      acceptLatex(view, active, working(), { from: at, to: at }, latex, patchFile);
+    } else {
+      const pre = preparePreamble(working(), latex);
+      if (pre.insert) patchFile(pre.file, pre.at, pre.insert);
+      const target = active.endsWith(".tex") ? active : pre.file;
+      const source = working()[target] ?? "";
+      const end = source.lastIndexOf("\\end{document}");
+      const position = end >= 0 ? end : source.length;
+      patchFile(target, position, `${position && source[position - 1] !== "\n" ? "\n" : ""}${pre.snippet}\n`);
+      pendingJump.current = { file: target, line: source.slice(0, position).split("\n").length };
+      onFile(target);
+    }
+    toast.success("LaTeX-Code eingefügt");
+  };
+
+  const contextFor = (question: string, budget: number) => {
+    const view = editor.current;
+    const line =
+      view && editorVisible && active.endsWith(".tex")
+        ? view.state.doc.lineAt(view.state.selection.main.head).number
+        : undefined;
+    return buildContext(working(), {
+      active,
+      ...(line ? { line } : {}),
+      question,
+      budget,
+      pinned: prefs.autoContext ? pinned : context,
+      only: !prefs.autoContext,
+    });
   };
 
   const openLiterature = (query: string) => {
@@ -776,11 +899,6 @@ export default function Workspace() {
       const request = {
         mode,
         messages: history,
-        files: Object.fromEntries(
-          context
-            .filter((name) => shown[name] !== undefined)
-            .map((name) => [name, shown[name] ?? ""]),
-        ),
         image,
         signal: controller.signal,
         onToken: (content: string) => {
@@ -788,10 +906,13 @@ export default function Workspace() {
           if (!frame) frame = window.requestAnimationFrame(show);
         },
       };
-      await streamChat({ ...request, provider, apiKey, model });
+      const asked = history.filter((m) => m.role === "user").slice(-2);
+      const question = asked.map((m) => m.content).join("\n");
+      await streamWithContext({ ...request, provider, apiKey, model }, (budget) =>
+        contextFor(question, budget),
+      );
       if (frame) window.cancelAnimationFrame(frame);
-      show();
-      applyAll(parseAssistant(latest).diffs);
+      finishRef.current(history, latest);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();
@@ -1009,15 +1130,30 @@ export default function Workspace() {
             }
           : undefined
       }
+      files={shown}
+      aiReady={Boolean(apiKey && model)}
+      onAsk={(request) => askOnce({ ...request, provider, apiKey, model })}
+      onAiSettings={() => setDialog("settings")}
+      onCite={citeSource}
+      onPatch={patchFile}
     />
   );
 
+  // Shown under the chat: what a question asked right now would send along.
+  const settledFiles = useDeferredValue(shown);
+  const autoContext = useMemo(
+    () =>
+      prefs.autoContext
+        ? buildContext(settledFiles, { active, question: "", budget: contextBudget(provider), pinned })
+        : null,
+    [prefs.autoContext, settledFiles, active, provider, pinned],
+  );
   const chatPane = (
     <ChatPane
       files={shown}
-      context={context}
+      context={prefs.autoContext ? pinned : context}
       onContext={(name) =>
-        setContext((prev) =>
+        (prefs.autoContext ? setPinned : setContext)((prev) =>
           prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name],
         )
       }
@@ -1035,6 +1171,22 @@ export default function Workspace() {
       apiReady={Boolean(apiKey && model)}
       onSettings={() => setDialog("settings")}
       selection={chatSelection}
+      auto={autoContext}
+      onAuto={(on) => setPrefs({ ...prefs, autoContext: on })}
+      reviewFirst={prefs.reviewFirst}
+      onReviewFirst={(on) => setPrefs({ ...prefs, reviewFirst: on })}
+      onSetHunks={setHunks}
+      onJump={(file, line) => jumpTo({ file, line })}
+      checking={checking}
+      onAddSource={(check: CiteCheck) => {
+        if (!check.record) return;
+        if (commit(addSource(working(), check.key, check.record)))
+          toast.success(`Quelle ${check.key} steht jetzt in der .bib-Datei`);
+      }}
+      onRemoveCite={(key) => {
+        if (commit(removeCitation(working(), key)))
+          toast.success(`Beleg ${key} entfernt`);
+      }}
     />
   );
 
@@ -1326,7 +1478,7 @@ export default function Workspace() {
         )}
       </main>
       <StudioDialogs
-        dialog={dialog}
+        dialog={dialog === "sketch" ? null : dialog}
         onClose={() => setDialog(null)}
         files={files}
         document={compiled}
@@ -1483,6 +1635,15 @@ export default function Workspace() {
         }}
         onDeleteProject={(id) => void cloud.remove(id)}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
+      />
+      <SketchDialog
+        open={dialog === "sketch"}
+        onClose={() => setDialog((current) => (current === "sketch" ? null : current))}
+        ready={Boolean(apiKey && model)}
+        company={PROVIDERS[provider].company}
+        onSettings={() => setDialog("settings")}
+        onAsk={(request) => askOnce({ ...request, provider, apiKey, model })}
+        onInsert={insertLatex}
       />
       <CollabPanel
         view={collabView}

@@ -29,6 +29,10 @@ import {
   type ProposedDiff,
   type ImageInput,
 } from "@/services/gemini";
+import { ChangeReview, CiteChecks } from "./ChangeReview";
+import { bibFile, projectBib, type CiteCheck } from "@/services/cite-guard";
+import type { Hunk } from "@/services/changes";
+import type { ContextPart } from "@/services/ai-context";
 export function DiffCard({
   diff,
   bib,
@@ -142,8 +146,22 @@ export function ChatPane(p: {
   apiReady: boolean;
   onSettings: () => void;
   selection: string;
+  /** Sections the assistant picks by itself; null while the visitor picks files. */
+  auto: { parts: ContextPart[]; omitted: number; bibEntries: number } | null;
+  onAuto: (on: boolean) => void;
+  reviewFirst: boolean;
+  onReviewFirst: (on: boolean) => void;
+  onSetHunks: (hunks: Hunk[], applied: boolean) => void;
+  onJump: (file: string, line: number) => void;
+  /** The sources of the newest answer are being looked up. */
+  checking: boolean;
+  onAddSource: (check: CiteCheck) => void;
+  onRemoveCite: (key: string) => void;
 }) {
   const [input, setInput] = useState("");
+  const [showParts, setShowParts] = useState(false);
+  const bib = projectBib(p.files);
+  const autoFiles = new Set(p.auto?.parts.map((part) => part.file));
   const [image, setImage] = useState<ImageInput | null>(null);
   const [imageName, setImageName] = useState("");
   const [uploadError, setUploadError] = useState("");
@@ -195,7 +213,7 @@ export function ChatPane(p: {
             {p.example && (
               <DiffCard
                 diff={p.example}
-                bib={p.files["references.bib"] ?? ""}
+                bib={bib}
                 files={p.files}
                 onApply={p.onApply}
                 onRevert={p.onRevert}
@@ -233,20 +251,49 @@ export function ChatPane(p: {
                   )}
                 </div>
                 <div className="message-text">
-                  {parsed.text || (p.busy ? "Denkt …" : "Keine Antwort.")}
+                  {parsed.text ||
+                    (p.busy && index === p.messages.length - 1
+                      ? "Denkt …"
+                      : parsed.diffs.length
+                        ? "Hier sind die Änderungen."
+                        : "Keine Antwort.")}
                   {p.busy && index === p.messages.length - 1 && <span className="stream-cursor" />}
                 </div>
-                {parsed.diffs.map((d, i) => (
+                {m.changes && m.changes.length > 0 && (
+                  <ChangeReview
+                    hunks={m.changes}
+                    files={p.files}
+                    onSet={p.onSetHunks}
+                    onJump={p.onJump}
+                  />
+                )}
+                {parsed.diffs.map((d, i) => m.changes && !m.failed?.includes(i) ? null : (
                   <DiffCard
                     key={`${index}-${i}`}
                     diff={d}
-                    bib={p.files["references.bib"] ?? ""}
+                    bib={bib}
                     files={p.files}
                     onApply={p.onApply}
                     onRevert={p.onRevert}
                     onCrossref={p.onCrossref}
                   />
                 ))}
+                {parsed.incomplete && !(p.busy && index === p.messages.length - 1) && (
+                  <p className="inline-warning">
+                    Die Antwort wurde zu lang und bricht mitten in einer Änderung ab. Bitte um einen kleineren
+                    Schritt.
+                  </p>
+                )}
+                {(m.checks || (p.checking && index === p.messages.length - 1)) && (
+                  <CiteChecks
+                    checks={m.checks ?? []}
+                    busy={p.checking && index === p.messages.length - 1}
+                    files={p.files}
+                    onAdd={p.onAddSource}
+                    onRemove={p.onRemoveCite}
+                    onSearch={p.onCrossref}
+                  />
+                )}
                 {!p.busy && parsed.suggestions.length > 0 && (
                   <div className="followup-chips">
                     {parsed.suggestions.map((s) => (
@@ -265,21 +312,63 @@ export function ChatPane(p: {
       <div className="chat-composer-area">
         <div className="context-row">
           <span>Kontext</span>
+          <button
+            className={p.auto ? "context-pill active" : "context-pill"}
+            aria-pressed={Boolean(p.auto)}
+            title="Die KI liest passende Abschnitte, Labels, Gliederung und Literatur von selbst mit"
+            onClick={() => p.onAuto(!p.auto)}
+          >
+            <Sparkles size={10} />
+            Automatisch
+          </button>
           {Object.keys(p.files)
             .filter((f) => /\.(tex|bib)$/.test(f))
             .map((name) => (
               <button
                 key={name}
-                className={p.context.includes(name) ? "context-pill active" : "context-pill"}
+                className={
+                  p.context.includes(name)
+                    ? "context-pill active"
+                    : autoFiles.has(name) || (p.auto && name.endsWith(".bib"))
+                      ? "context-pill included"
+                      : "context-pill"
+                }
                 onClick={() => p.onContext(name)}
                 aria-pressed={p.context.includes(name)}
+                title={p.auto ? "Anklicken, damit diese Datei Vorrang hat" : undefined}
               >
                 <FileCode2 size={10} />
                 {name.split("/").pop()}
                 {p.context.includes(name) ? <Check size={10} /> : <Plus size={10} />}
               </button>
             ))}
+          {p.auto && (
+            <button className="context-more" aria-expanded={showParts} onClick={() => setShowParts(!showParts)}>
+              {p.auto.omitted
+                ? `${p.auto.parts.length} Ausschnitte, ${p.auto.omitted} Abschnitte nur als Gliederung`
+                : "Ganzes Projekt"}
+              {showParts ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+            </button>
+          )}
         </div>
+        {p.auto && showParts && (
+          <ul className="context-parts">
+            {p.auto.parts.map((part) => (
+              <li key={`${part.file}:${part.from}`}>
+                <button onClick={() => p.onJump(part.file, part.from)}>
+                  {part.file}
+                  {part.whole ? "" : ` · Zeilen ${part.from}–${part.to}`}
+                  {!part.whole && part.title ? ` · ${part.title}` : ""}
+                </button>
+              </li>
+            ))}
+            {p.auto.bibEntries > 0 && (
+              <li>
+                {bibFile(p.files)} · {p.auto.bibEntries === 1 ? "1 Quelle" : `${p.auto.bibEntries} Quellen`}
+              </li>
+            )}
+          </ul>
+        )}
         <div className="chat-composer">
           {image && (
             <div className="image-attachment">
@@ -319,6 +408,15 @@ export function ChatPane(p: {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            <button
+              className="mode-button"
+              aria-pressed={p.reviewFirst}
+              title="Umschalten, ob Änderungen sofort ins Dokument gehen"
+              onClick={() => p.onReviewFirst(!p.reviewFirst)}
+            >
+              {p.reviewFirst ? <ShieldAlert size={11} /> : <Check size={11} />}
+              {p.reviewFirst ? "Erst prüfen" : "Direkt einsetzen"}
+            </button>
             <span className="status-spacer" />
             <button
               className="icon-button"
@@ -345,7 +443,9 @@ export function ChatPane(p: {
           </div>
         </div>
         <div className="chat-disclaimer">
-          {uploadError || "Änderungen setzt die KI direkt ein – mit „Rückgängig“ nimmst du sie zurück."}
+          {uploadError || (p.reviewFirst
+              ? "Änderungen warten im Chat, bis du sie übernimmst."
+              : "Änderungen setzt die KI direkt ein. Jede einzelne lässt sich im Chat zurücknehmen.")}
         </div>
         <input
           type="file"

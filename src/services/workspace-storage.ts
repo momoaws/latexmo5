@@ -219,6 +219,32 @@ export function saveLayout(layout: SavedLayout): void {
   }
 }
 
+/** How the assistant works with the project: what it reads and when its edits go in. */
+export type AiPrefs = { autoContext: boolean; reviewFirst: boolean };
+const AI_PREFS_STORAGE_KEY = "latex-studio-ai-prefs";
+
+export function loadAiPrefs(): AiPrefs {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(AI_PREFS_STORAGE_KEY) ?? "{}");
+    if (isRecord(parsed))
+      return {
+        autoContext: parsed["autoContext"] !== false,
+        reviewFirst: parsed["reviewFirst"] === true,
+      };
+  } catch {
+    /* The defaults work without storage. */
+  }
+  return { autoContext: true, reviewFirst: false };
+}
+
+export function saveAiPrefs(prefs: AiPrefs): void {
+  try {
+    localStorage.setItem(AI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    /* The choice still holds for this visit. */
+  }
+}
+
 export type AiConfig = {
   /** The provider in use; it answers only once the visitor has put in a key for it. */
   provider: ProviderId;

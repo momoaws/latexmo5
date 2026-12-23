@@ -951,7 +951,9 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
       else if (/^(verbatim|lstlisting|minted)$/.test(name)) {
         const code = content.replace(/^\s*\[[^\]]*\]/, "").replace(/^(\{[^}]*\})?[ \t]*\n/, "");
         block = `<pre class="paper-code"${attrs(ctx, offset)}><code>${escapeHtml(code.replace(/\s+$/, ""))}</code></pre>`;
-      } else if (THEOREMS[name]) block = renderTheorem(ctx, env, content, offset);
+      } else if (name === "tikzpicture")
+        block = `<span class="paper-missing-image paper-print-only"${attrs(ctx, offset)}>TikZ-Grafik – erscheint im echten PDF</span>`;
+      else if (THEOREMS[name]) block = renderTheorem(ctx, env, content, offset);
       else if (name === "center")
         block = `<div class="paper-center">${renderBlocks(content, offset, ctx)}</div>`;
       else block = renderBlocks(content.replace(/^(\[[^\]]*\])/, (m) => " ".repeat(m.length)), offset, ctx);
