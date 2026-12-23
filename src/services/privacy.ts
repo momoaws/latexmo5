@@ -67,7 +67,7 @@ export const PDF_IN_EU = PDF_SERVICE.location === "eu";
 export const PDF_RECIPIENT: Recipient = {
   name: PDF_SERVICE.name,
   hosts: [new URL(PDF_SERVICE.url).hostname],
-  when: "Wenn du ein echtes PDF erstellst, nach deiner einmaligen Zustimmung",
+  when: "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung",
   what: "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind Chat, Konto und Schlüssel",
   place: PDF_IN_EU ? { kind: "eu", label: "EU" } : { kind: "unverified", label: "ungeprüft" },
   ...(PDF_IN_EU
@@ -146,6 +146,33 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
   },
 ];
 
+const GIT_WHEN =
+  "Nur wenn du ein Projekt mit einem Repository verbindest: beim Öffnen des Git-Fensters und bei jedem Abgleich";
+const GIT_WHAT =
+  "Dein Zugangsschlüssel für diesen Dienst und beim Abgleichen alle Projektdateien: Text, Literatur und Bilder, dazu deine Beschreibung der Änderung. Nicht dabei sind Chat und andere Schlüssel";
+
+/** Repositories the visitor connects; each gets data straight from the browser. */
+export const GIT_RECIPIENTS: Recipient[] = [
+  {
+    name: "GitHub",
+    hosts: ["api.github.com"],
+    when: GIT_WHEN,
+    what: GIT_WHAT,
+    place: { kind: "outside", label: "USA" },
+    note: "Wer dein Repository lesen darf, legst du bei GitHub fest. In einem öffentlichen Repository kann jeder die Arbeit lesen.",
+    source: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+  },
+  {
+    name: "GitLab",
+    hosts: ["gitlab.com"],
+    when: GIT_WHEN,
+    what: GIT_WHAT,
+    place: { kind: "outside", label: "USA" },
+    note: "Trägst du einen eigenen GitLab-Server ein, etwa den deiner Hochschule, gehen die Daten nur dorthin und nicht an gitlab.com.",
+    source: "https://about.gitlab.com/privacy/",
+  },
+];
+
 export const HOSTING_RECIPIENT: Recipient = {
   name: "Lovable (Auslieferung der App)",
   hosts: ["lovable.app"],
@@ -178,4 +205,5 @@ export const RECIPIENTS: Recipient[] = [
   PDF_RECIPIENT,
   ...AI_RECIPIENTS,
   ...LITERATURE_RECIPIENTS,
+  ...GIT_RECIPIENTS,
 ];

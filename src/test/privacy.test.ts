@@ -29,6 +29,8 @@ const LINKS = new Set([
   "dev.mendeley.com",
   "info.arxiv.org",
   "dl.acm.org",
+  // The page where a visitor creates an access token; data goes to api.github.com.
+  "github.com",
   "ctan.org",
   // Where people ask OpenAI for their Prism projects.
   "privacy.openai.com",

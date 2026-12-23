@@ -22,6 +22,7 @@ import {
 import type { CompiledDocument } from "@/services/compiler";
 import { canRepair, type LatexProblem } from "@/services/latex-log";
 import type { SyncPoint } from "@/services/synctex";
+import { checkCost } from "./PdfCheck";
 import { PDF_SERVICE, hasPdfConsent } from "@/services/pdf";
 import { PdfPages } from "./PdfPages";
 import type { PdfFocus, PdfReport, PreviewMode } from "./useRealPdf";
@@ -46,7 +47,9 @@ export type PdfView = {
   onPick: (at: SyncPoint) => void;
   onJump: (problem: LatexProblem) => void;
   onFix: (problems: LatexProblem[]) => void;
-  /** The AI is still answering. */
+  /** Lets the AI repair and typeset again until no error is left. */
+  onFixAll: () => void;
+  /** The AI is still at work. */
   fixing: boolean;
   onStop: () => void;
 };
@@ -238,8 +241,9 @@ export function PreviewPane({
               <FixButton
                 fixing={pdf.fixing}
                 onStop={pdf.onStop}
-                onFix={() => pdf.onFix(problems.filter((item) => item.severity === "error"))}
-                label={t("Alle Fehler von KI beheben lassen")}
+                onFix={pdf.onFixAll}
+                label={t("KI korrigiert, bis das PDF stimmt")}
+                title={checkCost()}
               />
             )}
             <button aria-label={t("Protokoll schließen")} onClick={() => setLogOpen(false)}>
@@ -458,12 +462,18 @@ export function PreviewPane({
   );
 }
 
-function FixButton(p: { fixing: boolean; onFix: () => void; onStop: () => void; label: string }) {
+function FixButton(p: {
+  fixing: boolean;
+  onFix: () => void;
+  onStop: () => void;
+  label: string;
+  title?: string;
+}) {
   return p.fixing ? (
     <button className="fix-button" onClick={p.onStop}>
       <Square size={10} />{t("KI arbeitet … stoppen")}</button>
   ) : (
-    <button className="fix-button" onClick={p.onFix}>
+    <button className="fix-button" title={p.title} onClick={p.onFix}>
       <Sparkles size={11} />
       {p.label}
     </button>

@@ -13,17 +13,14 @@ import {
   type RealPdf,
 } from "@/services/pdf";
 import { areaOf, sourceAt, type SyncArea, type SyncPoint } from "@/services/synctex";
+import type { RunResult } from "@/services/pdf-check";
 import type { SourceLocation } from "./PreviewPane";
 
 type Files = Record<string, string>;
 type Built = RealPdf & { files: Files };
 /** What the last run reported: `failed` when it brought no new PDF. */
-export type PdfReport = {
-  failed: boolean;
-  message: string;
-  log: string;
-  problems: LatexProblem[];
-};
+export type PdfReport = RunResult;
+export type PdfRun = PdfReport & { built: Built | null };
 export type PreviewMode = "draft" | "pdf";
 export type PdfFocus = SyncArea & { nonce: number };
 
@@ -31,6 +28,34 @@ const sameFiles = (a: Files, b: Files) => {
   const names = Object.keys(a);
   return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
 };
+
+/** One LaTeX run on the given files. Only stopping it throws; everything else is reported. */
+export async function typeset(files: Files, signal: AbortSignal): Promise<PdfRun> {
+  try {
+    const built = { ...(await compilePdf(files, signal)), files };
+    const problems = parseLatexLog(built.log, files, findMainFile(files));
+    return {
+      built,
+      failed: false,
+      message: problems.some((problem) => problem.severity === "error")
+        ? t("LaTeX hat trotz Fehlern ein PDF erstellt. Es kann unvollständig sein.")
+        : t("LaTeX hat das PDF ohne Fehler erstellt."),
+      log: built.log,
+      problems,
+    };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const log = error instanceof PdfError ? error.log : "";
+    return {
+      built: null,
+      failed: true,
+      message:
+        error instanceof PdfError ? error.message : t("Das PDF konnte nicht erstellt werden."),
+      log,
+      problems: parseLatexLog(log, files, findMainFile(files)),
+    };
+  }
+}
 
 /**
  * The real, typeset PDF of the open project: compiling, its errors and the way back to the source.
@@ -44,63 +69,58 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
   const [report, setReport] = useState<PdfReport | null>(null);
   const [focus, setFocus] = useState<PdfFocus | null>(null);
   const running = useRef<AbortController | null>(null);
-  const afterConsent = useRef<(pdf: Built) => void>(() => undefined);
+  const afterConsent = useRef<() => void>(() => undefined);
   useEffect(() => () => running.current?.abort(), []);
+
+  /** Goes on once the visitor has agreed that files leave the browser; asks the first time. */
+  const withConsent = useCallback((then: () => void) => {
+    if (hasPdfConsent()) {
+      then();
+      return;
+    }
+    afterConsent.current = then;
+    setAsking(true);
+  }, []);
+
+  /** Puts a finished run on show. */
+  const accept = useCallback(({ built: next, ...result }: PdfRun) => {
+    if (next) setBuilt(next);
+    else setMode("pdf");
+    setReport(result);
+  }, []);
 
   /** Typesets the project as it is now; `done` gets the finished PDF. */
   const compile = useCallback(
-    async (done: (pdf: Built) => void = () => undefined) => {
-      if (!hasPdfConsent()) {
-        afterConsent.current = done;
-        setAsking(true);
-        return;
-      }
-      running.current?.abort();
-      const run = new AbortController();
-      running.current = run;
-      const source = read.current();
-      setBusy(true);
-      try {
-        const next = { ...(await compilePdf(source, run.signal)), files: source };
-        if (run.signal.aborted) return;
-        const problems = parseLatexLog(next.log, source, findMainFile(source));
-        const errors = problems.some((problem) => problem.severity === "error");
-        setBuilt(next);
-        setReport({
-          failed: false,
-          message: errors
-            ? t("LaTeX hat trotz Fehlern ein PDF erstellt. Es kann unvollständig sein.")
-            : t("LaTeX hat das PDF ohne Fehler erstellt."),
-          log: next.log,
-          problems,
-        });
-        if (errors) toast.warning(t("PDF erstellt, aber LaTeX hat Fehler gemeldet"));
-        done(next);
-      } catch (error) {
-        if (run.signal.aborted) return;
-        const log = error instanceof PdfError ? error.log : "";
-        const problems = parseLatexLog(log, source, findMainFile(source));
-        setReport({
-          failed: true,
-          message:
-            error instanceof PdfError ? error.message : t("Das PDF konnte nicht erstellt werden."),
-          log,
-          problems,
-        });
-        setMode("pdf");
-        toast.error(
-          problems.length
-            ? t("LaTeX hat Fehler gemeldet")
-            : t("Das PDF konnte nicht erstellt werden"),
-        );
-      } finally {
-        if (running.current === run) {
-          running.current = null;
-          setBusy(false);
-        }
-      }
-    },
-    [read],
+    (done: (pdf: Built) => void = () => undefined) =>
+      withConsent(() => {
+        running.current?.abort();
+        const run = new AbortController();
+        running.current = run;
+        setBusy(true);
+        void typeset(read.current(), run.signal)
+          .then((result) => {
+            if (run.signal.aborted) return;
+            accept(result);
+            const errors = result.problems.some((problem) => problem.severity === "error");
+            if (!result.built)
+              toast.error(
+                result.problems.length
+                  ? t("LaTeX hat Fehler gemeldet")
+                  : t("Das PDF konnte nicht erstellt werden"),
+              );
+            else {
+              if (errors) toast.warning(t("PDF erstellt, aber LaTeX hat Fehler gemeldet"));
+              done(result.built);
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (running.current !== run) return;
+            running.current = null;
+            setBusy(false);
+          });
+      }),
+    [read, withConsent, accept],
   );
 
   const current = useMemo(() => built !== null && sameFiles(built.files, files), [built, files]);
@@ -115,14 +135,16 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
     /** Whether the shown PDF still matches the text. */
     current,
     compile,
+    withConsent,
+    accept,
     show(next: PreviewMode) {
       setMode(next);
-      if (next === "pdf" && !built && !report && !busy) void compile();
+      if (next === "pdf" && !built && !report && !busy) compile();
     },
     agree() {
       savePdfConsent();
       setAsking(false);
-      void compile(afterConsent.current);
+      afterConsent.current();
     },
     decline() {
       setAsking(false);

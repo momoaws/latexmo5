@@ -479,7 +479,6 @@ export const en: Record<string, string> = {
     "Create and download the real PDF (through the external service {0})",
   Protokoll: "Log",
   "{0} Fehler · {1} Warnungen": "{0} errors · {1} warnings",
-  "Alle Fehler von KI beheben lassen": "Let the AI fix all errors",
   "Protokoll schließen": "Close log",
   " Unten steht das letzte gelungene PDF.": " The last successful PDF is shown below.",
   "Von KI beheben lassen": "Let the AI fix it",
@@ -807,10 +806,6 @@ export const en: Record<string, string> = {
   "Ohne Konto bleibt deine Arbeit in deinem Browser, bis du selbst ein PDF erstellst oder die KI fragst. Hier steht, wer dann was bekommt.":
     "Without an account your work stays in your browser until you create a PDF or ask the AI yourself. This page says who then receives what.",
   "In deinem Browser": "In your browser",
-  "Projekt, Bilder, Chatverlauf und Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch ein nur lokal gespeichertes Projekt.":
-    "Project, images, chat history and settings are stored by this browser. The preview, the search in your files and the ZIP export run there too. Clearing the browser data also deletes a project that is only stored locally.",
-  "Deine API-Schlüssel und dein Zotero-Schlüssel bleiben ebenfalls hier. Sie gehen nur an den Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.":
-    "Your API keys and your Zotero key stay here as well. They only go to the provider they belong to, never to this app's server and never to the cloud.",
   "KI-Anfragen": "AI requests",
   "Es gibt keine eingebaute KI. Fragen gehen direkt aus deinem Browser an den Anbieter, dessen Schlüssel du eingetragen hast, und dort gelten dessen Bedingungen. Übertragen werden deine Frage, markierter Text, der jüngste Gesprächsverlauf, angehängte Bilder, der Schlüssel dieses Anbieters und der Kontext aus deinem Projekt.":
     "There is no built-in AI. Questions go straight from your browser to the provider whose key you entered, and that provider's terms apply. What is sent: your question, selected text, the most recent part of the conversation, attached images, that provider's key and the context from your project.",
@@ -1224,8 +1219,6 @@ export const en: Record<string, string> = {
   "Solange der Versand ausgeschaltet ist, geht nichts an Resend, und du gibst den Einladungstext selbst weiter. Resend speichert Nachrichten und Protokolle laut Anbieter in den USA, auch bei Versand über die EU.":
     "While sending is switched off, nothing goes to Resend and you pass on the invitation text yourself. According to the provider, Resend stores messages and logs in the US, even when sending through the EU.",
   "latex.ytotech.com": "latex.ytotech.com",
-  "Wenn du ein echtes PDF erstellst, nach deiner einmaligen Zustimmung":
-    "When you create a real PDF, after you have agreed once",
   "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind Chat, Konto und Schlüssel":
     "All project files: text, bibliography and images. Not included are chat, account and keys",
   "Externer Dienst. Wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht belegt. Vertrauliche Arbeiten besser nicht damit übersetzen; „Vorschau drucken“ bleibt im Browser.":
@@ -1450,8 +1443,6 @@ export const en: Record<string, string> = {
   "Lovable setzt dabei technische Cookies, die Angriffe abwehren und dir durchgehend dieselbe Version der App liefern.":
     "For this, Lovable sets technical cookies that fend off attacks and keep serving you the same version of the app.",
   "Warum wir Daten verarbeiten dürfen": "Why we may process data",
-  "Konto, Cloud, Zusammenarbeit, Literatur und KI-Anfragen:":
-    "Account, cloud, collaboration, literature and AI requests:",
   "um die Funktion bereitzustellen, die du benutzt (Art. 6 Abs. 1 lit. b DSGVO).":
     "to provide the function you are using (Art. 6(1)(b) GDPR).",
   "Einladungen:": "Invitations:",
@@ -1468,8 +1459,6 @@ export const en: Record<string, string> = {
   "Bei jedem Empfänger oben steht, wo er Daten verarbeitet, soweit das belegt ist. Mit Supabase gelten dafür die Standardvertragsklauseln der EU-Kommission (Art. 46 Abs. 2 lit. c DSGVO), sie sind Teil des":
     "Each recipient above is listed with the place where it processes data, as far as there is evidence. With Supabase, the standard contractual clauses of the European Commission apply (Art. 46(2)(c) GDPR); they are part of the",
   "Vertrags zur Auftragsverarbeitung": "data processing agreement",
-  ". KI-Anbieter, Zotero und Mendeley nutzt du mit deinem eigenen Zugang; für die Verarbeitung dort gelten deren Bedingungen.":
-    ". You use AI providers, Zotero and Mendeley with your own access; their terms apply to the processing there.",
   "Wie lange Daten bleiben": "How long data is kept",
   "Konto und Projekte:": "Account and projects:",
   "bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt.":
@@ -1520,6 +1509,221 @@ export const en: Record<string, string> = {
   "arXiv-Paket": "arXiv package",
   Word: "Word",
   Markdown: "Markdown",
+  "Höchstens {0} KI-Anfragen über deinen eigenen Schlüssel.":
+    "At most {0} AI requests using your own key.",
+  "1 Fehler": "1 error",
+  "{0} Fehler": "{0} errors",
+  "Nach jeder Änderung das echte PDF erstellen und Fehler korrigieren. {0}":
+    "Create the real PDF after every change and fix errors. {0}",
+  "PDF-Prüfung an": "PDF check on",
+  "PDF-Prüfung aus": "PDF check off",
+  " Danach prüft LaTeX das PDF. {0}": " LaTeX then checks the PDF. {0}",
+  "Mit GitHub oder GitLab abgleichen": "Sync with GitHub or GitLab",
+  "GitHub und GitLab": "GitHub and GitLab",
+  "Änderungen gehen erst mit deinem Klick ins Repository, als normaler Commit.":
+    "Changes only go to the repository when you click, as a normal commit.",
+  "Verbinde das Projekt mit einem Repository. Es wird direkt aus deinem Browser abgeglichen.":
+    "Connect the project to a repository. It is synced straight from your browser.",
+  "Den Schlüssel erstellst du": "Create the token",
+  "bei GitHub": "on GitHub",
+  ": dort unter „Repository access“ nur dieses Repository auswählen; das Recht „Contents: Read and write“ ist schon eingetragen. Gehört das Repository jemand anderem, der dich eingeladen hat, brauchst du einen":
+    ": select only this repository under “Repository access”; the permission “Contents: Read and write” is already set. If the repository belongs to someone else who invited you, you need a",
+  "klassischen Schlüssel": "classic token",
+  "bei {0}": "at {0}",
+  "mit dem Bereich „api“. Er gilt für alle deine Projekte dort. Enger geht es mit einem Projekt-Schlüssel aus den Einstellungen des Repositorys, falls dein GitLab das anbietet.":
+    "with the scope “api”. It applies to all your projects there. A project token from the repository settings is narrower, if your GitLab offers it.",
+  "Er bleibt in diesem Browser und geht nur an diesen Dienst.":
+    "It stays in this browser and only goes to this service.",
+  "Diese Adresse passt nicht. Beispiel: name/repository oder die Adresse aus dem Browser (https://…).":
+    "This address doesn't fit. Example: name/repository or the address from your browser (https://…).",
+  Ändern: "Change",
+  "Dieses Repository ist öffentlich. Alles, was du überträgst, kann jeder lesen.":
+    "This repository is public. Anyone can read what you push.",
+  "Du darfst hier nur lesen. Änderungen lassen sich holen, aber nicht übertragen.":
+    "You can only read here. Changes can be pulled but not pushed.",
+  Branch: "Branch",
+  "Ordner im Repository (optional)": "Folder in the repository (optional)",
+  "z. B. thesis": "e.g. thesis",
+  "Repository als Projekt geöffnet": "Repository opened as a project",
+  "Ja, das lokale Projekt ersetzen": "Yes, replace the local project",
+  "Repository als Projekt öffnen": "Open repository as a project",
+  "Das jetzt offene Projekt liegt nur in diesem Browser und wird ersetzt. Exportiere es vorher, wenn du es behalten möchtest.":
+    "The project open now exists only in this browser and will be replaced. Export it first if you want to keep it.",
+  "Offenes Projekt mit diesem Repository verbinden": "Connect the open project to this repository",
+  "Beim Verbinden wird noch nichts übertragen. Du siehst zuerst, was sich auf welcher Seite ändert.":
+    "Connecting does not transfer anything yet. You first see what changes on which side.",
+  Anbieter: "Provider",
+  "GitLab-Server": "GitLab server",
+  "Viele Hochschulen haben einen eigenen. Trag dann dessen Adresse ein.":
+    "Many universities run their own. Enter its address in that case.",
+  Repository: "Repository",
+  "name/repository oder https://…": "name/repository or https://…",
+  "Zugangsschlüssel (Personal Access Token)": "Personal access token",
+  "Gespeicherter Schlüssel wird benutzt": "Using the saved token",
+  Weiter: "Continue",
+  "Datei gelöscht": "File deleted",
+  "Stelle gelöscht": "Passage deleted",
+  "(leer)": "(empty)",
+  "Entscheidung für {0}": "Decision for {0}",
+  "Aus dem Repository": "From the repository",
+  "Deine Fassung": "Your version",
+  "Beide behalten, deine zuerst": "Keep both, yours first",
+  "{0} übertragen": "{0} pushed",
+  "{0} geholt": "{0} pulled",
+  "Alles ist auf demselben Stand": "Everything is in sync",
+  "Neuer Zugangsschlüssel": "New access token",
+  "Schlüssel speichern": "Save token",
+  "Vergleiche mit dem Repository …": "Comparing with the repository …",
+  "Projekt und Repository sind auf demselben Stand.": "Project and repository are in sync.",
+  "Letzten Commit ansehen": "View the last commit",
+  "Von dir": "From you",
+  "Auf beiden Seiten geändert": "Changed on both sides",
+  "Auf beiden Seiten geändert: Was soll gelten?": "Changed on both sides: which version applies?",
+  "Nicht Teil des Projekts, bleibt im Repository unverändert: {0}":
+    "Not part of the project, stays unchanged in the repository: {0}",
+  "Was hast du geändert? (optional)": "What did you change? (optional)",
+  "Noch {0} {1} zu entscheiden": "{0} {1} left to decide",
+  Stelle: "passage",
+  Stellen: "passages",
+  Abgleichen: "Sync",
+  "Nur holen, nichts übertragen": "Pull only, push nothing",
+  "Neu vergleichen": "Compare again",
+  "Schlüssel ändern": "Change token",
+  "Verbindung getrennt und Schlüssel gelöscht. Projekt und Repository bleiben, wie sie sind.":
+    "Disconnected and token deleted. Project and repository stay as they are.",
+  Trennen: "Disconnect",
+  geändert: "changed",
+  gelöscht: "deleted",
+  "{0} bearbeitet": "Edit {0}",
+  "keine Fehler": "no errors",
+  "Ablauf der PDF-Prüfung": "Steps of the PDF check",
+  "PDF erstellt und geprüft: {0}": "PDF created and checked: {0}",
+  "Korrigiert und neu geprüft: {0}": "Fixed and checked again: {0}",
+  "noch {0}": "{0} left",
+  "Versuch verworfen: {0}": "Attempt discarded: {0}",
+  "LaTeX setzt das PDF …": "LaTeX is typesetting the PDF …",
+  "KI korrigiert (Anfrage {0} von höchstens {1}) …": "AI is fixing (request {0} of at most {1}) …",
+  Stoppen: "Stop",
+  "KI korrigiert, bis das PDF stimmt": "Let the AI fix it until the PDF is right",
+  "„{0}“ steht jetzt in deinem Wörterbuch": "“{0}” is now in your dictionary",
+  Rechtschreibung: "Spelling",
+  "1 Schreibfehler": "1 misspelling",
+  "{0} Schreibfehler": "{0} misspellings",
+  "Automatisch ({0})": "Automatic ({0})",
+  Deutsch: "German",
+  Englisch: "English",
+  Aus: "Off",
+  "Rechtschreibung nicht verfügbar": "Spell check not available",
+  "Rechtschreibung aus": "Spell check off",
+  "Sprache ohne Wörterbuch": "language without a dictionary",
+  "Rechtschreibprüfung: {0}": "Spell check: {0}",
+  "Nächster Fehler": "Next misspelling",
+  "Eigenes Wörterbuch ({0})": "Your dictionary ({0})",
+  "Anklicken entfernt ein Wort": "Click a word to remove it",
+  "Geprüft wird in deinem Browser. Dein Text wird dafür nicht verschickt.":
+    "Checking happens in your browser. Your text is not sent anywhere for this.",
+  "Lizenzen der Wörterbücher": "Dictionary licences",
+  "Vorschläge für {0}": "Suggestions for {0}",
+  "Vorschläge werden gesucht …": "Looking for suggestions …",
+  "Zum eigenen Wörterbuch hinzufügen": "Add to your dictionary",
+  "Kein Vorschlag gefunden": "No suggestion found",
+  "Die Rechtschreibprüfung ist abgebrochen.": "The spell check stopped.",
+  "{0} Sie stehen oben im Vorschlag.": "{0} They are in the suggestion above.",
+  "PDF ohne Fehler": "PDF without errors",
+  "PDF-Prüfung beendet. Das Ergebnis steht im Chat.":
+    "PDF check finished. The result is in the chat.",
+  "Der Abgleich ist fehlgeschlagen.": "The sync failed.",
+  "In diesem Repository oder Ordner liegen keine LaTeX-Dateien (.tex).":
+    "This repository or folder contains no LaTeX files (.tex).",
+  "Das Projekt konnte nicht alle Dateien übernehmen. Es wurde nichts übertragen.":
+    "The project couldn't take in all files. Nothing was pushed.",
+  "Du kannst dieses Projekt nur lesen oder kommentieren.":
+    "You can only read or comment on this project.",
+  "Wechsle vom Vorschlagen zum Bearbeiten, um abzugleichen.":
+    "Switch from Suggest to Edit to sync.",
+  "Projekt, Bilder, Chatverlauf und Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch ein nur lokal gespeichertes Projekt.":
+    "Project, images, chat history and settings are stored by this browser. The preview, the spell check, the search in your files and the ZIP export run there too. Clearing the browser data also deletes a project that is only stored locally.",
+  "Deine API-Schlüssel, dein Zotero-Schlüssel und deine Zugangsschlüssel für GitHub und GitLab bleiben ebenfalls hier. Sie gehen nur an den Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.":
+    "Your API keys, your Zotero key and your access tokens for GitHub and GitLab stay here as well. They only go to the provider they belong to, never to this app's server and never to the cloud.",
+  "Die Verbindung ist freiwillig. Dein Browser spricht direkt mit dem Dienst, die Daten laufen nicht über einen Server dieser App.":
+    "The connection is optional. Your browser talks to the service directly; the data does not pass through a server of this app.",
+  "Konto, Cloud, Zusammenarbeit, Literatur, Git-Abgleich und KI-Anfragen:":
+    "Account, cloud, collaboration, literature, Git sync and AI requests:",
+  ". KI-Anbieter, Zotero, Mendeley, GitHub und GitLab nutzt du mit deinem eigenen Zugang; für die Verarbeitung dort gelten deren Bedingungen.":
+    ". You use AI providers, Zotero, Mendeley, GitHub and GitLab with your own access; their terms apply to the processing there.",
+  "Nur wenn du ein Projekt mit einem Repository verbindest: beim Öffnen des Git-Fensters und bei jedem Abgleich":
+    "Only if you connect a project to a repository: when the Git window opens and at every sync",
+  "Dein Zugangsschlüssel für diesen Dienst und beim Abgleichen alle Projektdateien: Text, Literatur und Bilder, dazu deine Beschreibung der Änderung. Nicht dabei sind Chat und andere Schlüssel":
+    "Your access token for this service and, when syncing, all project files: text, bibliography and images, plus your description of the change. Not included are chat and other keys",
+  "Wer dein Repository lesen darf, legst du bei GitHub fest. In einem öffentlichen Repository kann jeder die Arbeit lesen.":
+    "You decide on GitHub who may read your repository. In a public repository anyone can read the work.",
+  "Trägst du einen eigenen GitLab-Server ein, etwa den deiner Hochschule, gehen die Daten nur dorthin und nicht an gitlab.com.":
+    "If you enter your own GitLab server, such as your university's, the data goes only there and not to gitlab.com.",
+  "Im Repository ist gerade eine neuere Fassung angekommen. Bitte noch einmal abgleichen.":
+    "A newer version has just arrived in the repository. Please sync again.",
+  "{0} ist gerade nicht erreichbar. Prüfe die Adresse und deine Verbindung.":
+    "{0} can't be reached right now. Check the address and your connection.",
+  "{0} nimmt gerade keine weiteren Anfragen an. Bitte in einigen Minuten erneut versuchen.":
+    "{0} is not accepting more requests right now. Please try again in a few minutes.",
+  "{0} erkennt den Zugangsschlüssel nicht an. Er ist falsch oder abgelaufen.":
+    "{0} doesn't accept the access token. It is wrong or has expired.",
+  "Dieser Branch ist geschützt. Wähle einen anderen Branch.":
+    "This branch is protected. Choose another branch.",
+  "Der Zugangsschlüssel darf das nicht. Er braucht Schreibrechte für dieses Repository.":
+    "The access token doesn't allow this. It needs write access to this repository.",
+  "Repository oder Branch nicht gefunden. Prüfe die Adresse und ob der Zugangsschlüssel dafür gilt.":
+    "Repository or branch not found. Check the address and whether the access token covers it.",
+  "{0} hat die Anfrage abgelehnt ({1}).": "{0} rejected the request ({1}).",
+  "Dieses Repository hat zu viele Dateien.": "This repository has too many files.",
+  "Es gibt nichts zu übertragen.": "There is nothing to push.",
+  "Das Projekt im Repository ist zu groß (max. 10 MB).":
+    "The project in the repository is too large (max. 10 MB).",
+  "Es sind noch nicht alle Stellen entschieden.": "Not all passages have been decided yet.",
+  "Er hätte eine neue Datei angelegt.": "It would have created a new file.",
+  "Er hätte einen Beleg entfernt.": "It would have removed a citation.",
+  "Er hätte eine ungeprüfte Quelle eingefügt.": "It would have added an unchecked source.",
+  "Er hätte eine Abbildung entfernt.": "It would have removed a figure.",
+  "Er hätte Inhalt gelöscht.": "It would have deleted content.",
+  "Dein letzter Versuch wurde verworfen. {0} Wähle einen anderen Weg.":
+    "Your last attempt was discarded. {0} Choose another way.",
+  "Lösche oder kommentiere keinen Inhalt aus, um einen Fehler loszuwerden: Text, Formeln, Abbildungen und Belege bleiben erhalten. Lege keine Dateien an und erfinde keine Quellen.":
+    "Do not delete or comment out content to get rid of an error: text, formulas, figures and citations must stay. Do not create files and do not invent sources.",
+  "Bilder im Projekt: {0}": "Images in the project: {0}",
+  "Die genannte Stelle steht so nicht in der Datei.": "The passage it named is not in the file.",
+  "Er enthielt keine Änderung.": "It contained no change.",
+  "Danach meldete LaTeX: {0}": "LaTeX then reported: {0}",
+  "Mit den Korrekturen bleibt 1 Fehler.": "With the fixes, 1 error remains.",
+  "Mit den Korrekturen bleiben {0} Fehler.": "With the fixes, {0} errors remain.",
+  "Es bleibt 1 Fehler.": "1 error remains.",
+  "Es bleiben {0} Fehler.": "{0} errors remain.",
+  "Mit den Korrekturen erstellt LaTeX das PDF ohne Fehler.":
+    "With the fixes, LaTeX creates the PDF without errors.",
+  "LaTeX erstellt das PDF jetzt ohne Fehler.": "LaTeX now creates the PDF without errors.",
+  "LaTeX erstellt das PDF ohne Fehler, es war nichts zu korrigieren.":
+    "LaTeX creates the PDF without errors; there was nothing to fix.",
+  "Das PDF ist da, aber LaTeX hat kein Protokoll mitgeliefert. Ob es Fehler gab, lässt sich deshalb nicht sagen.":
+    "The PDF is ready, but LaTeX sent no log, so there is no telling whether there were errors.",
+  "Ein Fehler braucht dich:": "One error needs you:",
+  "{0} Fehler brauchen dich:": "{0} errors need you:",
+  "Weitere Versuche haben nicht geholfen, deshalb habe ich aufgehört.{0}":
+    "Further attempts didn't help, so I stopped.{0}",
+  "Nach {0} KI-Anfragen ist Schluss, damit dein Kontingent nicht aufgebraucht wird.{1}":
+    "I stop after {0} AI requests so that your quota isn't used up.{1}",
+  "Du hast die Prüfung gestoppt.{0}": "You stopped the check.{0}",
+  "Die Prüfung mit LaTeX war nicht möglich. {0}": "The check with LaTeX was not possible. {0}",
+  "Die KI hat nicht geantwortet. {0}{1}": "The AI did not answer. {0}{1}",
+  "Die KI schreibt dazu: {0}": "The AI writes: {0}",
+  "1 Korrektur ist eingesetzt.": "1 fix has been applied.",
+  "{0} Korrekturen sind eingesetzt.": "{0} fixes have been applied.",
+  "1 Korrektur wartet darauf, dass du sie übernimmst.": "1 fix is waiting for you to accept it.",
+  "{0} Korrekturen warten darauf, dass du sie übernimmst.":
+    "{0} fixes are waiting for you to accept them.",
+  "1 Hinweis bleibt im Protokoll, etwa zu fehlenden Quellen oder Verweisen.":
+    "1 notice remains in the log, for example about missing sources or references.",
+  "{0} Hinweise bleiben im Protokoll, etwa zu fehlenden Quellen oder Verweisen.":
+    "{0} notices remain in the log, for example about missing sources or references.",
+  "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung":
+    "When you create a real PDF or let the AI check and fix it, after you have agreed once",
   "\\begin{table}[htbp]\n  \\centering\n  \\caption{Beschreibung der Tabelle}\n  \\label{tab:beispiel}\n  \\begin{tabular}{lcr}\n    \\toprule\n    Spalte A & Spalte B & Spalte C \\\\\n    \\midrule\n    Wert 1 & Wert 2 & Wert 3 \\\\\n    Wert 4 & Wert 5 & Wert 6 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}":
     "\\begin{table}[htbp]\n  \\centering\n  \\caption{Description of the table}\n  \\label{tab:example}\n  \\begin{tabular}{lcr}\n    \\toprule\n    Column A & Column B & Column C \\\\\n    \\midrule\n    Value 1 & Value 2 & Value 3 \\\\\n    Value 4 & Value 5 & Value 6 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}",
   "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{dateiname}\n  \\caption{Beschreibung der Abbildung}\n  \\label{fig:beispiel}\n\\end{figure}":

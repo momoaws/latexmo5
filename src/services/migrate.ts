@@ -20,11 +20,11 @@ export type ExportedProject = { title: string; folder: string; load: () => Promi
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 /** Prism packs every project into one ZIP; only the chosen one is unpacked. */
 const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
-const MAX_PROJECT_CHARS = 10_000_000;
-const TEXT_FILE =
+export const MAX_PROJECT_CHARS = 10_000_000;
+export const TEXT_FILE =
   /\.(tex|ltx|bib|cls|sty|bst|bbx|cbx|lbx|dbx|def|cfg|clo|ldf|fd|ist|lco|tikz|pgf|txt|csv|tsv|dat)$/i;
 /** Build leftovers and system files: dropped without mentioning them. */
-const NOISE =
+export const NOISE =
   /(^|\/)(\.DS_Store|Thumbs\.db|README\.md|review_notes\.md|\.gitignore|\.latexmkrc|latexmkrc)$|\.(aux|log|out|toc|lof|lot|blg|fls|fdb_latexmk|synctex\.gz|synctex|nav|snm|vrb|run\.xml|bcf|idx|ind|ilg|glo|gls|glg)$/i;
 
 /** What Prism adds to an export of all projects: chats and a list of what it could not export. */
@@ -175,7 +175,7 @@ function bytesOf(file: File): Promise<Uint8Array> {
   });
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

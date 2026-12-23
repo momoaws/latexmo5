@@ -5,6 +5,8 @@ const SERVICES: Record<string, string> = {
   "api.crossref.org": "Crossref-Suche",
   "eutils.ncbi.nlm.nih.gov": "PubMed-Suche",
   "api.openalex.org": "Suche nach freien PDFs",
+  "api.github.com": "Abgleich mit GitHub",
+  "gitlab.com": "Abgleich mit GitLab",
   "api.zotero.org": "Zotero-Abgleich",
   "api.mendeley.com": "Mendeley-Abgleich",
   "generativelanguage.googleapis.com": "KI-Assistent",
