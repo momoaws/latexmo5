@@ -35,6 +35,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { resizeAvatar } from "@/services/assets";
 import {
@@ -51,7 +52,7 @@ import {
   type ShareRole,
 } from "@/services/cloud";
 
-export type AccountDialog = "auth" | "projects" | "profile" | "share" | null;
+export type AccountDialog = "auth" | "projects" | "profile" | "share" | "delete" | null;
 
 export function initials(profile: Profile, user: User): string {
   const source = profile.display_name.trim() || user.email || "?";
@@ -291,6 +292,13 @@ function AuthForm({ onDone }: { onDone: () => void }) {
       )}
       <p className="field-hint">
         Ohne Konto bleibt alles wie bisher: Dein Projekt wird lokal in diesem Browser gespeichert.
+        {mode === "signup" && (
+          <>
+            {" "}
+            Was mit deinen Daten passiert, steht in der{" "}
+            <Link to="/datenschutz">Datenschutzerklärung</Link>.
+          </>
+        )}
       </p>
     </form>
   );
@@ -663,6 +671,7 @@ function ProfileForm(p: {
   profile: Profile;
   busy: boolean;
   onSave: (profile: Profile) => void;
+  onDelete: () => void;
 }) {
   const [name, setName] = useState(p.profile.display_name);
   const [avatar, setAvatar] = useState(p.profile.avatar_url);
@@ -727,6 +736,86 @@ function ProfileForm(p: {
         {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />}
         Profil speichern
       </button>
+      <button type="button" className="text-button" disabled={p.busy} onClick={p.onDelete}>
+        <Trash2 size={12} />
+        Konto löschen
+      </button>
+    </form>
+  );
+}
+
+function DeleteAccountForm(p: {
+  user: User;
+  projects: CloudProjectMeta[];
+  busy: boolean;
+  onDelete: (password: string, wipe: boolean) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [wipe, setWipe] = useState(false);
+  const [error, setError] = useState("");
+  const own = p.projects.filter((project) => project.user_id === p.user.id);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError("");
+        p.onDelete(password, wipe).catch((problem: unknown) =>
+          setError(readableError(problem, "Das Konto konnte nicht gelöscht werden.")),
+        );
+      }}
+    >
+      <ul className="delete-facts">
+        <li>
+          {own.length === 0
+            ? "Du hast keine eigenen Projekte in der Cloud."
+            : own.length === 1
+              ? `Dein Projekt „${own[0]?.title}“ wird gelöscht, auch für alle, die du eingeladen hast.`
+              : `Deine ${own.length} Projekte werden gelöscht, auch für alle, die du eingeladen hast.`}
+        </li>
+        <li>
+          In Projekten anderer bleiben deine Beiträge stehen, Kommentare und Vorschläge ohne deinen
+          Namen.
+        </li>
+        {own.length > 0 && (
+          <li>Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.</li>
+        )}
+      </ul>
+      <label className="form-label">
+        Passwort zur Bestätigung
+        <input
+          className="field"
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      <label className="delete-wipe">
+        <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
+        <span>
+          Auch alles in diesem Browser löschen: das geöffnete Projekt, API-Schlüssel und
+          Einstellungen
+        </span>
+      </label>
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="danger-button full-width" disabled={p.busy || !password}>
+        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
+        Konto endgültig löschen
+      </button>
+      <button
+        type="button"
+        className="secondary-button full-width"
+        disabled={p.busy}
+        onClick={p.onCancel}
+      >
+        Abbrechen
+      </button>
     </form>
   );
 }
@@ -750,6 +839,8 @@ export function AccountDialogs(p: {
   onRenameProject: (id: string, title: string) => void;
   onDeleteProject: (id: string) => void;
   onSaveProfile: (profile: Profile) => void;
+  /** Rejects with a message to show when the account could not be deleted. */
+  onDeleteAccount: (password: string, wipe: boolean) => Promise<void>;
 }) {
   // The offer appears by itself after sign-in and gives way to any dialog the user opens.
   const kind = p.dialog ?? (p.offer && p.user ? "offer" : null);
@@ -767,6 +858,7 @@ export function AccountDialogs(p: {
       "Wechsle zwischen deinen Cloud-Projekten, lege neue an oder räume auf.",
     ],
     profile: ["Profil", "Dein Name und Bild erscheinen oben rechts in der Kopfzeile."],
+    delete: ["Konto löschen", "Das lässt sich nicht rückgängig machen."],
     share: ["Projekt teilen", "Lade andere ein und arbeitet gemeinsam an diesem Projekt."],
   } as const;
   return (
@@ -785,6 +877,8 @@ export function AccountDialogs(p: {
               <LogIn size={22} />
             ) : kind === "profile" ? (
               <UserRound size={22} />
+            ) : kind === "delete" ? (
+              <Trash2 size={22} />
             ) : kind === "share" ? (
               <Users size={22} />
             ) : kind === "offer" ? (
@@ -867,7 +961,22 @@ export function AccountDialogs(p: {
           />
         )}
         {kind === "profile" && p.user && (
-          <ProfileForm user={p.user} profile={p.profile} busy={p.busy} onSave={p.onSaveProfile} />
+          <ProfileForm
+            user={p.user}
+            profile={p.profile}
+            busy={p.busy}
+            onSave={p.onSaveProfile}
+            onDelete={() => p.onOpen("delete")}
+          />
+        )}
+        {kind === "delete" && p.user && (
+          <DeleteAccountForm
+            user={p.user}
+            projects={p.projects}
+            busy={p.busy}
+            onDelete={p.onDeleteAccount}
+            onCancel={() => p.onOpen("profile")}
+          />
         )}
       </DialogContent>
     </Dialog>

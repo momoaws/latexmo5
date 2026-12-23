@@ -77,13 +77,16 @@ export const PDF_RECIPIENT: Recipient = {
       }),
 };
 
+/** Holds the standard contractual clauses; accepting the Supabase terms concludes it. */
+export const CLOUD_CONTRACT = "https://supabase.com/legal/dpa";
+
 export const CLOUD_RECIPIENT: Recipient = {
   name: "Supabase (Konto und Cloud)",
   hosts: ["supabase.co"],
   when: "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist",
   what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Versionen und eingeladene Adressen",
   place: { kind: "eu", label: "Irland (EU)" },
-  note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen.",
+  note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen; Metadaten, Protokolle und Supportdaten können laut Anbieter auch außerhalb der EU verarbeitet werden.",
   source: "https://supabase.com/privacy",
 };
 
@@ -149,6 +152,7 @@ export const HOSTING_RECIPIENT: Recipient = {
   when: "Beim Öffnen der App",
   what: "Technische Zugriffsdaten wie IP-Adresse und Browser, wie bei jeder Website. Keine Projektinhalte",
   place: { kind: "unverified", label: "ungeprüft" },
+  note: "Lovable hat seinen Hauptsitz in Schweden und kann Daten laut eigener Erklärung auch in anderen Ländern verarbeiten, darunter den USA.",
   source: "https://lovable.dev/privacy",
 };
 

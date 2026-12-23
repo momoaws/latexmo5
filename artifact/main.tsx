@@ -12,6 +12,7 @@ import {
 import { Route as IndexRoute } from "@/routes/index";
 import { Route as MoveRoute } from "@/routes/umzug";
 import { Route as PrivacyRoute } from "@/routes/datenschutz";
+import { Route as ImprintRoute } from "@/routes/impressum";
 import { Route as PasswordRoute } from "@/routes/reset-password";
 import "@/styles.css";
 import "./frame.css";
@@ -27,6 +28,7 @@ const PAGES = [
   { path: "/", hash: "", label: "Arbeitsbereich" },
   { path: "/umzug", hash: "umzug", label: "Umzug" },
   { path: "/datenschutz", hash: "datenschutz", label: "Datenschutz" },
+  { path: "/impressum", hash: "impressum", label: "Impressum" },
   { path: "/reset-password", hash: "passwort", label: "Neues Passwort" },
 ];
 const pathOfHash = () =>
@@ -133,6 +135,7 @@ const router = createRouter({
     IndexRoute.update(under("/")),
     MoveRoute.update(under("/umzug")),
     PrivacyRoute.update(under("/datenschutz")),
+    ImprintRoute.update(under("/impressum")),
     PasswordRoute.update(under("/reset-password")),
   ] as unknown as AnyRoute[]),
   history: createMemoryHistory({ initialEntries: [pathOfHash()] }),

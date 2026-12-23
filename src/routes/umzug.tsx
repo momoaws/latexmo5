@@ -1,3 +1,4 @@
+import { LegalLinks } from "@/components/Legal";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileArchive, LoaderCircle, TriangleAlert, Upload } from "lucide-react";
@@ -305,6 +306,7 @@ function MovePage() {
           <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
         </p>
       </main>
+      <LegalLinks />
     </div>
   );
 }

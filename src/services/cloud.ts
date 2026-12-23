@@ -233,6 +233,23 @@ export async function saveProfile(userId: string, profile: Profile): Promise<voi
   if (error) throw fail("Profil speichern", error);
 }
 
+/** Asks for the password again; the database only deletes an account right after this. */
+export async function confirmPassword(email: string, password: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (!error) return;
+  const text = authErrorMessage(error);
+  throw new Error(text === "E-Mail oder Passwort ist falsch." ? "Das Passwort ist falsch." : text);
+}
+
+/**
+ * Deletes the signed-in account with its profile, projects and invitations. What the person wrote
+ * in other people's projects stays there without their name (docs/datenbank/0006).
+ */
+export async function deleteAccount(): Promise<void> {
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error) throw fail("Konto löschen", error);
+}
+
 /**
  * What to do with the local copy when a signed-in session starts:
  * - "offer": the local project belongs to no cloud project of this user, so ask.

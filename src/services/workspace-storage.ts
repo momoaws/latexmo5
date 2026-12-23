@@ -194,6 +194,17 @@ export function clearWorkspace(): void {
   }
 }
 
+/** Removes everything the app keeps in this browser: project, keys, settings and stored images. */
+export async function clearBrowserData(): Promise<void> {
+  await removeImages().catch(() => undefined);
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("latex-studio")) localStorage.removeItem(key);
+  } catch {
+    /* Nothing to clear without storage. */
+  }
+}
+
 export function loadLayout(): SavedLayout {
   const layout: SavedLayout = { dock: "bottom", swapped: false, sidebar: true };
   try {
