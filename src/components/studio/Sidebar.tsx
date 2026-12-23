@@ -47,6 +47,8 @@ export function Sidebar(p: {
   onSettings: () => void;
   onCollapse: () => void;
   onShare: () => void;
+  /** Opens the list of projects. */
+  onProjects: () => void;
   onNewFile: () => void;
   onAddCitation: (item: LiteratureResult) => void;
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
@@ -122,12 +124,22 @@ export function Sidebar(p: {
             value={p.title}
             onChange={(e) => p.onTitle(e.target.value)}
           />
-          <ChevronDown size={12} />
+          <button
+            className="icon-button"
+            aria-label={t("Projekt wechseln")}
+            title={t("Projekt wechseln")}
+            onClick={p.onProjects}
+          >
+            <ChevronDown size={12} />
+          </button>
         </div>
         <button className="share-button" onClick={p.onShare}>{t("Teilen")}<ArrowUpRight size={11} />
         </button>
       </div>
-      <div className="project-meta">{t("PERSÖNLICHER ARBEITSBEREICH")}</div>
+      <button className="project-meta" title={t("Meine Projekte")} onClick={p.onProjects}>
+        {t("PERSÖNLICHER ARBEITSBEREICH")}
+        <ChevronRight size={10} />
+      </button>
       <div className="sidebar-tabs">
         {["Dateien", "Chats", "Literatur"].map((tab) => (
           <button key={tab} className={p.tab === tab ? "active" : ""} onClick={() => p.onTab(tab)}>

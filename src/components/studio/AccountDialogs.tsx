@@ -39,6 +39,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { resizeAvatar } from "@/services/assets";
+import type { LocalProjectMeta } from "@/services/local-projects";
 import {
   addShare,
   changeShareRole,
@@ -273,13 +274,29 @@ function AuthForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Stands for the open local project, which the workspace itself holds. */
+export const OPEN_PROJECT = "open";
+
+type LocalProjects = {
+  /** The projects of this browser that are not open. */
+  projects: LocalProjectMeta[];
+  /** The title of the open project, or null when it is a cloud project. */
+  openTitle: string | null;
+  busy: boolean;
+  onOpen: (id: string) => void;
+  onCreate: () => void;
+  onRename: (id: string, title: string) => void;
+  onDelete: (id: string) => void;
+};
+
 function ProjectList(p: {
   userId: string;
   projects: CloudProjectMeta[];
   activeId: string | null;
   busy: boolean;
   onOpen: (id: string) => void;
-  onCreate: () => void;
+  /** Without it the list has no button for a new project. */
+  onCreate?: () => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
 }) {
@@ -351,9 +368,9 @@ function ProjectList(p: {
                   >
                     <strong>{project.title}</strong>
                     <span>
-                      {project.id === p.activeId ? t("Geöffnet · ") : ""}
+                      {project.id === p.activeId && (project.id === OPEN_PROJECT ? t("Geöffnet") : t("Geöffnet · "))}
                       {shared ? t("Mit dir geteilt · ") : ""}
-                      {date(project.updated_at)}
+                      {project.updated_at && date(project.updated_at)}
                     </span>
                   </button>
                   <button
@@ -366,13 +383,15 @@ function ProjectList(p: {
                   >
                     <Pencil size={13} />
                   </button>
-                  <button
-                    className="icon-button"
-                    aria-label={shared ? t("{0} verlassen", project.title) : t("{0} löschen", project.title)}
-                    onClick={() => setConfirm(project.id)}
-                  >
-                    {shared ? <LogOut size={13} /> : <Trash2 size={13} />}
-                  </button>
+                  {project.id !== OPEN_PROJECT && (
+                    <button
+                      className="icon-button"
+                      aria-label={shared ? t("{0} verlassen", project.title) : t("{0} löschen", project.title)}
+                      onClick={() => setConfirm(project.id)}
+                    >
+                      {shared ? <LogOut size={13} /> : <Trash2 size={13} />}
+                    </button>
+                  )}
                 </>
               )}
             </li>
@@ -380,9 +399,29 @@ function ProjectList(p: {
         })}
         {!p.projects.length && <li className="project-empty">{t("Noch keine Projekte in der Cloud.")}</li>}
       </ul>
-      <button className="primary-button full-width" disabled={p.busy} onClick={p.onCreate}>
-        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}{t("Neues Projekt")}</button>
+      {p.onCreate && (
+        <button className="primary-button full-width" disabled={p.busy} onClick={p.onCreate}>
+          {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}{t("Neues Projekt")}</button>
+      )}
     </>
+  );
+}
+
+function LocalProjectList(p: { local: LocalProjects; create: boolean }) {
+  const { projects, openTitle, onCreate, ...rest } = p.local;
+  const rows = projects.map((project) => ({ ...project, user_id: "" }));
+  return (
+    <ProjectList
+      {...rest}
+      userId=""
+      projects={
+        openTitle === null
+          ? rows
+          : [{ id: OPEN_PROJECT, title: openTitle, updated_at: "", user_id: "" }, ...rows]
+      }
+      activeId={OPEN_PROJECT}
+      {...(p.create ? { onCreate } : {})}
+    />
   );
 }
 
@@ -723,7 +762,7 @@ function DeleteAccountForm(p: {
       </label>
       <label className="delete-wipe">
         <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
-        <span>{t("Auch alles in diesem Browser löschen: das geöffnete Projekt, API-Schlüssel und Einstellungen")}</span>
+        <span>{t("Auch alles in diesem Browser löschen: alle lokalen Projekte, API-Schlüssel und Einstellungen")}</span>
       </label>
       {error && (
         <p className="error-text" role="alert">
@@ -760,6 +799,7 @@ export function AccountDialogs(p: {
   onCreateProject: () => void;
   onRenameProject: (id: string, title: string) => void;
   onDeleteProject: (id: string) => void;
+  local: LocalProjects;
   onSaveProfile: (profile: Profile) => void;
   /** Rejects with a message to show when the account could not be deleted. */
   onDeleteAccount: (password: string, wipe: boolean) => Promise<void>;
@@ -777,7 +817,9 @@ export function AccountDialogs(p: {
     ],
     projects: [
       t("Meine Projekte"),
-      t("Wechsle zwischen deinen Cloud-Projekten, lege neue an oder räume auf."),
+      p.user
+        ? t("Wechsle zwischen deinen Cloud-Projekten, lege neue an oder räume auf.")
+        : t("Diese Projekte liegen nur in diesem Browser. Mit einem Konto hast du sie auf jedem Gerät."),
     ],
     profile: [t("Profil"), t("Dein Name und Bild erscheinen oben rechts in der Kopfzeile.")],
     delete: [t("Konto löschen"), t("Das lässt sich nicht rückgängig machen.")],
@@ -844,7 +886,7 @@ export function AccountDialogs(p: {
                     </li>
                   ))}
                 </ul>
-                <p className="field-hint">{t("Beim Öffnen wird das lokale Projekt in diesem Browser ersetzt.")}</p>
+                <p className="field-hint">{t("Das lokale Projekt bleibt in diesem Browser und steht danach unter „Meine Projekte“.")}</p>
               </>
             )}
             <button className="secondary-button full-width" onClick={p.onDismissOffer}>{t("Später – vorerst nur lokal weiterarbeiten")}</button>
@@ -861,6 +903,19 @@ export function AccountDialogs(p: {
             onRename={p.onRenameProject}
             onDelete={p.onDeleteProject}
           />
+        )}
+        {kind === "projects" && p.user && (p.local.projects.length > 0 || p.local.openTitle !== null) && (
+          <>
+            <div className="sidebar-section-label offer-label">{t("NUR IN DIESEM BROWSER")}</div>
+            <LocalProjectList local={p.local} create={false} />
+          </>
+        )}
+        {kind === "projects" && !p.user && (
+          <>
+            <LocalProjectList local={p.local} create />
+            <button className="text-button" onClick={() => p.onOpen("auth")}>
+              <LogIn size={12} />{t("Anmelden oder Konto erstellen")}</button>
+          </>
         )}
         {kind === "share" && (
           <ShareForm

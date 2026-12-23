@@ -29,7 +29,8 @@ import { StudioLogo } from "@/components/StudioLogo";
 import { ChatPane } from "./ChatPane";
 import { StudioDialogs } from "./StudioDialogs";
 import { MathFonts } from "./MathFonts";
-import { AccountDialogs, AccountMenu, type AccountDialog } from "./AccountDialogs";
+import { AccountDialogs, AccountMenu, OPEN_PROJECT, type AccountDialog } from "./AccountDialogs";
+import { useLocalProjects } from "./useLocalProjects";
 import { useCloud } from "./useCloud";
 import { useLibrarySync } from "./useLibrarySync";
 import { mainBib } from "@/services/bib-edit";
@@ -162,7 +163,7 @@ export default function Workspace() {
   const [handedOver] = useState(peekPendingImport);
   const [saved] = useState(() =>
     handedOver
-      ? { ...loadWorkspace(), files: handedOver.files, active: handedOver.active, title: handedOver.title, messages: [] }
+      ? { ...loadWorkspace(), files: handedOver.files, active: handedOver.active, title: handedOver.title, messages: [], localId: null }
       : loadWorkspace(),
   );
   useEffect(() => {
@@ -180,6 +181,8 @@ export default function Workspace() {
   const [restoring, setRestoring] = useState(() => !handedOver && assetsElsewhere());
   const [active, setActive] = useState(saved?.active ?? "main.tex");
   const [title, setTitle] = useState(saved?.title ?? t(DEFAULT_TITLE));
+  /** Which entry of the local project list is open (see useLocalProjects). */
+  const [localId, setLocalId] = useState<string | null>(saved?.localId ?? null);
   const [sidebarTab, setSidebarTab] = useState("Dateien");
   const [mobileTab, setMobileTab] = useState("Editor & KI");
   // Between phone and desktop width the file list sits beside the editor instead of behind a tab.
@@ -278,11 +281,11 @@ export default function Workspace() {
   // of a streaming answer: that would rewrite the whole project many times per second)
   useEffect(() => {
     if (busy) return;
-    const ok = saveWorkspace({ files, active, title, messages, mode });
+    const ok = saveWorkspace({ files, active, title, messages, mode, localId });
     if (!ok && storageOk.current.text)
       toast.warning(t("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren."));
     storageOk.current.text = ok;
-  }, [files, active, title, messages, mode, busy]);
+  }, [files, active, title, messages, mode, localId, busy]);
 
   // Persist uploaded images separately, only when one is added, replaced or removed
   const images = imageSignature(files);
@@ -349,6 +352,7 @@ export default function Workspace() {
       opened.current++;
       // Another project takes the place of the local one; its repository must not come along.
       saveGitLink(LOCAL_PROJECT, null);
+      setLocalId(null);
       abort.current?.abort();
       resetPdf.current();
       filesRef.current = project.files;
@@ -378,6 +382,7 @@ export default function Workspace() {
   // useCloud, which hands over what it hears.
   const collabSignal = useRef<CollabSignal>(() => undefined);
   const liveRef = useRef<Pick<ReturnType<typeof useLive>, "signal" | "flush"> | null>(null);
+  const keepLocal = useRef<() => Promise<void>>(async () => undefined);
   const cloud = useCloud({
     user,
     data: projectData,
@@ -387,6 +392,7 @@ export default function Workspace() {
         collabSignal.current(event, payload);
       else liveRef.current?.signal(event, payload);
     },
+    keepLocal: () => keepLocal.current(),
     beforeLeave: async () => liveRef.current?.flush(),
     ready: !restoring,
   });
@@ -394,6 +400,28 @@ export default function Workspace() {
   useEffect(() => {
     if (cloudId) moveGitLink(cloudId);
   }, [cloudId]);
+  // Without an account the projects of this browser have a list of their own.
+  const projectRef = useRef(projectData);
+  projectRef.current = projectData;
+  const local = useLocalProjects({
+    openId: localId,
+    inCloud: Boolean(cloudId),
+    ready: !restoring,
+    read: () => projectRef.current,
+    show: (project, id) => {
+      applyProject(project);
+      setLocalId(id);
+    },
+    onStored: setLocalId,
+    detach: cloud.detach,
+  });
+  keepLocal.current = local.keep;
+  const { adopted, forget } = local;
+  useEffect(() => {
+    if (!adopted) return;
+    setLocalId(null);
+    void forget(adopted).catch(() => undefined);
+  }, [adopted, forget]);
   // The texts of an open cloud project live in a shared document (Yjs); `files` mirrors it.
   const live = useLive({
     projectId: cloud.projectId,
@@ -1157,8 +1185,8 @@ export default function Workspace() {
     setImporting(true);
     try {
       const next = await project.load();
-      // An import opens as its own project instead of overwriting the open cloud project.
-      if (!(await cloud.detach())) return;
+      // An import opens as its own project instead of overwriting the open one.
+      if (!(await local.release())) return;
       applyProject({ title: next.title, files: next.files, active: next.active, messages: [] });
       setImportChoices([]);
       const notice = importNotice(next);
@@ -1552,6 +1580,7 @@ export default function Workspace() {
         setMobileTab("Editor & KI");
       }}
       onShare={() => setAccountDialog("share")}
+      onProjects={() => setAccountDialog("projects")}
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
@@ -1613,23 +1642,15 @@ export default function Workspace() {
         </div>
         <div className="header-project">
           <span className="header-slash">/</span>
-          {user ? (
-            <button
-              className="header-project-switch"
-              title={t("Projekt wechseln")}
-              onClick={() => setAccountDialog("projects")}
-            >
-              <FileCode2 size={13} />
-              <span>{title}</span>
-              <ChevronDown size={11} />
-            </button>
-          ) : (
-            <>
-              <FileCode2 size={13} />
-              <span>{title}</span>
-              <ChevronDown size={11} />
-            </>
-          )}
+          <button
+            className="header-project-switch"
+            title={t("Projekt wechseln")}
+            onClick={() => setAccountDialog("projects")}
+          >
+            <FileCode2 size={13} />
+            <span>{title}</span>
+            <ChevronDown size={11} />
+          </button>
         </div>
         <div className="header-actions">
           <span className="session-note" role="status">
@@ -1810,8 +1831,8 @@ export default function Workspace() {
         }}
         onLiterature={openLiterature}
         onTemplate={(template) => {
-          // A template opens as its own project instead of overwriting the open cloud project.
-          void cloud.detach().then((free) => {
+          // A template opens as its own project instead of overwriting the open one.
+          void local.release().then((free) => {
             if (!free) return;
             applyProject({
               title: t(template.title),
@@ -1830,6 +1851,7 @@ export default function Workspace() {
           void cloud.detach().then((free) => {
             if (!free) return;
             clearWorkspace();
+            if (localId) void local.forget(localId).catch(() => undefined);
             applyProject({
               title: t(DEFAULT_TITLE),
               files: starterProject(),
@@ -1929,6 +1951,23 @@ export default function Workspace() {
           void cloud.rename(id, next);
         }}
         onDeleteProject={(id) => void cloud.remove(id)}
+        local={{
+          projects: local.projects,
+          openTitle: cloud.projectId ? null : title,
+          busy: local.busy || restoring,
+          onOpen: (id) =>
+            void local.open(id).then((done) => {
+              if (!done) return;
+              setAccountDialog(null);
+              if (user) void cloud.saveCurrentSoon();
+            }),
+          onCreate: () => void local.create().then((done) => done && setAccountDialog(null)),
+          onRename: (id, next) => {
+            if (id === OPEN_PROJECT) setTitle(next.trim() || t(DEFAULT_TITLE));
+            else void local.rename(id, next);
+          },
+          onDelete: (id) => void local.remove(id),
+        }}
         onDeleteAccount={async (password, wipe) => {
           await cloud.deleteAccount(password);
           setAccountDialog(null);
@@ -1959,7 +1998,7 @@ export default function Workspace() {
           read: () => filesRef.current,
           apply: (next) => commitRef.current(next),
           openProject: async (next, connect) => {
-            if (!(await cloud.detach())) return false;
+            if (!(await local.release())) return false;
             applyProject({ ...next, messages: [] });
             connect();
             if (user) void cloud.saveCurrentSoon();
