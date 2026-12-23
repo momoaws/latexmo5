@@ -235,14 +235,16 @@ export const en: Record<string, string> = {
   "Umschalten, ob Änderungen sofort ins Dokument gehen":
     "Switch whether changes go into the document right away",
   "Bild für KI auswählen": "Select an image for the AI",
-  "Foto oder Whiteboard hinzufügen": "Add a photo or whiteboard",
+  "Bild anhängen: ins Dokument einfügen, in LaTeX umwandeln oder dazu fragen":
+    "Attach an image: add it to the document, turn it into LaTeX or ask about it",
   Stopp: "Stop",
   "Nachricht senden": "Send message",
   "Änderungen warten im Chat, bis du sie übernimmst.":
     "Changes wait in the chat until you accept them.",
   "Änderungen setzt die KI direkt ein. Jede einzelne lässt sich im Chat zurücknehmen.":
     "The AI applies changes directly. Each one can be undone in the chat.",
-  "Bitte ein Bild unter 8 MB auswählen.": "Please choose an image under 8 MB.",
+  "Bitte ein Bild unter 25 MB auswählen.": "Please choose an image under 25 MB.",
+  "{0} liegt jetzt bei deinen Dateien": "{0} is now among your files",
   "KI-Assistent": "AI assistant",
   "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen.":
     "To suggest changes yourself, switch from “Edit” to “Suggest” at the top of the editor.",

@@ -30,8 +30,9 @@ import {
   parseAssistant,
   type Message,
   type ProposedDiff,
-  type ImageInput,
 } from "@/services/gemini";
+import { readChatImage, type ChatImage } from "@/services/chat-image";
+import { isImageDataUrl } from "@/services/assets";
 import { ChangeReview, CiteChecks } from "./ChangeReview";
 import { bibFile, projectBib, type CiteCheck } from "@/services/cite-guard";
 import type { CheckProgress } from "@/services/pdf-check";
@@ -132,7 +133,7 @@ export function ChatPane(p: {
   mode: string;
   onMode: (mode: string) => void;
   busy: boolean;
-  onSend: (text: string, image: ImageInput | null) => void;
+  onSend: (text: string, image: ChatImage | null) => void;
   onStop: () => void;
   onApply: (d: ProposedDiff) => boolean;
   onRevert: (d: ProposedDiff) => boolean;
@@ -162,8 +163,7 @@ export function ChatPane(p: {
   const [showParts, setShowParts] = useState(false);
   const bib = projectBib(p.files);
   const autoFiles = new Set(p.auto?.parts.map((part) => part.file));
-  const [image, setImage] = useState<ImageInput | null>(null);
-  const [imageName, setImageName] = useState("");
+  const [image, setImage] = useState<ChatImage | null>(null);
   const [uploadError, setUploadError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -182,7 +182,6 @@ export function ChatPane(p: {
     p.onSend(text, image);
     setInput("");
     setImage(null);
-    setImageName("");
   };
   return (
     <section className="chat-pane" aria-label={t("KI-Assistent")}>
@@ -246,6 +245,16 @@ export function ChatPane(p: {
                     t("Du")
                   )}
                 </div>
+                {m.image && (
+                  <div className="message-image">
+                    {isImageDataUrl(p.files[m.image]) ? (
+                      <img src={p.files[m.image]} alt={m.image} />
+                    ) : (
+                      <ImagePlus size={12} />
+                    )}
+                    <span>{m.image}</span>
+                  </div>
+                )}
                 <div className="message-text">
                   {parsed.text ||
                     (p.busy && index === p.messages.length - 1
@@ -365,8 +374,8 @@ export function ChatPane(p: {
         <div className="chat-composer">
           {image && (
             <div className="image-attachment">
-              <ImagePlus size={13} />
-              {imageName}
+              <img src={image.file} alt="" />
+              <span>{image.name}</span>
               <button aria-label={t("Bild entfernen")} onClick={() => setImage(null)}>
                 <X size={12} />
               </button>
@@ -423,7 +432,7 @@ export function ChatPane(p: {
             <button
               className="icon-button"
               aria-label={t("Bild für KI auswählen")}
-              title={t("Foto oder Whiteboard hinzufügen")}
+              title={t("Bild anhängen: ins Dokument einfügen, in LaTeX umwandeln oder dazu fragen")}
               onClick={() => imageInput.current?.click()}
             >
               <ImagePlus size={16} />
@@ -457,18 +466,18 @@ export function ChatPane(p: {
           ref={imageInput}
           onChange={(e) => {
             const file = e.target.files?.[0];
+            e.target.value = "";
             if (!file) return;
-            if (file.size > 8 * 1024 * 1024) {
-              setUploadError(t("Bitte ein Bild unter 8 MB auswählen."));
-              return;
-            }
-            const reader = new FileReader();
-            reader.onload = () => {
-              setImage({ mimeType: file.type, data: String(reader.result).split(",")[1] ?? "" });
-              setImageName(file.name);
-              setUploadError("");
-            };
-            reader.readAsDataURL(file);
+            readChatImage(file)
+              .then((next) => {
+                setImage(next);
+                setUploadError("");
+              })
+              .catch((error) =>
+                setUploadError(
+                  error instanceof Error ? error.message : t("Das Bild konnte nicht gelesen werden."),
+                ),
+              );
           }}
         />
       </div>

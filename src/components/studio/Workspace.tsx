@@ -69,17 +69,26 @@ import {
 } from "@/services/assets";
 import { exampleDiff, starterProject } from "@/services/starter";
 import {
+  AiError,
   applyDiff,
   exactDiff,
   parseAssistant,
   revertDiff,
   type Message,
   type ProposedDiff,
-  type ImageInput,
 } from "@/services/gemini";
 import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai";
 import { buildContext, contextBudget } from "@/services/ai-context";
 import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
+import {
+  chatImageName,
+  imageNote,
+  imageWish,
+  meansLastImage,
+  planWithImage,
+  type ChatImage,
+  type ImageWish,
+} from "@/services/chat-image";
 import {
   addSource,
   bibFile,
@@ -161,6 +170,9 @@ type Proposal = {
   placed: boolean;
   content: string;
 };
+
+/** The image that went along with a message, under the name it has or gets in the project. */
+type SentImage = { name: string; file: string; wish: ImageWish };
 
 export default function Workspace() {
   const theme = useTheme();
@@ -837,18 +849,32 @@ export default function Workspace() {
    * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
    * and looks up every source the answer brings in. Returns what the edits make of the project, or null without any.
    */
-  const finish = (history: Message[], content: string): Proposal | null => {
+  const finish = (history: Message[], content: string, image: SentImage | null = null): Proposal | null => {
     const { diffs, sources, text } = parseAssistant(content);
-    const before = working();
-    const plan = planChanges(before, diffs);
+    const now = working();
+    const target = active.endsWith(".tex") ? active : findMainFile(now);
+    const plain = image ? null : planChanges(now, diffs);
+    const plan = image
+      ? planWithImage(now, diffs, { ...image, target })
+      : {
+          before: now,
+          files: plain?.files ?? now,
+          hunks: plain?.hunks ?? [],
+          failed: (plain?.failed ?? []).map((diff) => diffs.indexOf(diff)),
+          used: false,
+        };
+    const { before } = plan;
     const answer: Message = {
       role: "assistant",
       content,
       ...(plan.hunks.length ? { changes: plan.hunks } : {}),
-      ...(plan.failed.length ? { failed: plan.failed.map((diff) => diffs.indexOf(diff)) } : {}),
+      ...(plan.failed.length ? { failed: plan.failed } : {}),
     };
     setMessages([...history, answer]);
     const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
+    // The change waits in the chat, but the image has to be there once it is accepted.
+    if (image && plan.used && !placed && prefs.reviewFirst && now[image.name] === undefined && updateFiles(before))
+      toast.success(t("{0} liegt jetzt bei deinen Dateien", image.name));
     const done = plan.hunks.length === 1 ? t("1 Änderung eingesetzt") : t("{0} Änderungen eingesetzt", plan.hunks.length);
     if (plan.failed.length)
       toast.warning(
@@ -974,10 +1000,12 @@ export default function Workspace() {
     setDialog(null);
   };
 
+  const lastImage = useRef<{ image: ChatImage; name: string; project: number } | null>(null);
+
   /** Asks the AI; `extra` files join the chosen context. Returns what the answer changes. */
   const send = async (
     text: string,
-    image: ImageInput | null,
+    attached: ChatImage | null,
     extra: string[] = [],
   ): Promise<Proposal | null> => {
     if (busy || abort.current) return null;
@@ -985,7 +1013,23 @@ export default function Workspace() {
       setDialog("settings");
       return null;
     }
-    const history: Message[] = [...messages, { role: "user", content: text }];
+    // "Füge es ein" right after a question about an image means that image.
+    const last = lastImage.current;
+    const image =
+      attached ??
+      (last && last.project === opened.current && messages.filter((m) => m.role === "user").at(-1)?.image === last.name && meansLastImage(text)
+        ? last.image
+        : null);
+    const sent: SentImage | null = image && {
+      name: chatImageName(image, working()),
+      file: image.file,
+      wish: imageWish(text),
+    };
+    lastImage.current = image && sent && { image, name: sent.name, project: opened.current };
+    const history: Message[] = [
+      ...messages,
+      { role: "user", content: text, ...(sent ? { image: sent.name } : {}) },
+    ];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
     setMessages(next);
     setBusy(true);
@@ -1003,8 +1047,8 @@ export default function Workspace() {
     try {
       const request = {
         mode,
-        messages: history,
-        image,
+        messages: sent ? [...messages, { role: "user" as const, content: text + imageNote(sent.name, sent.wish) }] : history,
+        image: image?.input ?? null,
         signal: controller.signal,
         onWait: tellWait,
         onToken: (content: string) => {
@@ -1014,11 +1058,19 @@ export default function Workspace() {
       };
       const asked = history.filter((m) => m.role === "user").slice(-2);
       const question = asked.map((m) => m.content).join("\n");
-      await streamWithContext({ ...request, provider, apiKey, model }, (budget) =>
-        contextFor(question, budget, extra),
-      );
+      const context = (budget: number) => contextFor(question, budget, extra);
+      await streamWithContext({ ...request, provider, apiKey, model }, context).catch((error: unknown) => {
+        // A model without eyes can still put the image where the text speaks of it.
+        const blind = error instanceof AiError && [400, 404, 415, 422].includes(error.status);
+        if (!sent || sent.wish !== "insert" || !blind) throw error;
+        const words = text + imageNote(sent.name, sent.wish, false);
+        return streamWithContext(
+          { ...request, image: null, messages: [...messages, { role: "user", content: words }], provider, apiKey, model },
+          context,
+        );
+      });
       if (frame) window.cancelAnimationFrame(frame);
-      return finishRef.current(history, latest);
+      return finishRef.current(history, latest, sent);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();

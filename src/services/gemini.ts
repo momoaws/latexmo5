@@ -13,6 +13,8 @@ export type ProposedDiff = {
 export type Message = {
   role: "user" | "assistant";
   content: string;
+  /** Name in the project of the image sent along. */
+  image?: string;
   /** What the edits of this answer change in the files, place by place. */
   changes?: Hunk[];
   /** Positions of the edits in the answer that did not fit the files. */
@@ -46,7 +48,8 @@ export async function refused(label: string, response: Response, image: boolean)
 }
 export type ImageInput = { mimeType: string; data: string };
 
-const DIFF_KEYS = ["file", "title", "original", "replacement", "reason"];
+/** What an edit needs; models that read images often leave out title and reason. */
+const DIFF_KEYS = ["file", "original", "replacement"];
 
 /** The end of the JSON object starting at `start`, or -1 while it is still incomplete. */
 function objectEnd(text: string, start: number): number {
@@ -122,7 +125,14 @@ export function parseAssistant(text: string): {
       if (typeof data === "object" && data !== null) {
         const d = data as Record<string, unknown>;
         if (DIFF_KEYS.every((k) => typeof d[k] === "string")) {
-          diffs.push(d as unknown as ProposedDiff);
+          const note = (name: string) => (typeof d[name] === "string" ? d[name] : "");
+          diffs.push({
+            file: String(d["file"]),
+            title: note("title"),
+            original: String(d["original"]),
+            replacement: String(d["replacement"]),
+            reason: note("reason"),
+          });
           return true;
         }
       }
