@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Check,
@@ -31,13 +31,16 @@ import {
 import {
   PROVIDERS,
   PROVIDER_IDS,
+  FREE_START,
   fetchModels,
+  firstModel,
   type ProviderId,
 } from "@/services/ai";
 import { readableError } from "@/lib/readable-error";
 import type { AiConfig } from "@/services/workspace-storage";
 import { scanCitations, verifyDoi } from "@/services/citations";
 import { BibliographyCheck } from "./BibliographyCheck";
+import { FreeAiGuide } from "./FreeAiGuide";
 import { ExportPanel, type ExportFormat } from "./ExportPanel";
 import { TEMPLATES, TEMPLATE_GROUPS, type Template } from "@/services/templates";
 import type { CompiledDocument } from "@/services/compiler";
@@ -65,7 +68,11 @@ export function StudioDialogs(p: {
   const [key, setKey] = useState(p.ai.keys[provider] ?? "");
   const [model, setModel] = useState(p.ai.models[provider] ?? "");
   const current = PROVIDERS[provider];
+  /** Counts look-ups, so a late answer for another key or provider is dropped. */
+  const lookup = useRef(0);
   const choose = (id: ProviderId) => {
+    lookup.current++;
+    setLoading(false);
     setChoice(id);
     setKey(p.ai.keys[id] ?? "");
     setModel(p.ai.models[id] ?? "");
@@ -82,6 +89,8 @@ export function StudioDialogs(p: {
   const [consent, setConsent] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => {
+    lookup.current++;
+    setLoading(false);
     if (p.dialog === "settings") {
       setChoice(p.ai.provider);
       setKey(p.ai.keys[p.ai.provider] ?? "");
@@ -92,19 +101,21 @@ export function StudioDialogs(p: {
       setConfirmReset(false);
     }
   }, [p.dialog, p.ai]);
-  const loadModels = async () => {
+  const loadModels = async (apiKey = key.trim()) => {
+    const run = ++lookup.current;
     setLoading(true);
     setError("");
     try {
-      const available = await fetchModels(provider, key.trim());
+      const available = await fetchModels(provider, apiKey);
+      if (run !== lookup.current) return;
       setModels(available);
-      if (!model && available[0]) setModel(available[0]);
+      if (!model) setModel(firstModel(provider, available));
       if (!available.length)
         setError("Keine unterstützten Modelle gefunden. Eigene Modell-ID eingeben.");
     } catch (e) {
-      setError(readableError(e, "Verbindung fehlgeschlagen."));
+      if (run === lookup.current) setError(readableError(e, "Verbindung fehlgeschlagen."));
     } finally {
-      setLoading(false);
+      if (run === lookup.current) setLoading(false);
     }
   };
   const citations = scanCitations(p.files);
@@ -182,12 +193,21 @@ export function StudioDialogs(p: {
               ))}
             </div>
             <p className="field-hint">
-              {current.note} Die Modelle sind schnellste zuerst sortiert.{" "}
-              <a href={current.keyUrl} target="_blank" rel="noreferrer">
-                Eigenen Schlüssel bei {current.label} erstellen
-                <ExternalLink size={11} />
-              </a>
+              {current.note} {current.access} Die Modelle sind schnellste zuerst sortiert.{" "}
+              {provider !== FREE_START && (
+                <a href={current.keyUrl} target="_blank" rel="noreferrer">
+                  Eigenen Schlüssel bei {current.label} erstellen
+                  <ExternalLink size={11} />
+                </a>
+              )}
             </p>
+            {provider === FREE_START ? (
+              <FreeAiGuide open={!Object.values(p.ai.keys).some(Boolean)} />
+            ) : (
+              <button className="text-button" onClick={() => choose(FREE_START)}>
+                Noch kein Zugang? Kostenlos starten mit {PROVIDERS[FREE_START].label}
+              </button>
+            )}
             <label className="form-label">
               {current.label} API-Schlüssel
               <input
@@ -197,6 +217,13 @@ export function StudioDialogs(p: {
                 aria-label={`${current.label} API-Schlüssel`}
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData("text").trim();
+                  if (!pasted) return;
+                  e.preventDefault();
+                  setKey(pasted);
+                  void loadModels(pasted);
+                }}
                 placeholder="Eigenen API-Schlüssel eingeben"
               />
             </label>

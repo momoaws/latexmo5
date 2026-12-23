@@ -77,7 +77,7 @@ function MovePage() {
   const open = (project: ImportedProject) => {
     setPendingImport(project);
     saveCloudLink(null); // opens as its own project, never over an existing cloud project
-    void navigate({ to: "/" });
+    void navigate({ to: "/studio" });
   };
 
   const pick = async (choice: ExportedProject) => {
@@ -123,7 +123,7 @@ function MovePage() {
         <Link to="/" className="move-brand">
           LaTeX AI Studio
         </Link>
-        <Link to="/" className="move-link">
+        <Link to="/studio" className="move-link">
           Zum Arbeitsbereich
           <ArrowRight size={13} />
         </Link>

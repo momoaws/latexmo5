@@ -62,7 +62,7 @@ export function LegalPage({ children }: { children: ReactNode }) {
         <Link to="/" className="move-brand">
           LaTeX AI Studio
         </Link>
-        <Link to="/" className="move-link">
+        <Link to="/studio" className="move-link">
           Zum Arbeitsbereich
           <ArrowRight size={13} />
         </Link>

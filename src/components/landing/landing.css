@@ -1,0 +1,340 @@
+/* Start page. Headlines use Latin Modern, the face LaTeX itself sets documents in. */
+@font-face {
+  font-family: "Latin Modern Roman";
+  src: url("../../assets/fonts/lmroman17-regular.woff2") format("woff2");
+  font-display: swap;
+}
+.landing {
+  --edge: clamp(20px, 5vw, 56px);
+  min-height: 100dvh;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.landing-bar,
+.landing main,
+.landing-foot {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-inline: var(--edge);
+}
+.landing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px;
+}
+.landing-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.landing-bar nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 22px);
+  font-size: 14px;
+}
+.landing-nav-link {
+  color: var(--muted-foreground);
+}
+.landing-nav-link:hover {
+  color: var(--foreground);
+}
+.landing-nav-open {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.landing-nav-open:hover,
+.landing-secondary:hover {
+  background: var(--secondary);
+}
+.landing h1,
+.landing h2 {
+  margin: 0;
+  font-family: "Latin Modern Roman", "Latin Modern", Georgia, serif;
+  font-weight: 400;
+  text-wrap: balance;
+}
+.landing h1 {
+  font-size: clamp(40px, 6.4vw, 84px);
+  white-space: pre-line;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+.landing h2 {
+  font-size: clamp(28px, 3.4vw, 42px);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+.landing-hero {
+  display: grid;
+  gap: 32px;
+  padding: clamp(44px, 8vw, 96px) 0 clamp(36px, 5vw, 60px);
+}
+.landing-hero p {
+  margin: 0;
+  max-width: 54ch;
+  font-size: 18px;
+  color: var(--muted-foreground);
+}
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 26px 0 14px;
+}
+.landing-primary,
+.landing-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 20px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.landing-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.landing-primary:hover {
+  opacity: 0.88;
+}
+.landing-hero small {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.landing-shot {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.landing-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+:root[data-theme="light"] .only-dark,
+:root:not([data-theme="light"]) .only-light {
+  display: none;
+}
+.landing-row,
+.landing-prism,
+.landing-more,
+.landing-data {
+  display: grid;
+  gap: 28px clamp(32px, 6vw, 88px);
+  margin-top: clamp(72px, 10vw, 132px);
+}
+.landing-row p,
+.landing-prism p {
+  margin: 16px 0 0;
+  max-width: 48ch;
+  color: var(--muted-foreground);
+}
+.landing-sample {
+  align-self: center;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+.landing-sample pre {
+  margin: 0;
+  padding: 20px;
+  font-family: var(--font-code);
+  font-size: 13.5px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sample-good {
+  color: var(--success);
+}
+.sample-bad {
+  color: var(--destructive);
+  text-decoration: underline wavy;
+  text-underline-offset: 4px;
+}
+.sample-removed,
+.sample-added {
+  display: block;
+  margin: 0 -20px;
+  padding: 0 20px 0 38px;
+  text-indent: -18px;
+}
+.sample-removed {
+  background: var(--danger-soft);
+  color: var(--destructive);
+}
+.sample-added {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.sample-line i {
+  margin-right: 18px;
+  font-style: normal;
+  color: var(--line-number);
+}
+.sample-note,
+.sample-foot {
+  display: flex;
+  gap: 11px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.landing-sample .sample-note p {
+  margin: 0;
+  max-width: none;
+  color: var(--foreground);
+}
+.sample-note span,
+.sample-note code {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.sample-note code {
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+.sample-note svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.sample-note.good svg {
+  color: var(--success);
+}
+.sample-note.bad svg {
+  color: var(--destructive);
+}
+.sample-foot {
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.sample-accept {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.landing-prism {
+  padding: clamp(28px, 4vw, 52px);
+  border-radius: 14px;
+  background: var(--secondary);
+}
+.landing-prism p {
+  margin: 0 0 22px;
+}
+.landing-prism .landing-secondary {
+  border-color: var(--foreground);
+}
+.landing-prism .landing-secondary:hover {
+  background: var(--accent);
+}
+.landing dl {
+  margin: 0;
+}
+.landing dt {
+  font-weight: 600;
+}
+.landing dd {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+}
+.landing-more dl {
+  display: grid;
+  gap: 32px clamp(32px, 6vw, 88px);
+}
+.landing-more dd {
+  max-width: 52ch;
+  font-size: 15px;
+}
+.landing-data dl > div {
+  padding: 15px 0;
+  border-top: 1px solid var(--border);
+}
+.landing-data dd {
+  font-size: 15px;
+}
+.landing-text-link,
+.landing-foot a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.landing-text-link {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 15px;
+}
+.landing-end {
+  display: grid;
+  justify-items: start;
+  gap: 26px;
+  margin: clamp(80px, 11vw, 150px) 0 clamp(72px, 9vw, 120px);
+}
+.landing-end h2 {
+  font-size: clamp(34px, 5.2vw, 64px);
+}
+.landing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding-block: 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.landing-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+@media (min-width: 860px) {
+  .landing-hero {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: end;
+  }
+  .landing-row,
+  .landing-prism,
+  .landing-data {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .landing-more dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .landing-data dl > div {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+  .landing-data dd {
+    margin: 0;
+  }
+}
+@media (max-width: 640px) {
+  .landing-bar .landing-nav-link {
+    display: none;
+  }
+}

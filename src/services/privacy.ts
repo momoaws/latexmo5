@@ -23,7 +23,7 @@ export const PRIVACY_CHECKED = "23. Dezember 2026";
 const AI: Record<ProviderId, Pick<Recipient, "place" | "note"> & { source: string }> = {
   groq: {
     place: { kind: "outside", label: "USA" },
-    note: "Speichert Anfragen laut Anbieter im Normalfall nicht. Bei Störungen oder Missbrauchsverdacht bleiben Protokolle bis zu 30 Tage in den USA.",
+    note: "Nutzt Anfragen laut Vertrag nicht zum Training und speichert sie im Normalfall nicht. Bei Störungen oder Missbrauchsverdacht bleiben Protokolle bis zu 30 Tage in den USA.",
     source: "https://console.groq.com/docs/your-data",
   },
   cerebras: {
@@ -33,7 +33,7 @@ const AI: Record<ProviderId, Pick<Recipient, "place" | "note"> & { source: strin
   },
   gemini: {
     place: { kind: "outside", label: "weltweit" },
-    note: "Protokolliert Anfragen laut Google für begrenzte Zeit, um Missbrauch zu erkennen. Verarbeitung ist in jedem Land mit Google-Standort möglich.",
+    note: "Erlaubt die Nutzung in Apps für Menschen in der EU, der Schweiz und Großbritannien nur mit bezahltem Zugang. Protokolliert Anfragen laut Google für begrenzte Zeit, um Missbrauch zu erkennen. Verarbeitung ist in jedem Land mit Google-Standort möglich.",
     source: "https://ai.google.dev/gemini-api/terms",
   },
   openrouter: {
@@ -43,7 +43,7 @@ const AI: Record<ProviderId, Pick<Recipient, "place" | "note"> & { source: strin
   },
   mistral: {
     place: { kind: "unverified", label: "nicht festgelegt" },
-    note: "Französischer Anbieter. Für den hier genutzten Zugang sagt Mistral keinen festen Verarbeitungsort zu. Die Nutzung zum Training lässt sich im Mistral-Konto abschalten.",
+    note: "Französischer Anbieter. Für den hier genutzten Zugang sagt Mistral keinen festen Verarbeitungsort zu. Anfragen aus dem kostenlosen Testzugang können ins Training fließen; im Mistral-Konto gibt es dafür einen Schalter.",
     source: "https://docs.mistral.ai/studio/regional-inference",
   },
   deepseek: {

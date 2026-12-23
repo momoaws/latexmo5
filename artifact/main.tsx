@@ -10,6 +10,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { Route as IndexRoute } from "@/routes/index";
+import { Route as StudioRoute } from "@/routes/studio";
 import { Route as MoveRoute } from "@/routes/umzug";
 import { Route as PrivacyRoute } from "@/routes/datenschutz";
 import { Route as ImprintRoute } from "@/routes/impressum";
@@ -25,7 +26,8 @@ guardFetch();
 
 // Im Artifact kann nur ein einfacher #name in der Adresse stehen, deshalb führt er zur Seite.
 const PAGES = [
-  { path: "/", hash: "", label: "Arbeitsbereich" },
+  { path: "/", hash: "", label: "Startseite" },
+  { path: "/studio", hash: "studio", label: "Arbeitsbereich" },
   { path: "/umzug", hash: "umzug", label: "Umzug" },
   { path: "/datenschutz", hash: "datenschutz", label: "Datenschutz" },
   { path: "/impressum", hash: "impressum", label: "Impressum" },
@@ -133,6 +135,7 @@ const under = (path: string) => ({ id: path, path, getParentRoute: () => rootRou
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     IndexRoute.update(under("/")),
+    StudioRoute.update(under("/studio")),
     MoveRoute.update(under("/umzug")),
     PrivacyRoute.update(under("/datenschutz")),
     ImprintRoute.update(under("/impressum")),

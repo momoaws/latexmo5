@@ -1,10 +1,11 @@
+import { WORKSPACE_STORAGE_KEY } from "@/lib/storage-keys";
 import { PROVIDER_IDS, isProvider, type ProviderId } from "./ai";
 import { isImageDataUrl, isImageFile, splitFiles } from "./assets";
 import { readImages, removeImages, writeImages } from "./asset-store";
 import type { CloudLink } from "./cloud";
 import type { Message } from "./gemini";
 
-export const WORKSPACE_STORAGE_KEY = "latex-studio-workspace";
+export { WORKSPACE_STORAGE_KEY };
 /** Images are kept under their own key so typing never rewrites megabytes of image data. */
 export const ASSETS_STORAGE_KEY = "latex-studio-assets";
 /** Where the images are when they are not under their own key: "db" (IndexedDB) or "lost". */
