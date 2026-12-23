@@ -14,12 +14,16 @@ import {
   History,
   PencilLine,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ThemeMenu } from "@/components/ThemeMenu";
+import { useTheme } from "@/lib/theme";
 import { EditorView } from "@codemirror/view";
 import { Toaster, toast } from "sonner";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import { EditorPane, acceptLatex } from "./EditorPane";
 import { PreviewPane, type SourceLocation } from "./PreviewPane";
-import { Sidebar, StudioLogo } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
+import { StudioLogo } from "@/components/StudioLogo";
 import { ChatPane } from "./ChatPane";
 import { StudioDialogs } from "./StudioDialogs";
 import { MathFonts } from "./MathFonts";
@@ -143,6 +147,7 @@ const exampleDiff: ProposedDiff = {
 };
 
 export default function Workspace() {
+  const theme = useTheme();
   // Read synchronously (this component only renders in the browser) so the editor
   // mounts with the saved project instead of the starter files.
   // A project handed over by the move page ("/umzug") opens instead of the saved one.
@@ -1461,8 +1466,10 @@ export default function Workspace() {
       <MathFonts />
       <header className="app-header">
         <div className="header-wordmark">
-          <StudioLogo small />
-          <strong>LaTeX AI Studio</strong>
+          <Link to="/" className="header-home" title="Zur Startseite">
+            <StudioLogo small />
+            <strong>LaTeX AI Studio</strong>
+          </Link>
           <span className="version-label">BETA</span>
         </div>
         <div className="header-project">
@@ -1539,9 +1546,14 @@ export default function Workspace() {
               </button>
             </>
           )}
-          <button className="privacy-button" onClick={() => setDialog("settings")}>
+          <ThemeMenu />
+          <button
+            className="privacy-button key-button"
+            aria-label="API-Schlüssel"
+            onClick={() => setDialog("settings")}
+          >
             <ShieldCheck size={13} />
-            <span>API-Schlüssel</span>
+            <span className="key-label">API-Schlüssel</span>
             <span className={apiKey ? "online-dot" : "offline-dot"} />
           </button>
           <button className="header-share" onClick={() => setDialog("share")}>
@@ -1844,7 +1856,7 @@ export default function Workspace() {
           setCollabView(null);
         }}
       />
-      <Toaster theme="dark" position="bottom-center" richColors />
+      <Toaster theme={theme} position="bottom-center" richColors />
     </div>
   );
 }

@@ -63,6 +63,31 @@
   --avatar: oklch(0.75 0.045 309);
   --shadow: oklch(0.08 0 0 / 0.3);
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.23 0.008 286);
+  --card: oklch(0.975 0.003 286);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.23 0.008 286);
+  --primary-foreground: oklch(0.985 0.002 286);
+  --secondary: oklch(0.945 0.004 286);
+  --muted-foreground: oklch(0.49 0.012 286);
+  --accent: oklch(0.925 0.005 286);
+  --border: oklch(0.89 0.006 286);
+  --ring: oklch(0.55 0.014 286);
+  --destructive: oklch(0.53 0.2 26);
+  --success: oklch(0.5 0.12 161);
+  --success-soft: oklch(0.6 0.14 161 / 0.1);
+  --danger-soft: oklch(0.6 0.2 26 / 0.09);
+  --warning: oklch(0.54 0.12 65);
+  --paper-border: oklch(0.88 0 0);
+  --paper-background: oklch(0.955 0.003 286);
+  --selection: oklch(0.88 0.05 260);
+  --editor-line: oklch(0.972 0.004 286);
+  --line-number: oklch(0.62 0.01 286);
+  --shadow: oklch(0.4 0.01 286 / 0.14);
+}
 * {
   box-sizing: border-box;
   border-color: var(--border);
@@ -136,6 +161,11 @@ button:not([class]) {
   font-weight: 600;
   letter-spacing: -0.25px;
 }
+.header-home {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
 .studio-logo {
   display: flex;
   color: var(--foreground);
@@ -196,6 +226,14 @@ button:not([class]) {
   background: none;
   color: var(--muted-foreground);
   font-size: 10px;
+}
+.key-label {
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  .key-label {
+    display: none;
+  }
 }
 .header-share {
   background: var(--secondary);
