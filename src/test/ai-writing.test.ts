@@ -11,7 +11,7 @@ import {
   type ClaimedSource,
 } from "../services/cite-guard";
 import { AiError, applyDiff, parseAssistant } from "../services/gemini";
-import { cleanLatex, preparePreamble } from "../services/inline-actions";
+import { cleanEdit, cleanLatex, preparePreamble } from "../services/inline-actions";
 
 const claim = (part: Partial<ClaimedSource>): ClaimedSource => ({
   key: "k",
@@ -150,6 +150,15 @@ describe("changes", () => {
     expect(
       hunks.reduce((files, h) => setHunk(files, h, false), after as Record<string, string>),
     ).toEqual(before);
+  });
+
+  it("adds the packages a new table needs, once", () => {
+    const files = { "main.tex": "\\documentclass{article}\n\\begin{document}\nA\nB\n\\end{document}\n" };
+    const table = (original: string) => ({ file: "main.tex", title: "", original, replacement: `${original}\n\\toprule`, reason: "" });
+    const plan = planChanges(files, [table("A"), table("B")]);
+    expect(plan.failed).toEqual([]);
+    expect(plan.files["main.tex"]?.match(/\\usepackage\{booktabs\}/g)).toHaveLength(1);
+    expect(plan.hunks).toHaveLength(3);
   });
 
   it("finds a place after typing above it and refuses one that was rewritten", () => {
@@ -298,6 +307,26 @@ describe("answers", () => {
     expect(() => applyDiff({ "m.tex": source }, edit("Vorhen"))).toThrow();
     expect(() => applyDiff({ "m.tex": `${source}\n${source}` }, edit(misquoted))).toThrow();
     expect(() => applyDiff({ "m.tex": source }, edit(passage.replaceAll("Vormittag", "Abend")))).toThrow();
+  });
+
+  it("reads edits whose LaTeX backslashes were not doubled", () => {
+    const edit = (replacement: string) =>
+      parseAssistant(
+        "```diff-json\n" +
+          `{"file":"m.tex","title":"t","original":"a","replacement":"${replacement}","reason":"r"}` +
+          "\n```",
+      ).diffs[0]?.replacement;
+    expect(edit("So \\cite{a} und \\textbf{b}.\\n\\begin{x}\\neq")).toBe("So \\cite{a} und \\textbf{b}.\n\\begin{x}\\neq");
+    expect(edit("nur \\textbf{b}")).toBe("nur \\textbf{b}");
+    expect(edit("richtig \\\\cite{a}\\nneu")).toBe("richtig \\cite{a}\nneu");
+    expect(edit("A.\\\\n\\\\\\\\begin{t}\\\\n1 & 2 \\\\\\\\\\\\n\\\\\\\\end{t}\\\\n")).toBe("A.\n\\begin{t}\n1 & 2 \\\\\n\\end{t}\n");
+    expect(edit("Zeile\nzwei")).toBe("Zeile\nzwei");
+  });
+
+  it("writes characters LaTeX knows and keeps a percent sign from becoming a comment", () => {
+    expect(cleanLatex("KI\u2011Werkzeuge 5\u202fkg")).toBe("KI-Werkzeuge 5\\,kg");
+    expect(cleanEdit("um 18 % schneller, 12\\,% und 3\\%", "18\\,\\%")).toBe("um 18 \\% schneller, 12\\,\\% und 3\\%");
+    expect(cleanEdit("5 % Notiz", "5 % Notiz")).toBe("5 % Notiz");
   });
 
   it("strips the fence and the document frame from generated code", () => {

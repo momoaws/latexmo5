@@ -1,4 +1,5 @@
 import { findMainFile } from "./migrate";
+import { plainCharacters } from "./plain-characters";
 
 export type InlineAction = {
   id: string;
@@ -97,7 +98,19 @@ export function cleanLatex(answer: string): string {
       text.slice(0, body.index).match(/\\(?:usetikzlibrary|pgfplotsset)\{[^}]*\}/g) ?? [];
     text = [...libraries, (body[1] ?? "").trim()].join("\n");
   }
-  return text.replace(/^\s*<text>|<\/text>\s*$/g, "").replace(/^\s*\n|\s+$/g, "");
+  return plainCharacters(text)
+    .replace(/^\s*<text>|<\/text>\s*$/g, "")
+    .replace(/^\s*\n|\s+$/g, "");
+}
+
+/**
+ * The answer to an edit of `before`. Models often lose the backslash of "18\\,\\%", and LaTeX then
+ * takes the rest of the line for a comment; only a text without comments shows that it was lost.
+ */
+export function cleanEdit(answer: string, before: string): string {
+  const text = cleanLatex(answer);
+  if (/(^|[^\\])%/.test(before)) return text;
+  return text.replace(/(\d(?:\s|~|\\[,;: ]|\{,\})*\$?(?:\s|~|\\[,;: ])*)%/g, "$1\\%");
 }
 
 const NEEDS: Array<[RegExp, string]> = [

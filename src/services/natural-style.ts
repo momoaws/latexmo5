@@ -17,7 +17,8 @@ Was gleich bleibt:
 - Sprache, Aussage und Reihenfolge der Gedanken. Keine neuen Fakten, Beispiele, Meinungen oder Erlebnisse; kein „ich“, wenn der Text keines hat.
 - Einschränkungen wie „vermutlich“, „kann“, „may“ und Verneinungen: Sie gehören zur Aussage.
 - Zahlen, Formeln, Belege, Verweise, wörtliche Zitate, Kommentare und LaTeX-Befehle, Zeichen für Zeichen. Jeder Beleg bleibt bei seiner Aussage, Ziffern bleiben Ziffern.
-- Sätze, die schon natürlich klingen.`;
+- Sätze, die schon schlicht und konkret sind: Gib sie Wort für Wort zurück. Ist der ganze Text so, gib ihn unverändert zurück.
+- Ein Prozentzeichen ist in LaTeX immer \\%.`;
 
 /** What the action "Natürlicher" adds to the system prompt of the actions at the text. */
 export function naturalRules(sample: string): string {
@@ -101,7 +102,35 @@ export function fixedParts(text: string): string[] {
     .map((match) => match[0].replace(/\s+/g, " ").trim());
 }
 
+/** Words that limit a statement, by meaning: one of a group may stand for another. */
+const LIMITS: RegExp[] = [
+  /(?<!\p{L})(?:kann|kannst|können|könnte|könnten|may|might|can|could|möglicherweise|womöglich|eventuell|vielleicht|possibly|perhaps|potentially)(?!\p{L})/giu,
+  /(?<!\p{L})(?:vermutlich|wahrscheinlich|wohl|dürfte|dürften|voraussichtlich|probably|likely|presumably)(?!\p{L})/giu,
+  /(?<!\p{L})(?:scheint|scheinen|offenbar|anscheinend|deutet|deuten|legt|legen|nahe|suggests?|suggesting|indicates?|indicating|seems?|appears?|apparently)(?!\p{L})/giu,
+  /(?<!\p{L})(?:teilweise|teils|tendenziell|meist|meistens|oft|häufig|manchmal|etwa|ungefähr|rund|circa|partly|partially|often|usually|mostly|sometimes|about|approximately|roughly)(?!\p{L})/giu,
+  /(?<!\p{L})(?:nicht|kein|keine|keinen|keinem|keiner|keines|nie|niemals|ohne|not|no|never|cannot|without|neither|nor)(?!\p{L})|n['’]t(?!\p{L})/giu,
+];
+/** Set phrases that use such a word without limiting anything. */
+const SET_PHRASES =
+  /(?:nicht (?:nur|zuletzt|umsonst|zu vergessen)|not only|not least|legt? (?:wert|großen wert)|kann (?:gesagt|festgehalten) werden)/giu;
+
+/** The words of a text that limit its statements, group by group. */
+function limits(text: string): string[][] {
+  const prose = text.replace(SET_PHRASES, " ");
+  return LIMITS.map((words) => [...prose.matchAll(words)].map((match) => match[0].toLowerCase()));
+}
+
+/** The task with the words named that must survive; models drop them easily for a smoother sentence. */
+export function naturalTask(task: string, text: string): string {
+  const words = [...new Set(limits(text).flat())];
+  return words.length
+    ? `${task} Diese Wörter schränken Aussagen ein oder verneinen sie und müssen sinngleich stehen bleiben: ${words.join(", ")}.`
+    : task;
+}
+
 export type FactCheck = {
+  /** Words that limited or negated a statement and have no counterpart any more. */
+  softer: string[];
   /** Protected parts that are gone, and ones that were not there before. */
   missing: string[];
   added: string[];
@@ -122,7 +151,12 @@ export function checkFacts(before: string, after: string): FactCheck {
   };
   const missing = without(old, now);
   const added = without(now, old);
+  const left = limits(after);
+  const softer = limits(before).flatMap((words, group) =>
+    words.length > (left[group]?.length ?? 0) ? words : [],
+  );
   return {
+    softer: [...new Set(softer)],
     missing,
     added,
     moved: !missing.length && !added.length && old.some((part, i) => part !== now[i]),

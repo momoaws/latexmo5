@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { systemPrompt } from "../services/gemini";
-import { CO_AUTHOR_STYLE, checkFacts, naturalRules, styleSample } from "../services/natural-style";
+import { CO_AUTHOR_STYLE, checkFacts, naturalRules, naturalTask, styleSample } from "../services/natural-style";
 
-const same = { missing: [], added: [], moved: false };
+const same = { softer: [], missing: [], added: [], moved: false };
 
 describe("natural wording", () => {
+  it("notices a lost qualification, but not set phrases or another word for the same", () => {
+    const lost = (before: string, after: string) => checkFacts(before, after).softer;
+    expect(lost("Bäume können die Luft kühlen.", "Bäume kühlen die Luft.")).toEqual(["können"]);
+    expect(lost("Das wirkt vermutlich nie.", "Das wirkt.")).toEqual(["vermutlich", "nie"]);
+    expect(lost("Es ist möglicherweise so.", "Es könnte so sein.")).toEqual([]);
+    expect(lost("Bäume spenden nicht nur Schatten, sondern kühlen.", "Bäume spenden Schatten und kühlen.")).toEqual([]);
+    expect(lost("It may not work.", "It works.")).toEqual(["may", "not"]);
+    expect(naturalTask("Tu es.", "Das kann sein.")).toContain("kann");
+    expect(naturalTask("Tu es.", "Das ist so.")).toBe("Tu es.");
+  });
+
   it("accepts new wording around unchanged facts", () => {
     expect(
       checkFacts(
@@ -39,7 +50,7 @@ describe("natural wording", () => {
     ["emphasis", "Ein \\emph{Wort}.", "Ein Wort.", ["\\emph"], []],
     ["a comment", "Text. % prüfen\nMehr.", "Text. Mehr.", ["% prüfen"], []],
   ])("notices a change to %s", (_name, before, after, missing, added) => {
-    expect(checkFacts(before, after)).toEqual({ missing, added, moved: false });
+    expect(checkFacts(before, after)).toMatchObject({ missing, added, moved: false });
   });
 
   it("keeps escaped signs apart from formulas and comments", () => {

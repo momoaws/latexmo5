@@ -9,6 +9,7 @@ import {
   INLINE_ACTIONS,
   INLINE_SYSTEM,
   KEYWORDS_SYSTEM,
+  cleanEdit,
   cleanLatex,
   inlinePrompt,
   plainQuery,
@@ -18,9 +19,11 @@ import {
   NATURAL_LIMIT,
   checkFacts,
   naturalRules,
+  naturalTask,
   styleSample,
   type FactCheck,
 } from "@/services/natural-style";
+import { inlineTask } from "@/services/prompt-brief";
 import { diffLines } from "@/services/versions";
 
 export type Ask = (request: {
@@ -61,6 +64,15 @@ function FactNote({ check }: { check: FactCheck }) {
         {t("Nicht übernommen, weil sich mehr als der Stil geändert hat.")}
         {check.missing.length > 0 && ` ${t("Fehlt: {0}.", list(check.missing))}`}
         {check.added.length > 0 && ` ${t("Neu: {0}.", list(check.added))}`}
+      </p>
+    );
+  if (check.softer.length)
+    return (
+      <p className="inline-warning">
+        {t(
+          "Eine Einschränkung oder Verneinung könnte fehlen: {0}. Bitte prüfe, ob die Aussage noch stimmt.",
+          list(check.softer),
+        )}
       </p>
     );
   if (check.moved)
@@ -245,24 +257,25 @@ export function InlineAssist(p: {
     abort.current = controller;
     setStep({ name: "edit", task, build, natural, answer: "", done: false });
     const doc = p.view.state.doc;
+    const clean = (latex: string) => (build ? cleanLatex(latex) : cleanEdit(latex, range.text));
     const system = natural
       ? `${INLINE_SYSTEM}\n\n${naturalRules(styleSample(p.files, doc.toString(), range))}`
       : INLINE_SYSTEM;
     try {
       const answer = await p.onAsk({
         system,
-        prompt: inlinePrompt(task, range.text || text, {
+        prompt: inlinePrompt(natural ? naturalTask(task, range.text) : task, range.text || text, {
           before: doc.sliceString(Math.max(0, range.from - 700), range.from),
           after: doc.sliceString(range.to, range.to + 400),
         }),
         signal: controller.signal,
         onToken: (part) => {
           if (!controller.signal.aborted)
-            setStep({ name: "edit", task, build, natural, answer: cleanLatex(part), done: false });
+            setStep({ name: "edit", task, build, natural, answer: clean(part), done: false });
         },
       });
       if (!controller.signal.aborted)
-        setStep({ name: "edit", task, build, natural, answer: cleanLatex(answer), done: true });
+        setStep({ name: "edit", task, build, natural, answer: clean(answer), done: true });
     } catch (error) {
       if (controller.signal.aborted) return;
       toast.error(error instanceof Error ? error.message : t("KI-Anfrage fehlgeschlagen."));
@@ -348,7 +361,11 @@ export function InlineAssist(p: {
   const accept = (latex: string) => {
     const target = current();
     if (!target) return;
-    p.onAccept(target, latex);
+    // A triple click also marks the line break; without it two paragraphs would run together.
+    const marked = range?.text.trim() ? range.text : "";
+    const lead = /^\s*/.exec(marked)?.[0].length ?? 0;
+    const tail = /\s*$/.exec(marked)?.[0].length ?? 0;
+    p.onAccept({ from: target.from + lead, to: target.to - tail }, latex);
     close();
   };
 
@@ -403,7 +420,10 @@ export function InlineAssist(p: {
                 e.preventDefault();
                 if (text.trim())
                   void run(
-                    range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
+                    inlineTask(
+                      range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
+                      p.files,
+                    ),
                     !range.text.trim(),
                   );
               }}
