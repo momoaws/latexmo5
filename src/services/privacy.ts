@@ -57,7 +57,7 @@ export const AI_RECIPIENTS: Recipient[] = PROVIDER_IDS.map((id) => ({
   name: PROVIDERS[id].label,
   hosts: [new URL(PROVIDERS[id].base ?? "https://generativelanguage.googleapis.com").hostname],
   when: "Wenn du mit deinem Schlüssel dieses Anbieters eine Frage stellst",
-  what: "Deine Frage, der jüngste Gesprächsverlauf, die Projektdateien im Kontext, angehängte Bilder und dein API-Schlüssel",
+  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf, der Kontext aus deinem Projekt, angehängte Bilder und dein API-Schlüssel",
   ...AI[id],
 }));
 
@@ -91,21 +91,21 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "Crossref",
     hosts: ["api.crossref.org"],
-    when: "Bei Literatursuche und Quellenprüfung",
+    when: "Bei Literatursuche und Quellenprüfung, auch automatisch, wenn die KI eine neue Quelle nennt",
     what: "Suchbegriffe; bei der Prüfung Titel, Erstautor und DOI deiner Quellen",
     place: { kind: "unverified", label: "ungeprüft" },
   },
   {
     name: "PubMed",
     hosts: ["eutils.ncbi.nlm.nih.gov"],
-    when: "Bei der Literatursuche in PubMed",
-    what: "Suchbegriffe",
+    when: "Bei der Suche in PubMed und automatisch, wenn die KI eine neue Quelle nennt",
+    what: "Suchbegriffe oder Titel der Quelle",
     place: { kind: "outside", label: "USA" },
   },
   {
     name: "arXiv",
     hosts: ["export.arxiv.org"],
-    when: "Bei der Suche in arXiv und der Quellenprüfung",
+    when: "Bei der Suche in arXiv und der Quellenprüfung, auch automatisch, wenn die KI eine neue Quelle nennt",
     what: "Suchbegriffe, Titel oder arXiv-Nummer. Die Anfrage läuft über den Server der App, arXiv sieht deine IP-Adresse nicht",
     place: { kind: "unverified", label: "ungeprüft" },
   },
