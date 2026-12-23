@@ -1,0 +1,474 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { EditorView } from "@codemirror/view";
+import { ArrowUp, Check, LoaderCircle, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
+import { bibKeys, searchLiterature, type LiteratureResult } from "@/services/citations";
+import { citedKeys, projectBib } from "@/services/cite-guard";
+import {
+  INLINE_ACTIONS,
+  INLINE_SYSTEM,
+  KEYWORDS_SYSTEM,
+  cleanLatex,
+  inlinePrompt,
+  plainQuery,
+  type InlineAction,
+} from "@/services/inline-actions";
+import { diffLines } from "@/services/versions";
+
+export type Ask = (request: {
+  system: string;
+  prompt: string;
+  signal: AbortSignal;
+  maxTokens?: number;
+  onToken?: (text: string) => void;
+}) => Promise<string>;
+
+type Range = { from: number; to: number; text: string };
+type Step =
+  | { name: "menu" }
+  | { name: "edit"; task: string; build: boolean; answer: string; done: boolean }
+  | { name: "cite"; query: string; results: LiteratureResult[] | null; error: string };
+
+const QUICK = ["rewrite", "shorten", "academic", "cite"];
+const WIDTH = 380;
+
+/** The words of both texts in one line of reading, old ones marked as gone and new ones as added. */
+function WordDiff({ before, after }: { before: string; after: string }) {
+  const split = (text: string) => text.trim().split(/\s+/).join("\n");
+  return (
+    <p className="inline-diff">
+      {diffLines(split(before), split(after)).map((word, i) =>
+        word.type === "same" ? (
+          `${word.text} `
+        ) : word.type === "add" ? (
+          <ins key={i}>{word.text} </ins>
+        ) : (
+          <del key={i}>{word.text} </del>
+        ),
+      )}
+    </p>
+  );
+}
+
+/**
+ * AI actions right at the text: a small bar under a selection, the full menu with ⌘K / Ctrl+K.
+ * Nothing changes in the document before the visitor accepts the result.
+ */
+export function InlineAssist(p: {
+  view: EditorView | null;
+  selection: string;
+  /** Goes up each time the shortcut is pressed. */
+  shortcut: number;
+  files: Record<string, string>;
+  ready: boolean;
+  onSettings: () => void;
+  onAsk: Ask;
+  /** Replaces the range and adds what the code needs to the preamble. */
+  onAccept: (range: { from: number; to: number }, latex: string) => void;
+  /** Adds the source to the .bib file and returns its key. */
+  onCite: (item: LiteratureResult) => string;
+}) {
+  const [range, setRange] = useState<Range | null>(null);
+  const [step, setStep] = useState<Step>({ name: "menu" });
+  const [full, setFull] = useState(false);
+  const [text, setText] = useState("");
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const working = step.name !== "menu" || full;
+  const workingRef = useRef(working);
+  workingRef.current = working;
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const read = (view: EditorView): Range => {
+    const { from, to } = view.state.selection.main;
+    return { from, to, text: view.state.sliceDoc(from, to) };
+  };
+  const close = (refocus = true) => {
+    abort.current?.abort();
+    setRange(null);
+    setStep({ name: "menu" });
+    setFull(false);
+    setText("");
+    if (refocus) p.view?.focus();
+  };
+
+  // The bar follows the selection once the mouse is released, unless something is in progress.
+  useEffect(() => {
+    if (workingRef.current || !p.view) return;
+    const view = p.view;
+    const show = () => {
+      if (workingRef.current) return;
+      const next = read(view);
+      setRange(next.text.trim().length > 1 ? next : null);
+    };
+    const timer = window.setTimeout(show, 250);
+    return () => window.clearTimeout(timer);
+  }, [p.selection, p.view]);
+
+  const seen = useRef(p.shortcut);
+  useEffect(() => {
+    if (p.shortcut === seen.current || !p.view) return;
+    seen.current = p.shortcut;
+    abort.current?.abort();
+    setRange(read(p.view));
+    setStep({ name: "menu" });
+    setFull(true);
+  }, [p.shortcut, p.view]);
+  useEffect(() => {
+    if (full && step.name === "menu") input.current?.focus();
+  }, [full, step.name]);
+
+  // Below the selection, above it when there is no room, always inside the editor.
+  useLayoutEffect(() => {
+    const view = p.view;
+    if (!view || !range) {
+      setPlace(null);
+      return;
+    }
+    const update = () => {
+      const area =
+        box.current?.parentElement?.getBoundingClientRect() ?? view.dom.getBoundingClientRect();
+      const size = view.state.doc.length;
+      const end = view.coordsAtPos(Math.min(range.to, size));
+      const start = view.coordsAtPos(Math.min(range.from, size));
+      const height = box.current?.offsetHeight ?? 40;
+      const width = Math.min(box.current?.offsetWidth ?? WIDTH, area.width - 16);
+      const below = end ? end.bottom - area.top + 6 : area.height / 3;
+      const above = start ? start.top - area.top - height - 6 : 8;
+      const top = below + height > area.height - 8 && above > 8 ? above : below;
+      setPlace({
+        left: Math.max(
+          8,
+          Math.min((end?.left ?? area.left + 60) - area.left - 40, area.width - width - 8),
+        ),
+        top: Math.max(8, Math.min(top, area.height - height - 8)),
+      });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    if (box.current) observer.observe(box.current);
+    view.scrollDOM.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      view.scrollDOM.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [range, p.view, step.name]);
+
+  const search = async (query: string) => {
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    setStep({ name: "cite", query, results: null, error: "" });
+    const answers = await Promise.allSettled(
+      (["crossref", "arxiv", "pubmed"] as const).map((source) => searchLiterature(query, source)),
+    );
+    if (controller.signal.aborted) return;
+    const lists = answers.map((answer) => (answer.status === "fulfilled" ? answer.value : []));
+    const results: LiteratureResult[] = [];
+    for (let i = 0; i < 6; i++)
+      for (const list of lists) {
+        const item = list[i];
+        if (item && !results.some((r) => r.title.toLowerCase() === item.title.toLowerCase()))
+          results.push(item);
+      }
+    const down = answers.filter((answer) => answer.status === "rejected").length;
+    setStep({
+      name: "cite",
+      query,
+      results,
+      error: down ? `${down} von 3 Literaturdiensten haben nicht geantwortet.` : "",
+    });
+  };
+
+  const run = async (task: string, build: boolean) => {
+    if (!range || !p.view) return;
+    if (!p.ready) {
+      close(false);
+      p.onSettings();
+      return;
+    }
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    setStep({ name: "edit", task, build, answer: "", done: false });
+    const doc = p.view.state.doc;
+    try {
+      const answer = await p.onAsk({
+        system: INLINE_SYSTEM,
+        prompt: inlinePrompt(task, range.text || text, {
+          before: doc.sliceString(Math.max(0, range.from - 700), range.from),
+          after: doc.sliceString(range.to, range.to + 400),
+        }),
+        signal: controller.signal,
+        onToken: (part) => {
+          if (!controller.signal.aborted)
+            setStep({ name: "edit", task, build, answer: cleanLatex(part), done: false });
+        },
+      });
+      if (!controller.signal.aborted)
+        setStep({ name: "edit", task, build, answer: cleanLatex(answer), done: true });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      toast.error(error instanceof Error ? error.message : "KI-Anfrage fehlgeschlagen.");
+      setStep({ name: "menu" });
+    }
+  };
+
+  const start = async (action: InlineAction) => {
+    if (!range) return;
+    if (action.kind !== "cite") {
+      if (!range.text.trim() && !text.trim()) {
+        input.current?.focus();
+        toast.info(
+          action.kind === "build"
+            ? "Beschreibe zuerst, was entstehen soll."
+            : "Markiere zuerst eine Stelle.",
+        );
+        return;
+      }
+      if (action.kind === "edit" && !range.text.trim()) {
+        toast.info("Markiere zuerst eine Stelle.");
+        return;
+      }
+      const extra = range.text.trim() && text.trim() ? ` Zusätzlicher Wunsch: ${text.trim()}` : "";
+      void run(action.task + extra, action.kind === "build");
+      return;
+    }
+    const passage = range.text.trim() || text.trim();
+    if (!passage) {
+      toast.info("Markiere zuerst die Aussage, die einen Beleg braucht.");
+      return;
+    }
+    setStep({ name: "cite", query: "", results: null, error: "" });
+    const controller = new AbortController();
+    abort.current?.abort();
+    abort.current = controller;
+    let query = plainQuery(passage);
+    if (p.ready)
+      try {
+        const words = await p.onAsk({
+          system: KEYWORDS_SYSTEM,
+          prompt: passage.slice(0, 2_000),
+          signal: controller.signal,
+          maxTokens: 1024,
+        });
+        query = plainQuery(words.split("\n").find((line) => line.trim()) ?? "") || query;
+      } catch {
+        /* The words of the passage itself still make a search. */
+      }
+    if (!controller.signal.aborted) void search(query);
+  };
+
+  /** Where the passage is now: typing elsewhere in the file may have moved it. */
+  const current = (): { from: number; to: number } | null => {
+    if (!range || !p.view) return null;
+    const source = p.view.state.doc.toString();
+    if (source.slice(range.from, range.to) === range.text && range.to <= source.length)
+      return range;
+    const at = range.text ? source.indexOf(range.text) : -1;
+    if (at < 0 || source.indexOf(range.text, at + 1) >= 0) {
+      toast.error("Die Stelle wurde inzwischen bearbeitet. Bitte neu markieren.");
+      return null;
+    }
+    return { from: at, to: at + range.text.length };
+  };
+
+  const accept = (latex: string) => {
+    const target = current();
+    if (!target) return;
+    p.onAccept(target, latex);
+    close();
+  };
+
+  const cite = (item: LiteratureResult) => {
+    const target = current();
+    if (!target || !p.view || !range) return;
+    const passage = p.view.state.sliceDoc(target.from, target.to);
+    const end = target.from + passage.replace(/[\s.,;:!?]+$/, "").length;
+    const key = p.onCite(item);
+    p.view.dispatch({ changes: { from: end, insert: `~\\cite{${key}}` }, userEvent: "input" });
+    toast.success(`Beleg ${key} eingefügt`);
+    close();
+  };
+
+  if (!range) return null;
+  const chips = INLINE_ACTIONS.filter((action) => full || QUICK.includes(action.id));
+  const unknown =
+    step.name === "edit" && step.done
+      ? citedKeys(step.answer).filter(
+          (key) => !bibKeys(projectBib(p.files)).has(key) && !citedKeys(range.text).includes(key),
+        )
+      : [];
+  return (
+    <div
+      ref={box}
+      className="inline-assist"
+      role="dialog"
+      aria-label="KI-Aktionen am Text"
+      style={{
+        left: place?.left ?? 0,
+        top: place?.top ?? 0,
+        visibility: place ? "visible" : "hidden",
+        ...(working ? { width: WIDTH } : {}),
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      {step.name === "menu" && (
+        <>
+          {full && (
+            <form
+              className="inline-ask"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (text.trim())
+                  void run(
+                    range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
+                    !range.text.trim(),
+                  );
+              }}
+            >
+              <Sparkles size={13} />
+              <input
+                ref={input}
+                aria-label="Anweisung an die KI"
+                placeholder={
+                  range.text.trim()
+                    ? "Was soll mit der Stelle passieren?"
+                    : "Beschreibe, was hier entstehen soll …"
+                }
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button aria-label="Ausführen" disabled={!text.trim()}>
+                <ArrowUp size={13} />
+              </button>
+            </form>
+          )}
+          <div className="inline-chips">
+            {!full && <Sparkles size={12} />}
+            {chips.map((action) => (
+              <button
+                key={action.id}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void start(action)}
+              >
+                {action.label}
+              </button>
+            ))}
+            {!full && (
+              <button title="Alle KI-Aktionen (⌘K · Strg+K)" onClick={() => setFull(true)}>
+                Mehr …
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {step.name === "edit" && (
+        <>
+          <div className="inline-result">
+            {!step.answer ? (
+              <p className="inline-wait">
+                <LoaderCircle className="animate-spin" size={12} />
+                Schreibt …
+              </p>
+            ) : step.build || !range.text.trim() || !step.done ? (
+              <pre>{step.answer}</pre>
+            ) : (
+              <WordDiff before={range.text} after={step.answer} />
+            )}
+          </div>
+          {unknown.length > 0 && (
+            <p className="inline-warning">
+              Die KI hat Belege ergänzt, die nicht in deiner .bib-Datei stehen: {unknown.join(", ")}
+              . Bitte prüfen oder vor dem Übernehmen neu versuchen.
+            </p>
+          )}
+          <div className="inline-footer">
+            <button
+              className="strong"
+              disabled={!step.done || !step.answer}
+              onClick={() => accept(step.answer)}
+            >
+              <Check size={12} />
+              {range.text.trim() ? "Ersetzen" : "Einfügen"}
+            </button>
+            <button disabled={!step.done} onClick={() => void run(step.task, step.build)}>
+              <RotateCcw size={12} />
+              Neu versuchen
+            </button>
+            <span className="status-spacer" />
+            <button onClick={() => close()}>
+              <X size={12} />
+              Verwerfen
+            </button>
+          </div>
+        </>
+      )}
+      {step.name === "cite" && (
+        <>
+          <form
+            className="inline-ask"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (step.query.trim()) void search(step.query.trim());
+            }}
+          >
+            <Search size={13} />
+            <input
+              aria-label="Suchbegriffe"
+              value={step.query}
+              placeholder="Suchbegriffe werden gewählt …"
+              onChange={(e) => setStep({ ...step, query: e.target.value })}
+            />
+            <button aria-label="Suchen" disabled={!step.query.trim()}>
+              <ArrowUp size={13} />
+            </button>
+          </form>
+          <div className="inline-result">
+            {step.results === null ? (
+              <p className="inline-wait">
+                <LoaderCircle className="animate-spin" size={12} />
+                Sucht in Crossref, arXiv und PubMed …
+              </p>
+            ) : step.results.length ? (
+              step.results.map((item) => (
+                <button
+                  key={`${item.doi}${item.title}`}
+                  className="inline-source"
+                  onClick={() => cite(item)}
+                >
+                  <strong>{item.title}</strong>
+                  <span>
+                    {[item.authors.split(", ").slice(0, 3).join(", "), item.year, item.journal]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <p className="inline-wait">Keine Treffer. Versuche andere Suchbegriffe.</p>
+            )}
+            {step.error && <p className="inline-warning">{step.error}</p>}
+          </div>
+          <div className="inline-footer">
+            <span>Treffer sind echte Einträge. Ob sie die Aussage stützen, musst du prüfen.</span>
+            <button onClick={() => close()}>
+              <X size={12} />
+              Schließen
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

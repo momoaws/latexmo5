@@ -59,3 +59,12 @@
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
 - [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
 - [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.
+
+## KI-Schreibfluss
+
+- [x] Zeilengenaue Änderungsansicht über mehrere Dateien, jede Stelle einzeln übernehmbar oder zurücknehmbar; wahlweise „Direkt einsetzen“ oder „Erst prüfen“.
+- [x] Automatischer Kontext aus \input-Kapiteln, \ref-Zielen, Gliederung und .bib; lange Arbeiten gehen in passenden Abschnitten statt ganz mit.
+- [x] KI-Aktionen am markierten Text und per ⌘K/Strg+K: umschreiben, kürzen, akademischer, DE↔EN, Beleg suchen, TikZ, Tabelle.
+- [x] Bild oder Skizze in LaTeX/TikZ umwandeln (braucht ein Modell mit Bildverständnis).
+- [x] Neue \cite-Schlüssel gegen .bib, Crossref, arXiv und PubMed prüfen; fehlende Schlüssel sind im Editor unterstrichen.
+- [ ] Mit echten KI-Schlüsseln und echten Skizzen ausprobieren (bisher nur mit simulierten Antworten im Browser geprüft).

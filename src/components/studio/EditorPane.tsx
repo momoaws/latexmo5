@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex, latexCompletionSource } from "codemirror-lang-latex";
 import { vscodeDark } from "@uiw/codemirror-theme-vscode";
@@ -38,8 +38,13 @@ import {
   GraduationCap,
   History,
   MessageSquarePlus,
+  ScanLine,
 } from "lucide-react";
 import { remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
+import { citeMarks, setKnownKeys } from "./cite-marks";
+import { InlineAssist, type Ask } from "./InlineAssist";
+import { preparePreamble } from "@/services/inline-actions";
+import type { LiteratureResult } from "@/services/citations";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -73,7 +78,45 @@ export type EditorProps = {
   onCursor: (cursor: { line: number; col: number; toLine: number; toCol: number }) => void;
   /** Set while a cloud project is open: comments and versions are available. */
   onComment?: ((line: number, quote: string) => void) | undefined;
+  /** The project, for AI actions at the text; `files[file]` can be a keystroke behind the editor. */
+  files: Record<string, string>;
+  aiReady: boolean;
+  onAsk: Ask;
+  onAiSettings: () => void;
+  /** Adds a source to the .bib file and returns its key. */
+  onCite: (item: LiteratureResult) => string;
+  /** Adds lines to another file, such as packages to the preamble of the main file. */
+  onPatch: (file: string, at: number, insert: string) => void;
 };
+
+/** Replaces a range with generated LaTeX and loads what it needs in the preamble, as one undo step. */
+export function acceptLatex(
+  view: View,
+  file: string,
+  files: Record<string, string>,
+  range: { from: number; to: number },
+  latex: string,
+  onPatch: (file: string, at: number, insert: string) => void,
+): void {
+  const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex);
+  const line = view.state.doc.lineAt(range.from);
+  const block = /^\s*(\\begin\{|\\\[|%)/.test(pre.snippet);
+  // A block that comes in at the cursor gets lines of its own; a replaced passage keeps its place.
+  const empty = range.from === range.to;
+  const from = empty && block ? (line.text.trim() ? line.to : line.from) : range.from;
+  const to = empty && block ? line.to : range.to;
+  const insert = empty && block && line.text.trim() ? `\n${pre.snippet}` : pre.snippet;
+  const here = pre.insert && pre.file === file && (pre.at <= from || pre.at >= to);
+  if (pre.insert && pre.file !== file) onPatch(pre.file, pre.at, pre.insert);
+  const shift = here && pre.at <= from ? pre.insert.length : 0;
+  view.dispatch({
+    changes: [{ from, to, insert }, ...(here ? [{ from: pre.at, insert: pre.insert }] : [])],
+    selection: { anchor: from + shift + insert.length },
+    scrollIntoView: true,
+    userEvent: "input",
+  });
+  view.focus();
+}
 
 /** Wraps the selection, or inserts the snippet with the cursor where `|` stands. */
 function insert(view: View, before: string, after = "", placeholder = ""): void {
@@ -153,6 +196,8 @@ export function EditorPane(p: EditorProps) {
   const view = useRef<View | null>(null);
   const cites = useRef(p.citeOptions);
   cites.current = p.citeOptions;
+  const [created, setCreated] = useState<View | null>(null);
+  const [shortcut, setShortcut] = useState(0);
   const labels = useRef(p.labels);
   labels.current = p.labels;
 
@@ -187,9 +232,20 @@ export function EditorPane(p: EditorProps) {
     return [
       latex({ enableAutocomplete: false, fileName: p.file }),
       remoteMarks,
+      citeMarks,
       autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
       keymap.of(completionKeymap),
-      Prec.high(keymap.of([{ key: "Mod-/", run: toggleComment }])),
+      Prec.high(keymap.of([
+          { key: "Mod-/", run: toggleComment },
+          {
+            key: "Mod-k",
+            preventDefault: true,
+            run: () => {
+              setShortcut((n) => n + 1);
+              return true;
+            },
+          },
+        ])),
       EditorView.theme({
         "&": { backgroundColor: "var(--background)", height: "100%", fontSize: "13px" },
         ".cm-scroller": { fontFamily: "var(--font-code)", overflow: "auto" },
@@ -211,6 +267,12 @@ export function EditorPane(p: EditorProps) {
   useEffect(() => {
     view.current?.dispatch({ effects: setRemoteMarks.of(p.marks) });
   }, [p.marks]);
+
+  // Only a new set of keys redraws the marks, not every change to the bibliography's text.
+  const keyList = p.citeOptions.map((option) => option.key).join("\n");
+  useEffect(() => {
+    created?.dispatch({ effects: setKnownKeys.of(new Set(keyList.split("\n"))) });
+  }, [created, keyList]);
 
   const run = (action: (view: View) => void) => () => {
     if (view.current) action(view.current);
@@ -251,6 +313,11 @@ export function EditorPane(p: EditorProps) {
       label: "Abbildung",
       icon: <Image size={13} />,
       run: run((v) => insertBlock(v, FIGURE_SNIPPET, "dateiname")),
+    },
+    {
+      label: "Bild in LaTeX umwandeln",
+      icon: <ScanLine size={13} />,
+      run: () => p.onTool("sketch"),
     },
     {
       label: "Zitat",
@@ -304,6 +371,15 @@ export function EditorPane(p: EditorProps) {
             </button>
           )}
           <button
+            className="selection-button"
+            title="KI-Aktionen am Text (⌘K · Strg+K)"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setShortcut((n) => n + 1)}
+          >
+            <Sparkles size={12} />
+            KI-Aktion
+          </button>
+          <button
             className="icon-button"
             aria-label={p.dock === "bottom" ? "KI rechts andocken" : "KI unten andocken"}
             title="KI-Dock wechseln"
@@ -329,6 +405,10 @@ export function EditorPane(p: EditorProps) {
               <DropdownMenuItem onSelect={() => p.onTool("import")}>
                 <Upload />
                 Overleaf / Prism ZIP importieren
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("sketch")}>
+                <ScanLine />
+                Bild in LaTeX umwandeln
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("firewall")}>
                 <ShieldCheck />
@@ -400,6 +480,7 @@ export function EditorPane(p: EditorProps) {
           onChange={p.onChange}
           onCreateEditor={(created) => {
             view.current = created;
+            setCreated(created);
             created.dispatch({ effects: setRemoteMarks.of(p.marks) });
             p.onView(created);
           }}
@@ -423,6 +504,21 @@ export function EditorPane(p: EditorProps) {
           basicSetup={{ foldGutter: true, highlightActiveLine: true, autocompletion: false }}
           aria-label="LaTeX-Quelltext"
         />
+        {p.file.endsWith(".tex") && (
+          <InlineAssist
+            view={created}
+            selection={p.selected}
+            shortcut={shortcut}
+            files={p.files}
+            ready={p.aiReady}
+            onSettings={p.onAiSettings}
+            onAsk={p.onAsk}
+            onCite={p.onCite}
+            onAccept={(range, latex) => {
+              if (created) acceptLatex(created, p.file, p.files, range, latex, p.onPatch);
+            }}
+          />
+        )}
       </div>
       <div className="editor-status">
         <span>LaTeX</span>

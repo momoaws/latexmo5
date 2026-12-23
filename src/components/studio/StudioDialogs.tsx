@@ -268,9 +268,10 @@ export function StudioDialogs(p: {
                 <p>
                   Der Schlüssel wird nur lokal in diesem Browser gespeichert und nie in die Cloud
                   übertragen – auch nicht, wenn du angemeldet bist. „Verbindung entfernen“ löscht
-                  ihn. Nur aktivierte Kontextdateien,
-                  Gesprächsnachrichten und ausdrücklich angehängte Bilder werden beim Senden an
-                  {" "}{current.company} übertragen.
+                  ihn. Beim Senden gehen deine Nachricht, markierter Text, angehängte Bilder und der
+                  Kontext an {current.company}. Im automatischen Kontext sind das passende
+                  Abschnitte aus allen .tex-Dateien, die Gliederung und die Literaturliste; unter
+                  dem Chat steht, was mitgeht, und du kannst dort auf eigene Auswahl umstellen.
                 </p>
                 <p>
                   EU-Verarbeitung und Zero-Data-Retention sind nicht verifiziert und werden hier
@@ -284,7 +285,7 @@ export function StudioDialogs(p: {
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
               />
-              Ich möchte den ausgewählten Kontext bei KI-Anfragen an {current.company} senden.
+              Ich möchte den automatisch oder von mir gewählten Kontext bei KI-Anfragen an {current.company} senden.
             </label>
             {error && <p className="error-text">{error}</p>}
             <div className="dialog-actions">
