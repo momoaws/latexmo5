@@ -89,6 +89,15 @@ describe("Qualität der Literaturdatei", () => {
     expect(isSafeToMerge(parseBib(bib).slice(0, 2))).toBe(true);
   });
 
+  it("keeps a chapter apart from the book whose DOI it carries", () => {
+    const bib = `@book{b, title={Readings in the Anthropocene}, author={Wilke, S.}, year=2017, doi={10.1/b}}
+@incollection{c, title={Adalbert Stifter and gentle nature}, author={Ireton, S.}, year=2017, doi={10.1/b}}
+@book{d, title={Readings in the Anthropocene: Essays on Culture}, author={Wilke, S.}, year=2017, doi={10.1/b}}`;
+    expect(findDuplicates(parseBib(bib)).map((group) => group.map((item) => item.key))).toEqual([
+      ["b", "d"],
+    ]);
+  });
+
   it("merges duplicates into the cited entry and rewrites citations", () => {
     const files = {
       "main.tex": "\\cite{b} und \\cite{a, b}\n% \\cite{a}",

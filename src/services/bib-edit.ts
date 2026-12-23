@@ -62,11 +62,23 @@ const firstAuthor = (entry: BibEntry): string => {
   return ascii(last ?? "").replace(/[^a-z]/g, "");
 };
 
+/**
+ * Whether two entries with one DOI can be one work: a chapter is often filed under the DOI of its
+ * book, and then the titles have next to nothing in common. A left-out subtitle is fine.
+ */
+function titlesAgree(a: BibEntry, b: BibEntry): boolean {
+  const first = words(a.fields["title"] ?? "");
+  const second = words(b.fields["title"] ?? "");
+  if (!first.size || !second.size) return true;
+  const shared = [...first].filter((word) => second.has(word)).length;
+  return shared / Math.min(first.size, second.size) >= 0.5;
+}
+
 /** Whether two entries describe the same work. Differing DOIs always mean different works. */
 export function sameWork(a: BibEntry, b: BibEntry): boolean {
   const doiA = normalizeDoi(a.fields["doi"]).toLowerCase();
   const doiB = normalizeDoi(b.fields["doi"]).toLowerCase();
-  if (doiA && doiB) return doiA === doiB;
+  if (doiA && doiB) return doiA === doiB && titlesAgree(a, b);
   const arxivA = arxivId(a).replace(/v\d+$/, "");
   const arxivB = arxivId(b).replace(/v\d+$/, "");
   if (arxivA && arxivB) return arxivA === arxivB;
