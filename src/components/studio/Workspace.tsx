@@ -86,12 +86,23 @@ import { SketchDialog } from "./SketchDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
+import { buildSubmission, zipSubmission } from "@/services/submission";
+import type { ExportFormat } from "./ExportPanel";
+import { ProjectPicker } from "./ProjectPicker";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   clearPendingImport,
   findMainFile,
   peekPendingImport,
-  readExport,
-  skippedNotice,
+  findProjects,
+  importNotice,
+  type ExportedProject,
 } from "@/services/migrate";
 import {
   WORKSPACE_STORAGE_KEY,
@@ -144,7 +155,7 @@ export default function Workspace() {
   useEffect(() => {
     if (!handedOver) return;
     clearPendingImport();
-    const notice = skippedNotice(handedOver.skipped);
+    const notice = importNotice(handedOver);
     if (notice) toast.warning(notice, { duration: 12_000 });
     else toast.success("Projekt importiert");
   }, [handedOver]);
@@ -979,12 +990,49 @@ export default function Workspace() {
     [pdfProblems, active, activeText],
   );
 
-  const exportZip = async () => {
+  const exportAs = async (format: ExportFormat) => {
+    const name = title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "projekt";
     try {
-      const blob = await exportProject(files, messages);
-      await deliverFile(blob, `${title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "projekt"}.zip`);
+      let notes: string[] = [];
+      if (format === "projekt") await deliverFile(await exportProject(files, messages), `${name}.zip`);
+      else if (format === "word") {
+        const { exportDocx } = await import("@/services/docx");
+        const result = await exportDocx(files);
+        notes = result.notes;
+        await deliverFile(result.blob, `${name}.docx`);
+      } else if (format === "markdown") {
+        const { exportMarkdown } = await import("@/services/markdown");
+        const result = await exportMarkdown(files);
+        notes = result.notes;
+        await deliverFile(result.blob, result.extension === "md" ? `${name}.md` : `${name}-markdown.zip`);
+      } else {
+        const blob = await zipSubmission(buildSubmission(files, format).files);
+        await deliverFile(blob, `${name}-${format}.zip`);
+      }
+      if (notes.length) toast.warning(notes.slice(0, 3).join(" "), { duration: 12_000 });
     } catch {
       toast.error("Export fehlgeschlagen. Bitte erneut versuchen.");
+    }
+  };
+
+  const [importChoices, setImportChoices] = useState<ExportedProject[]>([]);
+  const [importing, setImporting] = useState(false);
+  const openImport = async (project: ExportedProject) => {
+    setImporting(true);
+    try {
+      const next = await project.load();
+      // An import opens as its own project instead of overwriting the open cloud project.
+      if (!(await cloud.detach())) return;
+      applyProject({ title: next.title, files: next.files, active: next.active, messages: [] });
+      setImportChoices([]);
+      const notice = importNotice(next);
+      if (notice) toast.warning(notice, { duration: 12_000 });
+      else toast.success("Projekt importiert");
+      if (user) void cloud.saveCurrentSoon();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Import fehlgeschlagen.");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -1610,7 +1658,7 @@ export default function Workspace() {
           onFile(name);
           setDialog(null);
         }}
-        onExport={() => void exportZip()}
+        onExport={exportAs}
         onConference={(format) => {
           setDialog(null);
           if (!apiKey) {
@@ -1674,7 +1722,7 @@ export default function Workspace() {
       />
       <input
         type="file"
-        accept=".zip,.tex,.bib,.cls,.sty,.bst"
+        accept=".zip,.tex,.bib,.cls,.sty,.bst,.png,.jpg,.jpeg,.svg,.webp,.pdf,.eps"
         multiple
         className="hidden"
         ref={importInput}
@@ -1682,20 +1730,12 @@ export default function Workspace() {
         onChange={(e) => {
           const uploads = Array.from(e.target.files ?? []);
           if (!uploads.length) return;
-          void readExport(uploads)
-            .then(async (next) => {
-              // An import opens as its own project instead of overwriting the open cloud project.
-              if (!(await cloud.detach())) return;
-              applyProject({
-                title: next.title,
-                files: next.files,
-                active: next.active,
-                messages: [],
-              });
-              const notice = skippedNotice(next.skipped);
-              if (notice) toast.warning(notice, { duration: 12_000 });
-              else toast.success("Projekt importiert");
-              if (user) void cloud.saveCurrentSoon();
+          void findProjects(uploads)
+            .then((projects) => {
+              const [only, ...more] = projects;
+              if (only && !more.length) return openImport(only);
+              setImportChoices(projects);
+              return undefined;
             })
             .catch((error) =>
               toast.error(error instanceof Error ? error.message : "Import fehlgeschlagen."),
@@ -1703,6 +1743,22 @@ export default function Workspace() {
           e.target.value = "";
         }}
       />
+      <Dialog open={importChoices.length > 0} onOpenChange={(open) => !open && setImportChoices([])}>
+        <DialogContent className="studio-dialog">
+          <DialogHeader>
+            <DialogTitle>Welches Projekt möchtest du öffnen?</DialogTitle>
+            <DialogDescription>
+              Der Export enthält {importChoices.length} Projekte. Für ein weiteres lädst du dieselbe
+              Datei später noch einmal hoch.
+            </DialogDescription>
+          </DialogHeader>
+          <ProjectPicker
+            projects={importChoices}
+            busy={importing}
+            onPick={(project) => void openImport(project)}
+          />
+        </DialogContent>
+      </Dialog>
       <div className="print-document">
         <article className="print-paper">
           <h1 dangerouslySetInnerHTML={{ __html: compiled.title }} />

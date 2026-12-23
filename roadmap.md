@@ -95,3 +95,12 @@
 - [x] Prüfung der Literaturdatei: zurückgezogene Studien, fehlende Angaben (aus Crossref ergänzbar), Zitierstil APA/IEEE/DIN mit Umstellung, doppelte und ungenutzte Einträge. Crossref und OpenAlex live geprüft.
 - [ ] Persönliches Zotero-Konto (Schlüssel, PDFs) und Mendeley-Anmeldung ausprobieren; geprüft ist bisher eine öffentliche Zotero-Bibliothek ohne Schlüssel.
 - [ ] Mendeley-App unter dev.mendeley.com anlegen (Weiterleitung `<Adresse der App>/mendeley.html`) und ihre ID als `VITE_MENDELEY_CLIENT_ID` eintragen; bis dahin trägt jeder Nutzer eine eigene App-ID ein.
+
+## Vorlagen, Umzug und Alltagstauglichkeit
+
+- [x] Vorlagen für IEEE, ACM, Springer LNCS und Elsevier in den Originalklassen; mit TeX Live 2023 übersetzt.
+- [x] Hochschulvorlagen nach veröffentlichten Vorgaben: TUM Informatik, LMU Medieninformatik, RWTH Informatik, HU Informatik (nach einer veröffentlichten Arbeit, das Merkblatt war nicht abrufbar), Heidelberg Mathematik und Informatik.
+- [x] Export als Abgabe-ZIP, arXiv-Paket, Word und Markdown.
+- [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
+- [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
+- [ ] Neue Vorlagen über den LaTeX-Dienst latex.ytotech.com übersetzen (von der Entwicklungsumgebung nicht erreichbar).

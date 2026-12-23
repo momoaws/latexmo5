@@ -457,7 +457,7 @@ export function EditorPane(p: EditorProps) {
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("templates")}>
                 <GraduationCap />
-                Vorlage für deutsche Hochschulen
+                Vorlagen für Hochschule und Verlag
               </DropdownMenuItem>
               {p.onComment && (
                 <>
@@ -475,7 +475,7 @@ export function EditorPane(p: EditorProps) {
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => p.onTool("export")}>
                 <Download />
-                Projekt als ZIP exportieren
+                Exportieren: Abgabe, arXiv, Word
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

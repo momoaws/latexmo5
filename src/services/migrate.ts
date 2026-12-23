@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { imageMime, isImageFile } from "./assets";
+import { normalizePath, usedFiles, withoutComments } from "./tex-refs";
 
 /** A project read from an Overleaf or Prism export, ready to open in the workspace. */
 export type ImportedProject = {
@@ -8,16 +9,41 @@ export type ImportedProject = {
   active: string;
   /** Files of the export that were left out because the workspace cannot use them yet. */
   skipped: string[];
+  /** Prism noted files it could not export (export-errors.json). */
+  exportErrors?: boolean;
 };
 
+/** One project found in an upload; its files are only unpacked once it is chosen. */
+export type ExportedProject = { title: string; folder: string; load: () => Promise<ImportedProject> };
+
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+/** Prism packs every project into one ZIP; only the chosen one is unpacked. */
+const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
 const MAX_PROJECT_CHARS = 10_000_000;
-const TEXT_FILE = /\.(tex|bib|cls|sty|bst|bbx|cbx|lbx|def|cfg|clo|ldf|txt)$/i;
+const TEXT_FILE =
+  /\.(tex|ltx|bib|cls|sty|bst|bbx|cbx|lbx|dbx|def|cfg|clo|ldf|fd|ist|lco|tikz|pgf|txt|csv|tsv|dat)$/i;
 /** Build leftovers and system files: dropped without mentioning them. */
 const NOISE =
-  /(^|\/)(\.DS_Store|Thumbs\.db|README\.md|review_notes\.md|\.gitignore|\.latexmkrc|latexmkrc)$|\.(aux|log|out|toc|lof|lot|bbl|blg|fls|fdb_latexmk|synctex\.gz|synctex|nav|snm|vrb|run\.xml|bcf|idx|ind|ilg|glo|gls|glg)$/i;
+  /(^|\/)(\.DS_Store|Thumbs\.db|README\.md|review_notes\.md|\.gitignore|\.latexmkrc|latexmkrc)$|\.(aux|log|out|toc|lof|lot|blg|fls|fdb_latexmk|synctex\.gz|synctex|nav|snm|vrb|run\.xml|bcf|idx|ind|ilg|glo|gls|glg)$/i;
 
-type Entry = { name: string; text: () => Promise<string>; base64: () => Promise<string> };
+/** What Prism adds to an export of all projects: chats and a list of what it could not export. */
+const PRISM_EXTRAS = /^(?:[^/]+\/)?(conversations\/.*\.json|export-errors\.json)$/i;
+
+type Entry = { name: string; bytes: () => Promise<Uint8Array> };
+
+/** Older documents are not stored as UTF-8; read them right and tell LaTeX about the new encoding. */
+export function decodeSource(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    const western = new TextDecoder("windows-1252").decode(bytes);
+    const mac = /\[\s*applemac\s*\]\s*\{inputenc\}/.test(western);
+    return (mac ? new TextDecoder("macintosh").decode(bytes) : western).replace(
+        /(\\usepackage\s*\[)\s*(?:latin1|latin9|ansinew|cp1252|applemac)\s*(\]\s*\{inputenc\})/g,
+        "$1utf8$2",
+      );
+  }
+}
 
 function unsafe(name: string): boolean {
   return (
@@ -37,6 +63,9 @@ export function stripCommonRoot(names: string[]): (name: string) => string {
 }
 
 const hasDocumentClass = (text: string) => /^[^%\n]*\\documentclass\b/m.test(text);
+/** Chapters and figures that can also be typeset alone; never the document itself. */
+const isPartDocument = (text: string) =>
+  /^[^%\n]*\\documentclass\s*(\[[^\]]*\]\s*)?\{(subfiles|standalone)\}/m.test(text);
 
 /** The file the document starts in: main.tex, else the top-most file with \documentclass. */
 export function findMainFile(files: Record<string, string>): string {
@@ -45,7 +74,12 @@ export function findMainFile(files: Record<string, string>): string {
   const depth = (name: string) => name.split("/").length;
   const roots = tex
     .filter((name) => hasDocumentClass(files[name] ?? ""))
-    .sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
+    .sort(
+      (a, b) =>
+        Number(isPartDocument(files[a] ?? "")) - Number(isPartDocument(files[b] ?? "")) ||
+        depth(a) - depth(b) ||
+        a.localeCompare(b),
+    );
   return roots[0] ?? tex.sort((a, b) => depth(a) - depth(b) || a.localeCompare(b))[0] ?? "main.tex";
 }
 
@@ -75,31 +109,54 @@ export function readTitle(source: string): string {
     .slice(0, 120);
 }
 
+const isTex = (name: string) => /\.(tex|ltx)$/i.test(name);
+
+/** Bytes that read as text: the document may load data or code files of any name. */
+const looksLikeText = (bytes: Uint8Array) => !bytes.subarray(0, 4096).includes(0);
+
 async function collect(entries: Entry[], fallbackTitle: string): Promise<ImportedProject> {
-  const usable = entries.filter((entry) => !unsafe(entry.name) && !NOISE.test(entry.name));
-  const rename = stripCommonRoot(usable.map((entry) => entry.name));
+  const rename = stripCommonRoot(entries.map((entry) => entry.name));
   const files: Record<string, string> = {};
-  const skipped: string[] = [];
+  const others: Array<{ name: string; entry: Entry }> = [];
   let total = 0;
-  for (const entry of usable) {
-    const name = rename(entry.name);
-    if (!name) continue;
-    const image = isImageFile(name);
-    if (!image && !TEXT_FILE.test(name)) {
-      skipped.push(name);
-      continue;
-    }
-    const content = image
-      ? `data:${imageMime(name)};base64,${await entry.base64()}`
-      : await entry.text();
+  const keep = (name: string, content: string) => {
     total += content.length;
     if (total > MAX_PROJECT_CHARS)
       throw new Error("Das entpackte Projekt ist zu groß (max. 10 MB).");
     files[name] = content;
+  };
+  for (const entry of entries) {
+    const name = normalizePath(rename(entry.name));
+    if (!name) continue;
+    if (isImageFile(name))
+      keep(name, `data:${imageMime(name)};base64,${toBase64(await entry.bytes())}`);
+    else if (TEXT_FILE.test(name)) keep(name, decodeSource(await entry.bytes()));
+    else others.push({ name, entry });
   }
-  if (!Object.keys(files).some((name) => /\.tex$/i.test(name)))
+  if (!Object.keys(files).some(isTex))
     throw new Error("Im Export wurden keine LaTeX-Dateien (.tex) gefunden.");
   const active = findMainFile(files);
+  const sources = Object.entries(files)
+    .filter(([name]) => /\.(tex|ltx|cls|sty)$/i.test(name))
+    .map(([, text]) => withoutComments(text))
+    .join("\n");
+  const skipped: string[] = [];
+  const hasBib = Object.keys(files).some((name) => /\.bib$/i.test(name));
+  for (const { name, entry } of others) {
+    const named = sources.includes(name.split("/").pop() ?? name);
+    // A finished bibliography is a build leftover, unless it is the only one there is.
+    if (/\.bbl$/i.test(name)) {
+      if (!hasBib || named) keep(name, decodeSource(await entry.bytes()));
+      continue;
+    }
+    const bytes = named ? await entry.bytes() : null;
+    if (bytes && looksLikeText(bytes)) keep(name, decodeSource(bytes));
+    else skipped.push(name);
+  }
+  // The PDF made from the document is a result, not a figure.
+  const { used, uncertain } = usedFiles(files, active);
+  for (const result of [active.replace(/\.[^./]+$/, ".pdf"), "output.pdf"])
+    if (files[result] !== undefined && !used.has(result) && !uncertain) delete files[result];
   const title = readTitle(files[active] ?? "") || fallbackTitle.trim() || "Importiertes Projekt";
   return { title, files, active, skipped: skipped.sort((a, b) => a.localeCompare(b)) };
 }
@@ -122,37 +179,94 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Reads what a person downloaded from Overleaf or Prism: one ZIP, or the loose project files.
+ * The folders of an export that are projects of their own, or null when the upload is one project.
+ * Only splits when nothing would get lost: every source lies in a folder with its own document,
+ * and no folder reaches into another one.
+ */
+async function projectFolders(entries: Entry[]): Promise<Array<{ folder: string; source: string }> | null> {
+  const rename = stripCommonRoot(entries.map((entry) => entry.name));
+  const sources = new Map<string, Record<string, string>>();
+  for (const entry of entries) {
+    const name = rename(entry.name);
+    if (!name.includes("/")) return null;
+    if (!isTex(name)) continue;
+    const folder = name.split("/")[0] ?? "";
+    const own = sources.get(folder) ?? {};
+    own[name.slice(folder.length + 1)] = decodeSource(await entry.bytes());
+    sources.set(folder, own);
+  }
+  const folders = new Set(entries.map((entry) => rename(entry.name).split("/")[0] ?? ""));
+  if (folders.size < 2 || sources.size !== folders.size) return null;
+  const result: Array<{ folder: string; source: string }> = [];
+  for (const [folder, files] of sources) {
+    const main = files[findMainFile(files)] ?? "";
+    if (!hasDocumentClass(main) || isPartDocument(main)) return null;
+    if (Object.values(files).some((text) => /\{\s*\.\.\//.test(withoutComments(text)))) return null;
+    result.push({ folder, source: main });
+  }
+  return result.sort((a, b) => a.folder.localeCompare(b.folder));
+}
+
+/**
+ * Finds the projects in what a person downloaded from Overleaf or Prism: one ZIP, or the loose
+ * project files. Usually that is one; "Export all projects" in Prism holds a folder for each.
  * Nothing leaves the browser.
  */
-export async function readExport(uploads: File[]): Promise<ImportedProject> {
+export async function findProjects(uploads: File[]): Promise<ExportedProject[]> {
   if (!uploads.length) throw new Error("Es wurde keine Datei ausgewählt.");
-  if (uploads.reduce((sum, file) => sum + file.size, 0) > MAX_UPLOAD_BYTES)
-    throw new Error("Der Export ist zu groß (max. 25 MB).");
   const archive = uploads.find((file) => /\.zip$/i.test(file.name));
+  const size = archive ? archive.size : uploads.reduce((sum, file) => sum + file.size, 0);
+  if (size > (archive ? MAX_ARCHIVE_BYTES : MAX_UPLOAD_BYTES))
+    throw new Error(`Der Export ist zu groß (max. ${archive ? 200 : 25} MB).`);
+  let entries: Entry[];
+  let fallback: string;
   if (archive) {
     let zip: JSZip;
     try {
-      zip = await JSZip.loadAsync(archive);
+      zip = await JSZip.loadAsync(await bytesOf(archive));
     } catch {
       throw new Error("Die ZIP-Datei konnte nicht gelesen werden. Bitte den Export erneut herunterladen.");
     }
-    const entries = Object.values(zip.files)
+    entries = Object.values(zip.files)
       .filter((entry) => !entry.dir)
-      .map((entry) => ({
-        name: entry.name,
-        text: () => entry.async("string"),
-        base64: () => entry.async("base64"),
-      }));
-    return collect(entries, archive.name.replace(/\.zip$/i, ""));
+      .map((entry) => ({ name: entry.name, bytes: () => entry.async("uint8array") }));
+    fallback = archive.name.replace(/\.zip$/i, "");
+  } else {
+    entries = uploads.map((file) => ({
+      name: file.webkitRelativePath || file.name,
+      bytes: () => bytesOf(file),
+    }));
+    const first = uploads.find((file) => isTex(file.name)) ?? uploads[0];
+    fallback = (first?.name ?? "").replace(/\.[^.]+$/, "");
   }
-  const entries = uploads.map((file) => ({
-    name: file.webkitRelativePath || file.name,
-    text: async () => new TextDecoder().decode(await bytesOf(file)),
-    base64: async () => toBase64(await bytesOf(file)),
+  const usable = entries.filter(
+    (entry) => !unsafe(entry.name) && !NOISE.test(entry.name) && !PRISM_EXTRAS.test(entry.name),
+  );
+  const exportErrors = entries.some((entry) => /(^|\/)export-errors\.json$/i.test(entry.name));
+  const read = async (own: Entry[], title: string): Promise<ImportedProject> => ({
+    ...(await collect(own, title)),
+    ...(exportErrors ? { exportErrors } : {}),
+  });
+  const folders = await projectFolders(usable);
+  if (!folders) return [{ title: fallback, folder: "", load: () => read(usable, fallback) }];
+  const rename = stripCommonRoot(usable.map((entry) => entry.name));
+  return folders.map(({ folder, source }) => ({
+    title: readTitle(source) || folder,
+    folder,
+    load: () =>
+      read(
+        usable.filter((entry) => rename(entry.name).startsWith(`${folder}/`)),
+        folder,
+      ),
   }));
-  const first = uploads.find((file) => /\.tex$/i.test(file.name)) ?? uploads[0];
-  return collect(entries, (first?.name ?? "").replace(/\.[^.]+$/, ""));
+}
+
+/** Reads an upload that holds one project. */
+export async function readExport(uploads: File[]): Promise<ImportedProject> {
+  const [first, ...more] = await findProjects(uploads);
+  if (!first) throw new Error("Im Export wurden keine LaTeX-Dateien (.tex) gefunden.");
+  if (more.length) throw new Error("Der Export enthält mehrere Projekte. Bitte eines auswählen.");
+  return first.load();
 }
 
 /** Plain sentence about what was left out, or "" when everything came along. */
@@ -161,6 +275,18 @@ export function skippedNotice(skipped: string[]): string {
   const shown = skipped.slice(0, 3).join(", ");
   const rest = skipped.length > 3 ? ` und ${skipped.length - 3} weitere` : "";
   return `Nicht übernommen (Format wird noch nicht unterstützt): ${shown}${rest}.`;
+}
+
+/** Everything the person should know about an import, or "" when it is complete. */
+export function importNotice(project: ImportedProject): string {
+  return [
+    skippedNotice(project.skipped),
+    project.exportErrors
+      ? "Prism konnte beim Export nicht alles mitgeben (siehe export-errors.json in der ZIP-Datei)."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // Hand-over from the move page to the workspace within one visit. Kept in memory, not in the

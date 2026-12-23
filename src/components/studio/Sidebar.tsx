@@ -393,7 +393,10 @@ export function Sidebar(p: {
             <p className="literature-hint">Suchbegriffe werden an {sourceLabel} gesendet.</p>
             {error && <p className="error-text">{error}</p>}
             {results.map((item, i) => (
-              <div className="literature-result" key={`${item.doi}-${item.arxiv ?? item.pmid ?? ""}-${i}`}>
+              <div
+                className="literature-result"
+                key={`${item.doi}-${item.arxiv ?? item.pmid ?? ""}-${i}`}
+              >
                 <h4>{item.title}</h4>
                 <p>{item.authors}</p>
                 <span>
@@ -412,7 +415,11 @@ export function Sidebar(p: {
                   </a>
                 )}
                 {item.pmid && (
-                  <a href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`} target="_blank" rel="noreferrer">
+                  <a
+                    href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     PubMed
                     <ArrowUpRight size={11} />
                   </a>

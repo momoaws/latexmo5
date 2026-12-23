@@ -11,7 +11,7 @@ const sources = ["services", "lib", "components/studio", "routes", "hooks"].flat
     .filter((name) => /\.tsx?$/.test(name) && name !== "privacy.ts")
     .map((name) => path.join(root, folder, name)),
 );
-/** Pages the app only links to; nothing is sent there unless the visitor follows the link. */
+/** Pages the app only links to or names; nothing is sent there unless the visitor follows the link. */
 const LINKS = new Set([
   ...Object.values(PROVIDERS).map((provider) => new URL(provider.keyUrl).hostname),
   "doi.org",
@@ -20,6 +20,19 @@ const LINKS = new Set([
   "www.zotero.org",
   "www.mendeley.com",
   "dev.mendeley.com",
+  "info.arxiv.org",
+  "dl.acm.org",
+  "ctan.org",
+  // Where the requirements behind the university templates are published.
+  "www.cit.tum.de",
+  "www.ifi.lmu.de",
+  "www.medien.ifi.lmu.de",
+  "sc.informatik.rwth-aachen.de",
+  "sc-static.informatik.rwth-aachen.de",
+  "sar.informatik.hu-berlin.de",
+  "backend.mathinf.uni-heidelberg.de",
+  // Names of XML formats inside Word files, never contacted.
+  "schemas.openxmlformats.org",
 ]);
 
 describe("privacy page", () => {
