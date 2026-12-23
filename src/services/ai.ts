@@ -24,6 +24,8 @@ type Provider = {
   access?: string;
   /** Model picked for a new key when the provider lists it; otherwise the fastest one. */
   starter?: string;
+  /** Model that reads images, asked when the chosen one turns an image down. */
+  vision?: string;
   /** OpenAI-compatible endpoint; Gemini uses its own API. */
   base?: string;
 };
@@ -44,6 +46,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     note: "Sehr schnelle Antworten mit offenen Modellen.",
     access: "Kostenloser Zugang mit Tageslimit.",
     starter: "openai/gpt-oss-120b",
+    vision: "qwen/qwen3.8-27b",
     base: "https://api.groq.com/openai/v1",
   },
   cerebras: {
@@ -156,7 +159,41 @@ export type ChatOptions = {
   /** Replaces the whole system prompt, for single tasks outside the chat. */
   system?: string;
   maxTokens?: number;
+  /** A limit per minute is used up; the request goes out again by itself after these seconds. */
+  onWait?: (seconds: number) => void;
 };
+
+/** Longest wait for a limit per minute; whatever takes longer is a limit per day. */
+const MAX_WAIT = 65;
+const MAX_WAITS = 3;
+
+/** Seconds until a provider takes requests again, or null when it does not say. */
+export function retrySeconds(header: string | null, detail: string): number | null {
+  const told = /try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(detail);
+  if (told && (told[1] || told[2] || told[3]))
+    return (
+      Number(told[1] ?? 0) * 3600 +
+      Number(told[2] ?? 0) * 60 +
+      Number(told[3] ?? 0) / (told[4]?.toLowerCase() === "ms" ? 1000 : 1)
+    );
+  const seconds = Number(header);
+  return header?.trim() && Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+}
+
+function pause(seconds: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, seconds * 1000);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+}
 
 /** Streams an answer from the chosen provider; `onToken` always receives the whole text so far. */
 export async function streamChat(options: ChatOptions): Promise<void> {
@@ -164,36 +201,54 @@ export async function streamChat(options: ChatOptions): Promise<void> {
   if (!provider.base) return streamGemini(options);
 
   const recent = options.messages.slice(-8);
-  const response = await fetch(`${provider.base}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.apiKey}` },
-    body: JSON.stringify({
-      model: options.model,
-      stream: true,
-      max_tokens: options.maxTokens ?? 2048,
-      messages: [
-        { role: "system", content: options.system ?? systemPrompt(options.mode, options.files, options.context) },
-        ...recent.map((message, index) => ({
-          role: message.role,
-          content:
-            options.image && index === recent.length - 1
-              ? [
-                  { type: "text", text: message.content },
-                  {
-                    type: "image_url",
-                    image_url: {
-                      url: `data:${options.image.mimeType};base64,${options.image.data}`,
+  const ask = (model: string) =>
+    fetch(`${provider.base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.apiKey}` },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        max_tokens: options.maxTokens ?? 2048,
+        messages: [
+          { role: "system", content: options.system ?? systemPrompt(options.mode, options.files, options.context) },
+          ...recent.map((message, index) => ({
+            role: message.role,
+            content:
+              options.image && index === recent.length - 1
+                ? [
+                    { type: "text", text: message.content },
+                    {
+                      type: "image_url",
+                      image_url: {
+                        url: `data:${options.image.mimeType};base64,${options.image.data}`,
+                      },
                     },
-                  },
-                ]
-              : message.content,
-        })),
-      ],
-    }),
-    signal: options.signal,
-  });
-  if (!response.ok || !response.body)
-    throw await refused(provider.label, response, Boolean(options.image));
+                  ]
+                : message.content,
+          })),
+        ],
+      }),
+      signal: options.signal,
+    });
+
+  let model = options.model;
+  let response = await ask(model);
+  for (let waits = 0; !response.ok; ) {
+    const retryAfter = response.headers.get("retry-after");
+    const error = await refused(provider.label, response, Boolean(options.image));
+    if (options.image && error.status === 400 && provider.vision && model !== provider.vision)
+      model = provider.vision;
+    else {
+      const seconds = error.status === 429 && !tooLong(error) ? retrySeconds(retryAfter, error.detail) : null;
+      if (seconds === null || seconds > MAX_WAIT || waits >= MAX_WAITS) throw error;
+      waits++;
+      const wait = Math.ceil(seconds) + 1;
+      options.onWait?.(wait);
+      await pause(wait, options.signal);
+    }
+    response = await ask(model);
+  }
+  if (!response.body) throw await refused(provider.label, response, Boolean(options.image));
 
   let full = "";
   await readEvents(response.body, (event) => {
@@ -262,6 +317,7 @@ export async function askOnce(
     prompt: string;
     image?: ImageInput | null;
     onToken?: (text: string) => void;
+    onWait?: (seconds: number) => void;
     maxTokens?: number;
   },
 ): Promise<string> {
@@ -271,6 +327,7 @@ export async function askOnce(
     apiKey: options.apiKey,
     model: options.model,
     signal: options.signal,
+    ...(options.onWait ? { onWait: options.onWait } : {}),
     system: options.system,
     maxTokens: options.maxTokens ?? 4096,
     mode: "",

@@ -10,7 +10,7 @@ import {
   verifySource,
   type ClaimedSource,
 } from "../services/cite-guard";
-import { AiError, parseAssistant } from "../services/gemini";
+import { AiError, applyDiff, parseAssistant } from "../services/gemini";
 import { cleanLatex, preparePreamble } from "../services/inline-actions";
 
 const claim = (part: Partial<ClaimedSource>): ClaimedSource => ({
@@ -113,7 +113,7 @@ describe("too long requests", () => {
         return { text: "", parts: [], omitted: 0, bibEntries: 0 };
       },
     );
-    expect(budgets).toEqual([24_000, 12_000, 6_000]);
+    expect(budgets).toEqual([16_000, 8_000, 4_000]);
     expect(tooLong(new AiError("", 429, "Rate limit reached, try again in 10s"))).toBe(false);
   });
 });
@@ -259,6 +259,45 @@ describe("answers", () => {
       suggestions: ["Weiter?"],
       incomplete: false,
     });
+  });
+
+  it("reads blocks in square brackets and takes no placeholder for a source", () => {
+    const parsed = parseAssistant('Fertig.\n[suggestions-json]\n["Und jetzt?"]\n[/suggestions-json]');
+    expect(parsed.text).toBe("Fertig.");
+    expect(parsed.suggestions).toEqual(["Und jetzt?"]);
+    for (const block of [
+      '`suggestions-json`\n["Und jetzt?"]\n`/suggestions-json`',
+      '[{"question":"Und jetzt?"}]',
+      '```suggestions-json\n["Und jetzt?"]\n```',
+    ])
+      expect(parseAssistant(`Fertig.\n${block}`)).toMatchObject({
+        text: "Fertig.",
+        suggestions: ["Und jetzt?"],
+      });
+    expect(parseAssistant("Siehe [1]").text).toBe("Siehe [1]");
+    expect(newSources({}, [{ file: "", text: "Nutze \\cite{...} dafür." }], [])).toEqual([]);
+  });
+
+  it("puts a new section before the bibliography at the end", () => {
+    const add = { file: "m.tex", title: "", original: "", replacement: "\\section{Neu}", reason: "" };
+    const files = { "m.tex": "A\n\\bibliographystyle{plain}\n\\bibliography{r}\n\\end{document}\n" };
+    const next = applyDiff(files, add)["m.tex"] ?? "";
+    expect(next).toBe(
+      "A\n\n\\section{Neu}\n\n\\bibliographystyle{plain}\n\\bibliography{r}\n\\end{document}\n",
+    );
+    const other = applyDiff({ "m.tex": "A\n\\bibliography{r}\nAnhang\n\\end{document}" }, add)["m.tex"];
+    expect(other).toContain("Anhang\n\n\\section{Neu}");
+  });
+
+  it("forgives a wrong letter in a long quote, but not in a short one or an unclear place", () => {
+    const passage = Array.from({ length: 8 }, (_, i) => `Absatz ${i} beschreibt den Ort und wurde am Vormittag notiert.`).join("\n\n");
+    const edit = (original: string) => ({ file: "m.tex", title: "", original, replacement: "Kurz.", reason: "" });
+    const source = `Vorher\n${passage}\nNachher`;
+    const misquoted = passage.replace(/notiert\.$/, "notierten.");
+    expect(applyDiff({ "m.tex": source }, edit(misquoted))["m.tex"]).toBe("Vorher\nKurz.\nNachher");
+    expect(() => applyDiff({ "m.tex": source }, edit("Vorhen"))).toThrow();
+    expect(() => applyDiff({ "m.tex": `${source}\n${source}` }, edit(misquoted))).toThrow();
+    expect(() => applyDiff({ "m.tex": source }, edit(passage.replaceAll("Vormittag", "Abend")))).toThrow();
   });
 
   it("strips the fence and the document frame from generated code", () => {

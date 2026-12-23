@@ -27,9 +27,13 @@ export type ContextRequest = {
   only?: boolean;
 };
 
-/** Characters of context per provider. Free plans of Groq and Cerebras refuse long requests. */
+/**
+ * Characters of context per provider. Free plans of Groq and Cerebras refuse long requests. Groq
+ * counts question and answer against 8,000 tokens a minute, and 24,000 characters used up nearly all.
+ */
 export function contextBudget(provider: ProviderId): number {
-  if (provider === "groq" || provider === "cerebras") return 24_000;
+  if (provider === "groq") return 16_000;
+  if (provider === "cerebras") return 24_000;
   if (provider === "gemini") return 160_000;
   return 60_000;
 }

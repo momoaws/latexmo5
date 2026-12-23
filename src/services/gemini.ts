@@ -38,7 +38,7 @@ export async function refused(label: string, response: Response, image: boolean)
   const detail = await response.text().catch(() => "");
   const hint =
     image && [400, 404, 415, 422].includes(response.status)
-      ? t("Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Gemini.")
+      ? t("Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Groq.")
       : response.status === 429
         ? t("Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken.")
         : t("Modell, Schlüssel und Kontingent prüfen.");
@@ -109,7 +109,14 @@ export function parseAssistant(text: string): {
           ? (data as Record<string, unknown>)["suggestions"]
           : null;
       if (Array.isArray(list)) {
-        suggestions.push(...list.filter((v): v is string => typeof v === "string").slice(0, 3));
+        suggestions.push(
+          ...list
+            .map((v: unknown) =>
+              typeof v === "object" && v !== null ? (v as Record<string, unknown>)["question"] : v,
+            )
+            .filter((v): v is string => typeof v === "string")
+            .slice(0, 3),
+        );
         return true;
       }
       if (typeof data === "object" && data !== null) {
@@ -124,10 +131,19 @@ export function parseAssistant(text: string): {
     }
     return false;
   };
-  let cleaned = text.replace(
+  // Some models write the name of the block in brackets or backticks instead of a fence.
+  const fenced = text.replace(
+    /[[<`]((?:diff|suggestions|sources)-json)[\]>`]\s*([\s\S]*?)[[<`]\/\1[\]>`]/g,
+    (_block, type: string, value: string) => `\`\`\`${type}\n${value.trim()}\n\`\`\``,
+  );
+  let cleaned = fenced.replace(
     /```(suggestions-json|diff-json|sources-json|json)?\s*([\s\S]*?)```/g,
     (block, type: string | undefined, value: string) =>
       take(value) || (type && type !== "json") ? "" : block,
+  );
+  // Follow-up questions without any mark at the end of the answer.
+  cleaned = cleaned.replace(/(^|\n)[ \t]*(\[\s*(?:"|\{\s*"question")[\s\S]*\])\s*$/, (all, _start, value: string) =>
+    take(value) ? "" : all,
   );
   // Some models leave out the fence and write the edit as plain JSON in the answer.
   let from = 0;
@@ -153,19 +169,72 @@ export function parseAssistant(text: string): {
 
 const END_OF_DOCUMENT = "\\end{document}";
 
+/** Where new content goes: before the list of sources that closes a document, else before its end. */
+function endOfContent(source: string): number {
+  const end = source.lastIndexOf(END_OF_DOCUMENT);
+  if (end < 0) return -1;
+  const list =
+    /(?:^[ \t]*\\(?:bibliographystyle|bibliography|printbibliography|nocite)\b.*\n\s*)+(?![\s\S])/m.exec(
+      source.slice(0, end),
+    );
+  return list ? list.index : end;
+}
+
+/** Shortest quote that may differ from the file in single letters. */
+const LONG_QUOTE = 400;
+
+/**
+ * Models that quote a long passage sometimes get a letter wrong. Finds the lines they meant when
+ * at most one letter in a hundred differs and no other place comes close; null otherwise.
+ */
+function nearQuote(source: string, quote: string): string | null {
+  const wanted = quote.trim().split("\n");
+  const size = wanted.reduce((sum, line) => sum + line.length, 0);
+  if (size < LONG_QUOTE) return null;
+  const lines = source.split("\n");
+  const allowed = size / 100;
+  let found: string | null = null;
+  for (let at = 0; at + wanted.length <= lines.length; at++) {
+    let wrong = 0;
+    for (let i = 0; i < wanted.length && wrong <= allowed; i++) {
+      const a = wanted[i] ?? "";
+      const b = lines[at + i] ?? "";
+      const most = Math.min(a.length, b.length);
+      let start = 0;
+      while (start < most && a[start] === b[start]) start++;
+      let end = 0;
+      while (end < most - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+      wrong += Math.max(a.length, b.length) - start - end;
+    }
+    if (wrong > allowed) continue;
+    if (found !== null) return null;
+    found = lines.slice(at, at + wanted.length).join("\n");
+  }
+  return found;
+}
+
+/** The edit with the passage as it really stands in the file, when the model misquoted it slightly. */
+export function exactDiff(files: Record<string, string>, diff: ProposedDiff): ProposedDiff {
+  const source = files[diff.file];
+  if (source === undefined || !diff.original.trim() || source.includes(diff.original.trim())) return diff;
+  const original = nearQuote(source, diff.original);
+  return original === null ? diff : { ...diff, original, replacement: diff.replacement.trim() };
+}
+
 /**
  * Applies one proposed edit. An empty original adds new content: a new file, or text placed
- * before \end{document} (at the end of files without one).
+ * before the bibliography or \end{document} (at the end of files without one).
  */
 export function applyDiff(
   files: Record<string, string>,
-  diff: ProposedDiff,
+  proposed: ProposedDiff,
 ): Record<string, string> {
+  const diff = exactDiff(files, proposed);
   const source = files[diff.file];
   if (!diff.original.trim()) {
     if (!diff.replacement.trim()) throw new Error(t("Der Vorschlag enthält keine Änderung."));
     if (source === undefined) return { ...files, [diff.file]: diff.replacement };
-    const end = source.lastIndexOf(END_OF_DOCUMENT);
+    const end = endOfContent(source);
     const addition = `${diff.replacement.trim()}\n`;
     if (end < 0) return { ...files, [diff.file]: `${source.replace(/\s*$/, "")}\n\n${addition}` };
     return {
@@ -291,7 +360,7 @@ function rememberThinking(model: string, config: Thinking): void {
 const CONTEXT_LIMIT = 60_000;
 
 export function systemPrompt(mode: string, files: Record<string, string>, context?: string): string {
-  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf ${language() === "en" ? "Englisch" : "Deutsch"}. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${context ?? Object.entries(
+  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf ${language() === "en" ? "Englisch" : "Deutsch"}. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen, Messwerte oder Ergebnisse, auch nicht beim Kürzen oder Ausbauen eines Textes. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${context ?? Object.entries(
     files,
   )
     .map(
@@ -300,7 +369,7 @@ export function systemPrompt(mode: string, files: Record<string, string>, contex
     )
     .join(
       "\n",
-    )}\nVerlangt der Nutzer eine Änderung am Dokument (z. B. „mach eine Section mit Titel 1“), setze sie sofort um, ohne nachzufragen: liefere je Änderung einen eingezäunten diff-json Block mit {"file":"main.tex","title":"...","original":"exakte eindeutige Teilzeichenfolge der Datei","replacement":"...","reason":"..."}. Der Block wird automatisch in die Datei eingesetzt; schreibe den Code deshalb nicht zusätzlich in den Antworttext und fasse nur in einem Satz zusammen, was du geändert hast. Für neuen Inhalt ohne passende Originalstelle setze "original" auf "": er wird dann vor \\end{document} eingefügt, oder die Datei wird neu angelegt. Nenne als "file" nur Dateien aus dem Kontext oder eine neue Datei. Betrifft die Änderung mehrere Stellen oder Dateien, liefere für jede Stelle einen eigenen, möglichst kleinen Block. Der Kontext kann Ausschnitte enthalten: Was in der Gliederung mit [nicht im Kontext] markiert ist, kennst du nicht; ändere es nicht und sage es, wenn du es brauchst. Zitiere bevorzugt Schlüssel aus der .bib-Datei. Zitierst du eine andere, dir sicher bekannte Quelle, beschreibe sie in einem eingezäunten sources-json Block: [{"key":"...","title":"...","author":"Nachname, Vorname","year":"...","doi":"...","arxiv":"..."}], lasse unbekannte Felder leer und schreibe sie nicht selbst in die .bib-Datei; die App schlägt sie in Crossref, arXiv und PubMed nach. Bei reinen Fragen liefere keinen diff-json Block. Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array.`;
+    )}\nVerlangt der Nutzer eine Änderung am Dokument (z. B. „mach eine Section mit Titel 1“), setze sie sofort um, ohne nachzufragen: liefere je Änderung einen eingezäunten diff-json Block mit {"file":"main.tex","title":"...","original":"exakte eindeutige Teilzeichenfolge der Datei","replacement":"...","reason":"..."}. Der Block wird automatisch in die Datei eingesetzt; schreibe den Code deshalb nicht zusätzlich in den Antworttext und fasse nur in einem Satz zusammen, was du geändert hast. Für neuen Inhalt ohne passende Originalstelle setze "original" auf "": er wird dann am Ende eingefügt, vor dem Literaturverzeichnis, oder die Datei wird neu angelegt. Nenne als "file" nur Dateien aus dem Kontext oder eine neue Datei. Betrifft die Änderung mehrere Stellen oder Dateien, liefere für jede Stelle einen eigenen, möglichst kleinen Block. Der Kontext kann Ausschnitte enthalten: Was in der Gliederung mit [nicht im Kontext] markiert ist, kennst du nicht; ändere es nicht und sage es, wenn du es brauchst. Zitiere bevorzugt Schlüssel aus der .bib-Datei. Zitierst du eine andere, dir sicher bekannte Quelle, beschreibe sie in einem eingezäunten sources-json Block: [{"key":"...","title":"...","author":"Nachname, Vorname","year":"...","doi":"...","arxiv":"..."}], lasse unbekannte Felder leer und schreibe sie nicht selbst in die .bib-Datei; die App schlägt sie in Crossref, arXiv und PubMed nach. Bei reinen Fragen liefere keinen diff-json Block. Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array. So sieht ein eingezäunter Block aus:\n\`\`\`suggestions-json\n["Frage 1?", "Frage 2?"]\n\`\`\``;
 }
 
 /** Reads a server-sent event stream and hands over every complete event. */

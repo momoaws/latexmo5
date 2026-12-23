@@ -43,7 +43,7 @@ export function commentRequest(
         role: "user",
         content: `Arbeite diesen Kommentar in den Text ein. Er steht in ${thread.file}, Zeile ${line}${
           thread.quote ? `, an der Stelle:\n„${thread.quote}“` : "."
-        }\n\nKommentar und Antworten:\n${talk}\n\nÄndere nur, was der Kommentar verlangt, und nur in ${thread.file}. Liefere jede Änderung als diff-json Block mit einer kurzen, eindeutigen Originalstelle. Erfinde keine Quellen, Zahlen oder Ergebnisse. Verlangt der Kommentar etwas, das du nicht wissen kannst, ändere nichts und sag in einem Satz, was fehlt.`,
+        }\n\nKommentar und Antworten:\n${talk}\n\nÄndere nur, was der Kommentar verlangt, und nur in ${thread.file}. Liefere jede Änderung als diff-json Block mit einer kurzen, eindeutigen Originalstelle. Erfinde keine Quellen, Zahlen oder Ergebnisse. Schreibe den Kommentar selbst nie in den Text, auch nicht als Klammer oder Notiz. Verlangt der Kommentar etwas, das nicht im Text steht und das du nicht wissen kannst, etwa einen Messwert oder eine Quelle, liefere keinen diff-json Block und sag in einem Satz, was fehlt.`,
       },
     ],
   };
