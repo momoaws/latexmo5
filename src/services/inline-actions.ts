@@ -16,6 +16,12 @@ export const INLINE_ACTIONS: InlineAction[] = [
     task: "Formuliere den Text neu: klarer und flüssiger, in derselben Sprache, mit gleichem Inhalt und ähnlicher Länge.",
   },
   {
+    id: "natural",
+    label: "Natürlicher",
+    kind: "edit",
+    task: "Überarbeite den Text so, dass er natürlich und nach der Person klingt, die ihn geschrieben hat, nicht nach KI. Halte dich an die Regeln für natürliche Texte.",
+  },
+  {
     id: "shorten",
     label: "Kürzen",
     kind: "edit",

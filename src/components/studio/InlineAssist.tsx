@@ -14,6 +14,13 @@ import {
   plainQuery,
   type InlineAction,
 } from "@/services/inline-actions";
+import {
+  NATURAL_LIMIT,
+  checkFacts,
+  naturalRules,
+  styleSample,
+  type FactCheck,
+} from "@/services/natural-style";
 import { diffLines } from "@/services/versions";
 
 export type Ask = (request: {
@@ -27,11 +34,51 @@ export type Ask = (request: {
 type Range = { from: number; to: number; text: string };
 type Step =
   | { name: "menu" }
-  | { name: "edit"; task: string; build: boolean; answer: string; done: boolean }
+  | {
+      name: "edit";
+      task: string;
+      build: boolean;
+      /** Only the style may change: the answer is checked before it can be accepted. */
+      natural: boolean;
+      answer: string;
+      done: boolean;
+    }
   | { name: "cite"; query: string; results: LiteratureResult[] | null; error: string };
 
-const QUICK = ["rewrite", "shorten", "academic", "cite"];
+const QUICK = ["rewrite", "natural", "shorten", "academic", "cite"];
 const WIDTH = 380;
+
+/** What a change of style did to citations, numbers and formulas. */
+function FactNote({ check }: { check: FactCheck }) {
+  const list = (parts: string[]) =>
+    [...new Set(parts)]
+      .slice(0, 4)
+      .map((part) => (part.length > 60 ? `${part.slice(0, 60)} …` : part))
+      .join(" · ");
+  if (check.missing.length || check.added.length)
+    return (
+      <p className="inline-warning" role="alert">
+        {t("Nicht übernommen, weil sich mehr als der Stil geändert hat.")}
+        {check.missing.length > 0 && ` ${t("Fehlt: {0}.", list(check.missing))}`}
+        {check.added.length > 0 && ` ${t("Neu: {0}.", list(check.added))}`}
+      </p>
+    );
+  if (check.moved)
+    return (
+      <p className="inline-warning">
+        {t(
+          "Belege, Zahlen oder Formeln stehen jetzt in anderer Reihenfolge. Bitte prüfe, ob sie noch zur richtigen Aussage gehören.",
+        )}
+      </p>
+    );
+  return (
+    <p className="inline-note">
+      {t(
+        "Belege, Zahlen, Formeln und LaTeX-Befehle sind unverändert. Lies trotzdem nach, ob die Aussage noch stimmt.",
+      )}
+    </p>
+  );
+}
 
 /** The words of both texts in one line of reading, old ones marked as gone and new ones as added. */
 function WordDiff({ before, after }: { before: string; after: string }) {
@@ -186,7 +233,7 @@ export function InlineAssist(p: {
     });
   };
 
-  const run = async (task: string, build: boolean) => {
+  const run = async (task: string, build: boolean, natural = false) => {
     if (!range || !p.view) return;
     if (!p.ready) {
       close(false);
@@ -196,11 +243,14 @@ export function InlineAssist(p: {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    setStep({ name: "edit", task, build, answer: "", done: false });
+    setStep({ name: "edit", task, build, natural, answer: "", done: false });
     const doc = p.view.state.doc;
+    const system = natural
+      ? `${INLINE_SYSTEM}\n\n${naturalRules(styleSample(p.files, doc.toString(), range))}`
+      : INLINE_SYSTEM;
     try {
       const answer = await p.onAsk({
-        system: INLINE_SYSTEM,
+        system,
         prompt: inlinePrompt(task, range.text || text, {
           before: doc.sliceString(Math.max(0, range.from - 700), range.from),
           after: doc.sliceString(range.to, range.to + 400),
@@ -208,11 +258,11 @@ export function InlineAssist(p: {
         signal: controller.signal,
         onToken: (part) => {
           if (!controller.signal.aborted)
-            setStep({ name: "edit", task, build, answer: cleanLatex(part), done: false });
+            setStep({ name: "edit", task, build, natural, answer: cleanLatex(part), done: false });
         },
       });
       if (!controller.signal.aborted)
-        setStep({ name: "edit", task, build, answer: cleanLatex(answer), done: true });
+        setStep({ name: "edit", task, build, natural, answer: cleanLatex(answer), done: true });
     } catch (error) {
       if (controller.signal.aborted) return;
       toast.error(error instanceof Error ? error.message : t("KI-Anfrage fehlgeschlagen."));
@@ -236,9 +286,19 @@ export function InlineAssist(p: {
         toast.info(t("Markiere zuerst eine Stelle."));
         return;
       }
+      const natural = action.id === "natural";
+      if (natural && range.text.length > NATURAL_LIMIT) {
+        toast.info(
+          t(
+            "Bitte höchstens {0} Zeichen auf einmal markieren, etwa zwei bis drei Absätze.",
+            NATURAL_LIMIT,
+          ),
+        );
+        return;
+      }
       const extra =
         range.text.trim() && text.trim() ? t(" Zusätzlicher Wunsch: {0}", text.trim()) : "";
-      void run(action.task + extra, action.kind === "build");
+      void run(action.task + extra, action.kind === "build", natural);
       return;
     }
     const passage = range.text.trim() || text.trim();
@@ -312,6 +372,9 @@ export function InlineAssist(p: {
           (key) => !bibKeys(projectBib(p.files)).has(key) && !citedKeys(range.text).includes(key),
         )
       : [];
+  const facts =
+    step.name === "edit" && step.natural && step.done ? checkFacts(range.text, step.answer) : null;
+  const broken = Boolean(facts && (facts.missing.length || facts.added.length));
   return (
     <div
       ref={box}
@@ -395,7 +458,8 @@ export function InlineAssist(p: {
               <WordDiff before={range.text} after={step.answer} />
             )}
           </div>
-          {unknown.length > 0 && (
+          {facts && <FactNote check={facts} />}
+          {unknown.length > 0 && !broken && (
             <p className="inline-warning">
               {t(
                 "Die KI hat Belege ergänzt, die nicht in deiner .bib-Datei stehen: {0}. Bitte prüfen oder vor dem Übernehmen neu versuchen.",
@@ -406,13 +470,16 @@ export function InlineAssist(p: {
           <div className="inline-footer">
             <button
               className="strong"
-              disabled={!step.done || !step.answer}
+              disabled={!step.done || !step.answer || broken}
               onClick={() => accept(step.answer)}
             >
               <Check size={12} />
               {range.text.trim() ? t("Ersetzen") : t("Einfügen")}
             </button>
-            <button disabled={!step.done} onClick={() => void run(step.task, step.build)}>
+            <button
+              disabled={!step.done}
+              onClick={() => void run(step.task, step.build, step.natural)}
+            >
               <RotateCcw size={12} />
               {t("Neu versuchen")}
             </button>

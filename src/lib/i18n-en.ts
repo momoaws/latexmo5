@@ -380,6 +380,17 @@ export const en: Record<string, string> = {
   "Schreibt …": "Writing …",
   "Die KI hat Belege ergänzt, die nicht in deiner .bib-Datei stehen: {0}. Bitte prüfen oder vor dem Übernehmen neu versuchen.":
     "The AI added citations that are not in your .bib file: {0}. Please check them or try again before accepting.",
+  Natürlicher: "More natural",
+  "Bitte höchstens {0} Zeichen auf einmal markieren, etwa zwei bis drei Absätze.":
+    "Please select at most {0} characters at a time, about two or three paragraphs.",
+  "Nicht übernommen, weil sich mehr als der Stil geändert hat.":
+    "Not accepted because more than the style changed.",
+  "Fehlt: {0}.": "Missing: {0}.",
+  "Neu: {0}.": "New: {0}.",
+  "Belege, Zahlen oder Formeln stehen jetzt in anderer Reihenfolge. Bitte prüfe, ob sie noch zur richtigen Aussage gehören.":
+    "Citations, numbers or formulas are now in a different order. Please check that they still belong to the right statement.",
+  "Belege, Zahlen, Formeln und LaTeX-Befehle sind unverändert. Lies trotzdem nach, ob die Aussage noch stimmt.":
+    "Citations, numbers, formulas and LaTeX commands are unchanged. Still read it through to make sure the meaning is right.",
   Ersetzen: "Replace",
   Einfügen: "Insert",
   "Neu versuchen": "Try again",

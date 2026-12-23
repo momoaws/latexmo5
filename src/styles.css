@@ -4081,6 +4081,12 @@ dl.paper-list dd {
   font-size: 10px;
   line-height: 1.5;
 }
+.inline-note {
+  margin: 6px 10px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.5;
+}
 .inline-source {
   display: block;
   width: 100%;

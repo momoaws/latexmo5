@@ -1,6 +1,7 @@
 import { language, t } from "@/lib/i18n";
 import type { Hunk } from "./changes";
 import type { CiteCheck, ClaimedSource } from "./cite-guard";
+import { CO_AUTHOR_STYLE } from "./natural-style";
 import type { CheckOutcome, CheckStep } from "./pdf-check";
 
 export type ProposedDiff = {
@@ -360,7 +361,7 @@ function rememberThinking(model: string, config: Thinking): void {
 const CONTEXT_LIMIT = 60_000;
 
 export function systemPrompt(mode: string, files: Record<string, string>, context?: string): string {
-  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf ${language() === "en" ? "Englisch" : "Deutsch"}. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen, Messwerte oder Ergebnisse, auch nicht beim Kürzen oder Ausbauen eines Textes. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen. Kontextdateien:\n${context ?? Object.entries(
+  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf ${language() === "en" ? "Englisch" : "Deutsch"}. Modus: ${mode}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen. Erfinde keine Quellen, Messwerte oder Ergebnisse, auch nicht beim Kürzen oder Ausbauen eines Textes. Erhalte \\cite{}, \\ref{} und Mathematikumgebungen.${mode === "Co-Autor" ? ` ${CO_AUTHOR_STYLE}` : ""} Kontextdateien:\n${context ?? Object.entries(
     files,
   )
     .map(
