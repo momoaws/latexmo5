@@ -4,6 +4,7 @@ import {
   AI_RECIPIENTS,
   CLOUD_RECIPIENT,
   HOSTING_RECIPIENT,
+  INVITE_RECIPIENT,
   LITERATURE_RECIPIENTS,
   PDF_IN_EU,
   PDF_RECIPIENT,
@@ -127,7 +128,7 @@ function PrivacyPage() {
             du einlädst. Wer die Datenbank betreibt, kann technisch darauf zugreifen; die Projekte
             sind nicht Ende-zu-Ende-verschlüsselt.
           </p>
-          <Recipients list={[CLOUD_RECIPIENT]} />
+          <Recipients list={[CLOUD_RECIPIENT, INVITE_RECIPIENT]} />
         </section>
 
         <section>

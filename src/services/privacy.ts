@@ -87,6 +87,17 @@ export const CLOUD_RECIPIENT: Recipient = {
   source: "https://supabase.com/privacy",
 };
 
+/** Worded to hold before and after the owner turns the emails on (see supabase/functions/send-invite). */
+export const INVITE_RECIPIENT: Recipient = {
+  name: "Resend (Einladungen per E-Mail)",
+  hosts: ["api.resend.com"],
+  when: "Wenn du jemanden einlädst und der automatische E-Mail-Versand eingeschaltet ist",
+  what: "E-Mail-Adresse der eingeladenen Person, dein Anzeigename (ohne Namen deine E-Mail-Adresse), der Projekttitel und die vergebene Rolle. Keine Projektinhalte",
+  place: { kind: "outside", label: "USA" },
+  note: "Solange der Versand ausgeschaltet ist, geht nichts an Resend, und du gibst den Einladungstext selbst weiter. Resend speichert Nachrichten und Protokolle laut Anbieter in den USA, auch bei Versand über die EU.",
+  source: "https://resend.com/security/gdpr",
+};
+
 export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "Crossref",
@@ -144,6 +155,7 @@ export const HOSTING_RECIPIENT: Recipient = {
 export const RECIPIENTS: Recipient[] = [
   HOSTING_RECIPIENT,
   CLOUD_RECIPIENT,
+  INVITE_RECIPIENT,
   PDF_RECIPIENT,
   ...AI_RECIPIENTS,
   ...LITERATURE_RECIPIENTS,
