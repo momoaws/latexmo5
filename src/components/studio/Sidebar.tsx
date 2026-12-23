@@ -24,8 +24,6 @@ import { IMAGE_ACCEPT, isImageFile, isPrintOnlyFigure } from "@/services/assets"
 import type { OutlineItem } from "@/services/compiler";
 import {
   LITERATURE_SOURCES,
-  ZOTERO_STORAGE_KEY,
-  fetchZotero,
   searchLiterature,
   type LiteratureResult,
   type LiteratureSource,
@@ -33,6 +31,8 @@ import {
 import type { Message } from "@/services/gemini";
 import { searchFiles } from "@/services/search";
 import { readableError } from "@/lib/readable-error";
+import { LibraryPanel } from "./LibraryPanel";
+import type { LibrarySync } from "./useLibrarySync";
 export function StudioLogo({ small = false }: { small?: boolean }) {
   return (
     <span className={small ? "studio-logo small" : "studio-logo"}>
@@ -78,6 +78,7 @@ export function Sidebar(p: {
   searchRequest: number;
   /** True while the open project is synced with the cloud. */
   inCloud: boolean;
+  library: LibrarySync;
 }) {
   const [filter, setFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(p.searchRequest > 0);
@@ -96,44 +97,6 @@ export function Sidebar(p: {
   const [error, setError] = useState("");
   const [source, setSource] = useState<LiteratureSource>("crossref");
   const sourceLabel = LITERATURE_SOURCES.find((item) => item.id === source)?.label ?? "Crossref";
-  const [zotero, setZotero] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(ZOTERO_STORAGE_KEY) ?? "{}") as Record<string, unknown>;
-      return {
-        userId: typeof saved["userId"] === "string" ? saved["userId"] : "",
-        apiKey: typeof saved["apiKey"] === "string" ? saved["apiKey"] : "",
-      };
-    } catch {
-      return { userId: "", apiKey: "" };
-    }
-  });
-  const [zoteroOpen, setZoteroOpen] = useState(false);
-  const [zoteroBusy, setZoteroBusy] = useState(false);
-  const [zoteroNote, setZoteroNote] = useState("");
-  const importZotero = async () => {
-    setZoteroBusy(true);
-    setZoteroNote("");
-    try {
-      const bibtex = await fetchZotero(zotero.userId, zotero.apiKey);
-      try {
-        localStorage.setItem(ZOTERO_STORAGE_KEY, JSON.stringify(zotero));
-      } catch {
-        /* The connection still works for this visit. */
-      }
-      const { added, skipped } = p.onImportBib(bibtex);
-      setZoteroNote(
-        added
-          ? `${added} Einträge aus Zotero übernommen${skipped ? `, ${skipped} waren schon da` : ""}.`
-          : skipped
-            ? "Alle Einträge aus Zotero sind schon in der Literaturdatei."
-            : "Die Zotero-Bibliothek enthält keine Einträge.",
-      );
-    } catch (e) {
-      setZoteroNote(readableError(e, "Zotero-Import fehlgeschlagen."));
-    } finally {
-      setZoteroBusy(false);
-    }
-  };
   const [closedFolders, setClosedFolders] = useState<string[]>([]);
   const imageInput = useRef<HTMLInputElement>(null);
   const matches = (name: string) =>
@@ -467,53 +430,7 @@ export function Sidebar(p: {
                 <span>Finde Literatur und übernimm echte Quellen in dein Paper.</span>
               </div>
             )}
-            <div className="sidebar-section-label">ZOTERO</div>
-            {zoteroOpen ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void importZotero();
-                }}
-              >
-                <input
-                  className="field"
-                  aria-label="Zotero-Benutzer-ID"
-                  placeholder="Benutzer-ID (Ziffern)"
-                  inputMode="numeric"
-                  value={zotero.userId}
-                  onChange={(e) => setZotero({ ...zotero, userId: e.target.value })}
-                />
-                <input
-                  className="field"
-                  type="password"
-                  autoComplete="off"
-                  aria-label="Zotero-Schlüssel"
-                  placeholder="Zotero-Schlüssel (Lesezugriff)"
-                  value={zotero.apiKey}
-                  onChange={(e) => setZotero({ ...zotero, apiKey: e.target.value })}
-                />
-                <button
-                  className="primary-button full-width"
-                  disabled={zoteroBusy || !zotero.userId.trim() || !zotero.apiKey.trim()}
-                >
-                  {zoteroBusy ? <LoaderCircle size={13} className="animate-spin" /> : <Plus size={13} />}
-                  Bibliothek in .bib übernehmen
-                </button>
-                <p className="literature-hint">
-                  ID und Schlüssel findest du in Zotero unter{" "}
-                  <a href="https://www.zotero.org/settings/keys" target="_blank" rel="noreferrer">
-                    Einstellungen → Sicherheit
-                  </a>
-                  . Beides bleibt nur in diesem Browser; die Bibliothek wird direkt von Zotero geladen.
-                </p>
-              </form>
-            ) : (
-              <button className="secondary-button full-width" onClick={() => setZoteroOpen(true)}>
-                <BookOpen size={13} />
-                Zotero-Bibliothek verbinden
-              </button>
-            )}
-            {zoteroNote && <p className="literature-hint" role="status">{zoteroNote}</p>}
+            <LibraryPanel sync={p.library} files={p.files} onImportBib={p.onImportBib} />
           </div>
         )}
       </div>

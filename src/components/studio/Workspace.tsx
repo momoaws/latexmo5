@@ -25,6 +25,8 @@ import { StudioDialogs } from "./StudioDialogs";
 import { MathFonts } from "./MathFonts";
 import { AccountDialogs, AccountMenu, type AccountDialog } from "./AccountDialogs";
 import { useCloud } from "./useCloud";
+import { useLibrarySync } from "./useLibrarySync";
+import { mainBib } from "@/services/bib-edit";
 import { useCollab, type CollabSignal } from "./useCollab";
 import { useDraft, useLive } from "./useLive";
 import { ModeControl } from "./ModeControl";
@@ -1011,13 +1013,44 @@ export default function Workspace() {
     else setDialog(value);
   };
 
+  // The notification with "Rückgängig" outlives this render.
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  // Only people who may edit let the linked library write into the project on its own.
+  const library = useLibrarySync({
+    files: shown,
+    read: workingRef,
+    commit,
+    paused: locked || suggesting || !canEditProject,
+  });
+
   const importBib = (bibtex: string) => {
     const current = working();
-    const name = files["references.bib"] !== undefined ? "references.bib" : (Object.keys(files).find((file) => file.endsWith(".bib")) ?? "references.bib");
+    const name = mainBib(current);
     const merged = mergeBib(current[name] ?? "", bibtex);
     if (merged.added && !updateFiles({ ...current, [name]: merged.text }))
       return { added: 0, skipped: merged.skipped };
     return { added: merged.added, skipped: merged.skipped };
+  };
+
+  /** Repairs from the bibliography check, with a way back as long as those files stay untouched. */
+  const applyChecked = (next: Record<string, string>, message: string) => {
+    const before = working();
+    const changed = Object.keys(next).filter((name) => next[name] !== before[name]);
+    if (!changed.length) return;
+    if (!commit(next)) return;
+    toast.success(message, {
+      duration: 10_000,
+      action: {
+        label: "Rückgängig",
+        onClick: () => {
+          const now = workingRef.current();
+          if (changed.some((name) => now[name] !== next[name]))
+            toast.error("Die Dateien wurden inzwischen geändert.");
+          else commitRef.current({ ...now, ...Object.fromEntries(changed.map((name) => [name, before[name] ?? ""])) });
+        },
+      },
+    });
   };
 
   /** Lets the AI carry out a comment. Returns the changes it made, null when nothing was asked. */
@@ -1337,6 +1370,7 @@ export default function Workspace() {
       literatureQuery={literatureQuery}
       searchRequest={searchRequest}
       inCloud={Boolean(cloud.projectId)}
+      library={library}
     />
   );
 
@@ -1552,7 +1586,7 @@ export default function Workspace() {
       <StudioDialogs
         dialog={dialog === "sketch" ? null : dialog}
         onClose={() => setDialog(null)}
-        files={files}
+        files={shown}
         document={compiled}
         ai={ai}
         onConfig={(next) => {
@@ -1604,6 +1638,7 @@ export default function Workspace() {
             if (user) void cloud.saveCurrentSoon();
           });
         }}
+        onFiles={applyChecked}
         onReset={() => {
           // A reset never overwrites a cloud project: it is detached first and stays in the cloud.
           void cloud.detach().then((free) => {

@@ -18,6 +18,8 @@ const LINKS = new Set([
   "arxiv.org",
   "pubmed.ncbi.nlm.nih.gov",
   "www.zotero.org",
+  "www.mendeley.com",
+  "dev.mendeley.com",
 ]);
 
 describe("privacy page", () => {

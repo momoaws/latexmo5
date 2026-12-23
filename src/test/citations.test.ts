@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkSource,
-  fetchZotero,
+  isRetracted,
+  lookupOpenAlex,
   mergeBib,
   searchPubmed,
   type LiteratureResult,
@@ -83,19 +84,83 @@ describe("Literaturdienste", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("imports Zotero BibTeX with its read key and skips duplicate bibliography keys", async () => {
-    const bibtex = "@article{weber2024,\n  title = {Ein Paper}\n}";
-    const fetchMock = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(bibtex),
-    );
-    globalThis.fetch = fetchMock as typeof fetch;
+  it("skips entries of an imported .bib file that are already there by key or by content", () => {
+    const existing =
+      "@article{weber2024,\n  title = {Schon vorhanden}\n}\n@article{a,\n  title = {X}, doi = {10.1/ABC}\n}";
+    const incoming =
+      "@article{weber2024,\n  title = {Ein Paper}\n}\n@article{b,\n  title = {X}, doi = {https://doi.org/10.1/abc}\n}";
+    expect(mergeBib(existing, incoming)).toEqual({ text: existing, added: 0, skipped: 2 });
+    expect(mergeBib("", incoming).added).toBe(2);
+  });
 
-    await expect(fetchZotero("12345", "read-key")).resolves.toBe(bibtex);
-    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Zotero-API-Key")).toBe(
-      "read-key",
-    );
+  it("reports a retraction, but not for a DOI that belongs to another work", async () => {
+    const work = {
+      title: ["RETRACTED: Eine Studie über Darmerkrankungen"],
+      DOI: "10.1/x",
+      page: "637-641",
+      volume: "351",
+      "updated-by": [
+        { DOI: "10.1/k", type: "correction", updated: { "date-parts": [[2004, 3, 6]] } },
+        { DOI: "10.1/r", type: "retraction", updated: { "date-parts": [[2010, 2, 6]] } },
+      ],
+    };
+    globalThis.fetch = vi.fn(async () => Response.json({ message: work })) as typeof fetch;
+    const entry = (title: string): BibEntry => ({
+      key: "w",
+      type: "article",
+      fields: { title, doi: "10.1/x", volume: "9" },
+    });
+    const result = await checkSource(entry("Eine Studie über Darmerkrankungen"));
+    expect(isRetracted(result)).toBe(true);
+    expect(result.notices?.[0]).toEqual({ kind: "zurückgezogen", date: "2010-02-06", doi: "10.1/r" });
+    // Only gaps are filled; the user's own volume stays.
+    expect(result.additions).toEqual({ pages: "637--641" });
+    const other = await checkSource(entry("Quantencomputer im Alltag"));
+    expect(other.status).toBe("abweichend");
+    expect(isRetracted(other)).toBe(false);
+  });
 
-    const existing = "@article{weber2024,\n  title = {Schon vorhanden}\n}";
-    expect(mergeBib(existing, bibtex)).toEqual({ text: existing, added: 0, skipped: 1 });
+  it("does not take a retraction notice for the work itself", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({
+        message: {
+          items: [
+            { title: ["Retraction: Eine Studie über Schlaf"], DOI: "10.1/notice", "update-to": [{}] },
+            {
+              title: ["Eine Studie über Schlaf"],
+              DOI: "10.1/work",
+              published: { "date-parts": [[2015]] },
+              "updated-by": [{ DOI: "10.1/notice", type: "retraction" }],
+            },
+          ],
+        },
+      }),
+    ) as typeof fetch;
+    const result = await checkSource({
+      key: "s",
+      type: "article",
+      fields: { title: "Eine Studie über Schlaf", year: "2015" },
+    });
+    expect(result.additions?.["doi"]).toBe("10.1/work");
+    expect(isRetracted(result)).toBe(true);
+  });
+
+  it("accepts a DOI Crossref does not know when OpenAlex has it", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("openalex")
+        ? Response.json({
+            results: [{ doi: "https://doi.org/10.5281/zenodo.1", title: "Ein Datensatz", is_retracted: false }],
+          })
+        : new Response("", { status: 404 }),
+    ) as typeof fetch;
+    const entry: BibEntry = {
+      key: "z",
+      type: "misc",
+      fields: { title: "Ein Datensatz", doi: "10.5281/zenodo.1" },
+    };
+    expect((await checkSource(entry, await lookupOpenAlex(["10.5281/zenodo.1"]))).status).toBe("bestätigt");
+    expect((await checkSource(entry)).status).toBe("nicht gefunden");
+    // Without OpenAlex the DOI may still be fine, so it is not called missing.
+    expect((await checkSource(entry, null)).status).toBe("nicht prüfbar");
   });
 });

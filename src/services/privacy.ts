@@ -81,7 +81,7 @@ export const CLOUD_RECIPIENT: Recipient = {
   name: "Supabase (Konto und Cloud)",
   hosts: ["supabase.co"],
   when: "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist",
-  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, Kommentare, Versionen und eingeladene Adressen",
+  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Versionen und eingeladene Adressen",
   place: { kind: "eu", label: "Irland (EU)" },
   note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen.",
   source: "https://supabase.com/privacy",
@@ -112,8 +112,22 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "Zotero",
     hosts: ["api.zotero.org"],
-    when: "Wenn du deine Zotero-Bibliothek verbindest",
-    what: "Deine Zotero-Benutzer-ID und dein Zotero-Schlüssel",
+    when: "Wenn du Zotero verbindest, danach beim Öffnen des Projekts und alle fünf Minuten",
+    what: "Dein Zotero-Schlüssel und welche Sammlungen du verknüpft hast",
+    place: { kind: "unverified", label: "ungeprüft" },
+  },
+  {
+    name: "Mendeley",
+    hosts: ["api.mendeley.com"],
+    when: "Wenn du dich bei Mendeley anmeldest, danach beim Öffnen des Projekts und alle fünf Minuten",
+    what: "Dein Mendeley-Zugang und welche Sammlungen du verknüpft hast",
+    place: { kind: "unverified", label: "ungeprüft" },
+  },
+  {
+    name: "OpenAlex",
+    hosts: ["api.openalex.org"],
+    when: "Bei der Literatursuche und wenn du die Literaturdatei prüfen lässt",
+    what: "DOIs der gefundenen oder geprüften Quellen",
     place: { kind: "unverified", label: "ungeprüft" },
   },
 ];
