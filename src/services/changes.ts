@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import { applyDiff, type ProposedDiff } from "./gemini";
+import { preparePreamble } from "./inline-actions";
 import { diffLines } from "./versions";
 
 /** One changed place in a file, with the unchanged lines around it to find it again later. */
@@ -137,6 +138,13 @@ export function planChanges(
   for (const diff of diffs) {
     try {
       next = applyDiff(next, diff);
+      // New tables and drawings bring the packages they need, unless the project loads them already.
+      if (/\.tex$/i.test(diff.file) && !/\\documentclass\b/.test(diff.replacement)) {
+        const pre = preparePreamble(next, diff.replacement);
+        const main = next[pre.file];
+        if (pre.insert && main !== undefined)
+          next = { ...next, [pre.file]: main.slice(0, pre.at) + pre.insert + main.slice(pre.at) };
+      }
     } catch {
       failed.push(diff);
     }
