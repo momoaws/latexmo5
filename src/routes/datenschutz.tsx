@@ -8,6 +8,7 @@ import {
   ANALYTICS_RECIPIENT,
   CLOUD_CONTRACT,
   CLOUD_RECIPIENT,
+  GIT_RECIPIENTS,
   HOSTING_RECIPIENT,
   INVITE_RECIPIENT,
   LITERATURE_RECIPIENTS,
@@ -117,11 +118,11 @@ function PrivacyPage() {
         <h2>In deinem Browser</h2>
         <p>
           Projekt, Bilder, Chatverlauf und Einstellungen liegen im Speicher dieses Browsers. Auch
-          die Vorschau, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die
+          die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die
           Browserdaten löscht, löscht auch ein nur lokal gespeichertes Projekt.
         </p>
         <p>
-          Deine API-Schlüssel und dein Zotero-Schlüssel bleiben ebenfalls hier. Sie gehen nur an den
+          Deine API-Schlüssel, dein Zotero-Schlüssel und deine Zugangsschlüssel für GitHub und GitLab bleiben ebenfalls hier. Sie gehen nur an den
           Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.
         </p>
         <p>
@@ -181,6 +182,15 @@ function PrivacyPage() {
       </section>
 
       <section>
+        <h2>GitHub und GitLab</h2>
+        <p>
+          Die Verbindung ist freiwillig. Dein Browser spricht direkt mit dem Dienst, die Daten laufen
+          nicht über einen Server dieser App.
+        </p>
+        <Recipients list={GIT_RECIPIENTS} />
+      </section>
+
+      <section>
         <h2>Auslieferung der App</h2>
         <p>
           Lovable setzt dabei technische Cookies, die Angriffe abwehren und dir durchgehend dieselbe
@@ -193,7 +203,7 @@ function PrivacyPage() {
         <h2>Warum wir Daten verarbeiten dürfen</h2>
         <ul className="legal-list">
           <li>
-            <strong>Konto, Cloud, Zusammenarbeit, Literatur und KI-Anfragen:</strong> um die
+            <strong>Konto, Cloud, Zusammenarbeit, Literatur, Git-Abgleich und KI-Anfragen:</strong> um die
             Funktion bereitzustellen, die du benutzt (Art. 6 Abs. 1 lit. b DSGVO).
           </li>
           <li>
@@ -223,7 +233,7 @@ function PrivacyPage() {
           <a href={CLOUD_CONTRACT} target="_blank" rel="noreferrer">
             Vertrags zur Auftragsverarbeitung
           </a>
-          . KI-Anbieter, Zotero und Mendeley nutzt du mit deinem eigenen Zugang; für die
+          . KI-Anbieter, Zotero, Mendeley, GitHub und GitLab nutzt du mit deinem eigenen Zugang; für die
           Verarbeitung dort gelten deren Bedingungen.
         </p>
       </section>
