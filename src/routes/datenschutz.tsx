@@ -100,8 +100,13 @@ function PrivacyPage() {
           <p>
             Es gibt keine eingebaute KI. Fragen gehen direkt aus deinem Browser an den Anbieter,
             dessen Schlüssel du eingetragen hast, und dort gelten dessen Bedingungen. Übertragen
-            werden deine Frage, der jüngste Gesprächsverlauf, die Projektdateien im Kontext,
-            angehängte Bilder und der Schlüssel dieses Anbieters.
+            werden deine Frage, markierter Text, der jüngste Gesprächsverlauf, angehängte Bilder,
+            der Schlüssel dieses Anbieters und der Kontext aus deinem Projekt.
+          </p>
+          <p>
+            Der Kontext kann bei kurzen Arbeiten der gesamte Text sein. Bei langen sind es passende
+            Abschnitte aus allen Kapiteln, dazu Gliederung, Labels und Literaturliste. Unter dem
+            Chat siehst du, was mitgeht, und kannst es selbst auswählen.
           </p>
           <p>
             Ist ein Schlüssel gespeichert, baut die App beim Öffnen schon eine leere Verbindung zu
