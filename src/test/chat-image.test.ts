@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { en } from "../lib/i18n-en";
 import {
+  IMAGE_TASKS,
   chatImageName,
   hasCameraData,
   imageNote,
@@ -35,14 +37,23 @@ describe("images from the chat", () => {
     ])
       expect(imageWish(text), text).toBe("insert");
     for (const text of [
-      "füge die Formel ein",
-      "Mach daraus eine Tabelle",
-      "wandle das in LaTeX um und füge es ein",
+      "füge das Bild unter der Tabelle ein",
+      "füge das Bild ein und schreib einen Text dazu",
       "Was zeigt das Bild?",
       "Wie füge ich das Bild ein?",
-      "tippe das ab",
     ])
       expect(imageWish(text), text).toBe("open");
+  });
+
+  it("tells when only the content is wanted as LaTeX", () => {
+    for (const text of [
+      "füge die Formel ein",
+      "Mach daraus eine Tabelle",
+      "schreib die formel als latex in die einleitung",
+      "wandle das in LaTeX um und füge es ein",
+    ])
+      expect(imageWish(text), text).toBe("convert");
+    expect(Object.values(IMAGE_TASKS).filter(({ label }) => !(label in en))).toEqual([]);
   });
 
   it("knows when the image sent before is meant", () => {
@@ -129,6 +140,16 @@ describe("images from the chat", () => {
     expect(diffs[0]?.replacement).toBe(
       "Ende.\n\\caption{Tabelle mit „Gruppe“, „n“ und „Mittelwert“ sowie „Kontrolle“ (n = 24).}",
     );
+  });
+
+  it("does not write into a heading when only its title was quoted", () => {
+    const plan = planWithImage(files, [edit("Aufbau", "Aufbau\n\\[a=b\\]")], {
+      ...image,
+      wish: "convert",
+    });
+    expect(plan.files["main.tex"]).toContain("\\section{Aufbau}\n\\[a=b\\]\nDer Versuch");
+    const renamed = planWithImage(files, [edit("Aufbau", "Ablauf")], { ...image, wish: "open" });
+    expect(renamed.files["main.tex"]).toContain("\\section{Ablauf}");
   });
 
   it("notices camera data in a JPEG", () => {

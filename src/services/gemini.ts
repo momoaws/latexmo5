@@ -230,10 +230,33 @@ function nearQuote(source: string, quote: string): string | null {
   return found;
 }
 
+/**
+ * An addition behind words quoted from inside braces, such as only the title of a \section, would
+ * land inside the command. The edit then takes the whole line; null when nothing is wrong.
+ */
+function outsideBraces(source: string, diff: ProposedDiff): ProposedDiff | null {
+  const quote = diff.original.trim();
+  const text = diff.replacement.trim();
+  const at = source.indexOf(quote);
+  if (!quote || quote.includes("\n") || at < 0 || at !== source.lastIndexOf(quote)) return null;
+  if (!text.startsWith(quote) || !/^[ \t]*\n/.test(text.slice(quote.length))) return null;
+  const start = source.lastIndexOf("\n", at) + 1;
+  const end = source.indexOf("\n", at);
+  const line = source.slice(start, end < 0 ? undefined : end);
+  const depth = (part: string) => {
+    const plain = part.replace(/\\[{}]/g, "");
+    return plain.split("{").length - plain.split("}").length;
+  };
+  // A line that leaves braces open itself is no safe place either.
+  if (depth(source.slice(start, at + quote.length)) <= 0 || depth(line) !== 0) return null;
+  return { ...diff, original: line, replacement: line + text.slice(quote.length) };
+}
+
 /** The edit with the passage as it really stands in the file, when the model misquoted it slightly. */
 export function exactDiff(files: Record<string, string>, diff: ProposedDiff): ProposedDiff {
   const source = files[diff.file];
-  if (source === undefined || !diff.original.trim() || source.includes(diff.original.trim())) return diff;
+  if (source === undefined || !diff.original.trim() || source.includes(diff.original.trim()))
+    return (source !== undefined && outsideBraces(source, diff)) || diff;
   const plain = plainCharacters(diff.original.trim());
   if (source.includes(plain)) return { ...diff, original: plain, replacement: diff.replacement.trim() };
   const original = nearQuote(source, diff.original);

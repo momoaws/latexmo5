@@ -82,6 +82,7 @@ import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai
 import { buildContext, contextBudget } from "@/services/ai-context";
 import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
 import {
+  IMAGE_TASKS,
   chatImageName,
   imageNote,
   imageWish,
@@ -984,10 +985,11 @@ export default function Workspace() {
     // Nothing is quoted from a file the visitor did not choose for the AI.
     const line = prefs.autoContext || context.includes(active) ? cursorLine() : undefined;
     const brief = briefFor({ text, files: working(), active, ...(line ? { line } : {}) });
-    if (!withImage || imageWish(text) !== "insert") return brief;
+    const wish = withImage ? imageWish(text) : "open";
+    if (wish === "open") return brief;
     // The first line names the task, which the words alone would take for writing or drawing.
-    const task = "Füge das angehängte Bild selbst als Abbildung ein, nicht seinen Inhalt als Text.";
-    return { ...brief, label: "Bild einfügen", lines: [task, ...brief.lines.slice(1)] };
+    const { label, task } = IMAGE_TASKS[wish];
+    return { ...brief, label, lines: [task, ...brief.lines.slice(1)] };
   };
 
   const contextFor = (

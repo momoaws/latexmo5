@@ -245,6 +245,7 @@ export const en: Record<string, string> = {
     "The AI applies changes directly. Each one can be undone in the chat.",
   "Bitte ein Bild unter 25 MB auswählen.": "Please choose an image under 25 MB.",
   "Bild einfügen": "Add image",
+  "Bild in LaTeX übertragen": "Turn image into LaTeX",
   "{0} liegt jetzt bei deinen Dateien": "{0} is now among your files",
   "KI-Assistent": "AI assistant",
   "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen.":
