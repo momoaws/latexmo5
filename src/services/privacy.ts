@@ -150,14 +150,29 @@ export const HOSTING_RECIPIENT: Recipient = {
   name: "Lovable (Auslieferung der App)",
   hosts: ["lovable.app"],
   when: "Beim Öffnen der App",
-  what: "Technische Zugriffsdaten wie IP-Adresse und Browser, wie bei jeder Website. Keine Projektinhalte",
+  what: "Technische Zugriffsdaten wie IP-Adresse und Browser, wie bei jeder Website. Keine Projektdateien",
   place: { kind: "unverified", label: "ungeprüft" },
   note: "Lovable hat seinen Hauptsitz in Schweden und kann Daten laut eigener Erklärung auch in anderen Ländern verarbeiten, darunter den USA.",
   source: "https://lovable.dev/privacy",
 };
 
+/**
+ * Added by Lovable to the published app, not by this code. The owner turns it off in Lovable under
+ * Project settings > General > Publishing > Visitor analytics; then this entry can go.
+ */
+export const ANALYTICS_RECIPIENT: Recipient = {
+  name: "Lovable (Besuchsstatistik)",
+  hosts: ["lovable.app"],
+  when: "Während du die App benutzt, solange die Statistik eingeschaltet ist",
+  what: "Aufgerufene Seiten, Herkunft, Land, Browser, Gerätetyp, Besuchsdauer, Ladezeiten und Browserfehler. Je nach Einstellung auch Klicks mit der Beschriftung des Knopfs, die einen Datei- oder Projektnamen enthalten kann",
+  place: { kind: "unverified", label: "ungeprüft" },
+  note: "Laut Anbieter ohne Cookies und ohne Speicherung deiner IP-Adresse. Einzelne Besuche bleiben 90 Tage gespeichert, Zusammenfassungen ein Jahr. Sendet dein Browser das Signal „Global Privacy Control“, werden keine Klicks erfasst.",
+  source: "https://docs.lovable.dev/features/analytics",
+};
+
 export const RECIPIENTS: Recipient[] = [
   HOSTING_RECIPIENT,
+  ANALYTICS_RECIPIENT,
   CLOUD_RECIPIENT,
   INVITE_RECIPIENT,
   PDF_RECIPIENT,

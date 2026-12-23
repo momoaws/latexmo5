@@ -5,6 +5,7 @@ import { DraftNotice, LegalPage, OperatorAddress, OperatorEmail } from "@/compon
 import { hasPdfConsent, withdrawPdfConsent } from "@/services/pdf";
 import {
   AI_RECIPIENTS,
+  ANALYTICS_RECIPIENT,
   CLOUD_CONTRACT,
   CLOUD_RECIPIENT,
   HOSTING_RECIPIENT,
@@ -125,8 +126,8 @@ function PrivacyPage() {
         </p>
         <p>
           Dieser Speicher ist nötig, damit die App deine Arbeit behält, dich angemeldet lässt und
-          ohne Internet startet (§ 25 Abs. 2 Nr. 2 TDDDG). Der Code der App enthält keine Werbung
-          und kein Tracking.
+          ohne Internet startet (§ 25 Abs. 2 Nr. 2 TDDDG). Werbung gibt es nicht. Eine
+          Besuchsstatistik führt Lovable, sie steht unten unter „Auslieferung der App“.
         </p>
       </section>
 
@@ -181,7 +182,11 @@ function PrivacyPage() {
 
       <section>
         <h2>Auslieferung der App</h2>
-        <Recipients list={[HOSTING_RECIPIENT]} />
+        <p>
+          Lovable setzt dabei technische Cookies, die Angriffe abwehren und dir durchgehend dieselbe
+          Version der App liefern.
+        </p>
+        <Recipients list={[HOSTING_RECIPIENT, ANALYTICS_RECIPIENT]} />
       </section>
 
       <section>
@@ -196,8 +201,8 @@ function PrivacyPage() {
             an einem Projekt zu arbeiten (Art. 6 Abs. 1 lit. f DSGVO).
           </li>
           <li>
-            <strong>Zugriffsdaten und Protokolle:</strong> unser Interesse, die App sicher und
-            zuverlässig auszuliefern (Art. 6 Abs. 1 lit. f DSGVO).
+            <strong>Zugriffsdaten, Protokolle und Besuchsstatistik:</strong> unser Interesse, die
+            App sicher und zuverlässig auszuliefern und zu verbessern (Art. 6 Abs. 1 lit. f DSGVO).
           </li>
           <li>
             <strong>Echtes PDF:</strong> deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).
