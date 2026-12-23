@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chatModels, streamChat } from "../services/ai";
-import { thinkingOrder } from "../services/gemini";
+import { FREE_START, PROVIDERS, chatModels, firstModel, streamChat } from "../services/ai";
+import { refused, thinkingOrder } from "../services/gemini";
 
 describe("AI providers", () => {
   const original = globalThis.fetch;
@@ -26,6 +26,18 @@ describe("AI providers", () => {
         { id: "llama-3.1-8b-instant" },
       ]),
     ).toEqual(["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]);
+  });
+
+  it("starts newcomers with the stronger free model, or the fastest when it is gone", () => {
+    const starter = PROVIDERS[FREE_START].starter ?? "";
+    expect(firstModel(FREE_START, ["openai/gpt-oss-20b", starter])).toBe(starter);
+    expect(firstModel(FREE_START, ["openai/gpt-oss-20b"])).toBe("openai/gpt-oss-20b");
+    expect(firstModel(FREE_START, [])).toBe("");
+  });
+
+  it("explains a used-up allowance", async () => {
+    const error = await refused("Groq", new Response("", { status: 429 }), false);
+    expect(error.message).toContain("ausgeschöpft");
   });
 
   it("lists the DeepSeek chat model before the slower reasoning model", () => {

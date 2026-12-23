@@ -1343,6 +1343,10 @@ export default function Workspace() {
       pdf={{
         mode: pdf.mode,
         onMode: pdf.show,
+        onWithdraw: () => {
+          pdf.withdraw();
+          toast.success("Zustimmung zurückgezogen. Vor dem nächsten PDF fragt die App wieder.");
+        },
         data: pdf.built?.data ?? null,
         synced: Boolean(pdf.built?.sync),
         current: pdf.current,

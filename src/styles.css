@@ -3485,6 +3485,71 @@ dl.paper-list dd {
   text-underline-offset: 2px;
 }
 
+/* Guide to a free AI key and the notice about the outside PDF service */
+.free-guide {
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.free-guide summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.free-guide ol {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding-left: 18px;
+  list-style: decimal;
+}
+.free-guide a,
+.pdf-notice a,
+.pdf-notice button {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.free-guide a svg {
+  display: inline;
+  margin-left: 3px;
+}
+.free-guide p {
+  color: var(--muted-foreground);
+}
+.ai-start {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.pdf-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--paper-border);
+  background: var(--paper);
+  color: var(--paper-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.pdf-notice button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+}
+@media print {
+  .pdf-notice {
+    display: none;
+  }
+}
+
 /* Privacy page ("/datenschutz"), built on the move page */
 .privacy-page > section {
   margin-top: 40px;
