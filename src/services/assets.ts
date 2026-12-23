@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "svg", "webp"] as const;
 export const IMAGE_ACCEPT = IMAGE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
 /** Images live next to the sources as data URLs, so one image stays small enough to save locally. */
@@ -69,7 +70,7 @@ export function readImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Bild konnte nicht gelesen werden."));
+    reader.onerror = () => reject(new Error(t("Bild konnte nicht gelesen werden.")));
     reader.readAsDataURL(file);
   });
 }
@@ -92,7 +93,7 @@ export function safeImageName(name: string, existing: Record<string, string>): s
 
 export function figureSnippet(name: string): string {
   const label = name.replace(/\.[^.]+$/, "");
-  return `\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{${name}}\n  \\caption{Beschreibung der Abbildung}\n  \\label{fig:${label}}\n\\end{figure}\n`;
+  return `\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{${name}}\n  \\caption{${t("Beschreibung der Abbildung")}}\n  \\label{fig:${label}}\n\\end{figure}\n`;
 }
 
 /** Shrinks a profile picture to a small square JPEG so it fits in the profile row. */
@@ -102,7 +103,7 @@ export async function resizeAvatar(file: File, size = 160): Promise<string> {
   canvas.width = size;
   canvas.height = size;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("Bild konnte nicht verarbeitet werden.");
+  if (!context) throw new Error(t("Bild konnte nicht verarbeitet werden."));
   const side = Math.min(bitmap.width, bitmap.height);
   context.fillStyle = "#fff";
   context.fillRect(0, 0, size, size);

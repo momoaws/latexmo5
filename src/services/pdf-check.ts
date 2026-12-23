@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { isImageFile } from "./assets";
 import { planChanges } from "./changes";
 import { bibKeys } from "./citations";
@@ -95,20 +96,20 @@ export function objection(before: Files, after: Files): string {
   const old = sources(before);
   const next = sources(after);
   if (Object.keys(after).some((name) => before[name] === undefined))
-    return "Er hätte eine neue Datei angelegt.";
+    return t("Er hätte eine neue Datei angelegt.");
   const cited = new Set(citedKeys(next));
-  if (citedKeys(old).some((key) => !cited.has(key))) return "Er hätte einen Beleg entfernt.";
+  if (citedKeys(old).some((key) => !cited.has(key))) return t("Er hätte einen Beleg entfernt.");
   const known = bibKeys(projectBib(before));
   const former = new Set(citedKeys(old));
   if (
     [...bibKeys(projectBib(after))].some((key) => !known.has(key)) ||
     [...cited].some((key) => !former.has(key) && !known.has(key))
   )
-    return "Er hätte eine ungeprüfte Quelle eingefügt.";
+    return t("Er hätte eine ungeprüfte Quelle eingefügt.");
   const figures = (text: string) => text.match(/\\includegraphics/g) ?? [];
-  if (figures(next).length < figures(old).length) return "Er hätte eine Abbildung entfernt.";
+  if (figures(next).length < figures(old).length) return t("Er hätte eine Abbildung entfernt.");
   const words = (text: string) => text.match(/\\[a-zA-Z]+|[\p{L}\p{N}]{2,}/gu) ?? [];
-  if (lost(words(old), words(next)) > MAX_LOST_WORDS) return "Er hätte Inhalt gelöscht.";
+  if (lost(words(old), words(next)) > MAX_LOST_WORDS) return t("Er hätte Inhalt gelöscht.");
   return "";
 }
 
@@ -161,7 +162,7 @@ export async function checkPdf<R extends RunResult>(options: {
     options.onProgress?.({ phase, request: requests, steps });
   const discard = (reason: string) => {
     steps = [...steps, { kind: "discarded", reason }];
-    hint = `Dein letzter Versuch wurde verworfen. ${reason} Wähle einen anderen Weg.`;
+    hint = t("Dein letzter Versuch wurde verworfen. {0} Wähle einen anderen Weg.", reason);
     misses++;
   };
   /** No PDF and no error to work on: the service itself did not do its job. */
@@ -192,8 +193,10 @@ export async function checkPdf<R extends RunResult>(options: {
       const images = Object.keys(files).filter(isImageFile);
       const prompt = [
         repairPrompt(batch, files),
-        "Lösche oder kommentiere keinen Inhalt aus, um einen Fehler loszuwerden: Text, Formeln, Abbildungen und Belege bleiben erhalten. Lege keine Dateien an und erfinde keine Quellen.",
-        images.length ? `Bilder im Projekt: ${images.join(", ").slice(0, 2_000)}` : "",
+        t(
+          "Lösche oder kommentiere keinen Inhalt aus, um einen Fehler loszuwerden: Text, Formeln, Abbildungen und Belege bleiben erhalten. Lege keine Dateien an und erfinde keine Quellen.",
+        ),
+        images.length ? t("Bilder im Projekt: {0}", images.join(", ").slice(0, 2_000)) : "",
         hint,
       ]
         .filter(Boolean)
@@ -219,8 +222,8 @@ export async function checkPdf<R extends RunResult>(options: {
         if (!diffs.length) note = text.slice(0, 400);
         discard(
           diffs.length
-            ? "Die genannte Stelle steht so nicht in der Datei."
-            : "Er enthielt keine Änderung.",
+            ? t("Die genannte Stelle steht so nicht in der Datei.")
+            : t("Er enthielt keine Änderung."),
         );
         continue;
       }
@@ -238,10 +241,13 @@ export async function checkPdf<R extends RunResult>(options: {
       }
       if (!improved(run, next)) {
         discard(
-          `Danach meldete LaTeX: ${errorsOf(next)
-            .slice(0, 2)
-            .map((problem) => problem.raw)
-            .join(" · ")}`,
+          t(
+            "Danach meldete LaTeX: {0}",
+            errorsOf(next)
+              .slice(0, 2)
+              .map((problem) => problem.raw)
+              .join(" · "),
+          ),
         );
         continue;
       }
@@ -259,8 +265,6 @@ export async function checkPdf<R extends RunResult>(options: {
   }
 }
 
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
-
 /** The result in one or two sentences for the chat. `placed`: the repairs are in the document. */
 export function checkSummary(
   result: CheckResult<RunResult>,
@@ -269,35 +273,57 @@ export function checkSummary(
 ): string {
   const left = result.run ? errorsOf(result.run) : [];
   const waiting = changes > 0 && !placed;
-  const remaining = left.length
-    ? ` ${waiting ? "Mit den Korrekturen bleibt" : "Es bleibt"}${left.length === 1 ? " 1" : `en ${left.length}`} Fehler.`
-    : "";
+  const remaining = !left.length
+    ? ""
+    : ` ${
+        waiting
+          ? left.length === 1
+            ? t("Mit den Korrekturen bleibt 1 Fehler.")
+            : t("Mit den Korrekturen bleiben {0} Fehler.", left.length)
+          : left.length === 1
+            ? t("Es bleibt 1 Fehler.")
+            : t("Es bleiben {0} Fehler.", left.length)
+      }`;
   const warnings = result.run?.problems.filter((item) => item.severity === "warning").length ?? 0;
   const open: Record<CheckOutcome, string> = {
     clean: waiting
-      ? "Mit den Korrekturen erstellt LaTeX das PDF ohne Fehler."
+      ? t("Mit den Korrekturen erstellt LaTeX das PDF ohne Fehler.")
       : changes
-        ? "LaTeX erstellt das PDF jetzt ohne Fehler."
-        : "LaTeX erstellt das PDF ohne Fehler, es war nichts zu korrigieren.",
-    unchecked:
+        ? t("LaTeX erstellt das PDF jetzt ohne Fehler.")
+        : t("LaTeX erstellt das PDF ohne Fehler, es war nichts zu korrigieren."),
+    unchecked: t(
       "Das PDF ist da, aber LaTeX hat kein Protokoll mitgeliefert. Ob es Fehler gab, lässt sich deshalb nicht sagen.",
-    author: `${left.length === 1 ? "Ein Fehler braucht" : `${left.length} Fehler brauchen`} dich: ${[...new Set(left.map((item) => item.message))].slice(0, 3).join(" ")}`,
-    stuck: `Weitere Versuche haben nicht geholfen, deshalb habe ich aufgehört.${remaining}`,
-    limit: `Nach ${result.requests} KI-Anfragen ist Schluss, damit dein Kontingent nicht aufgebraucht wird.${remaining}`,
-    stopped: `Du hast die Prüfung gestoppt.${remaining}`,
-    service: `Die Prüfung mit LaTeX war nicht möglich. ${result.note}`.trim(),
-    ai: `Die KI hat nicht geantwortet. ${result.note}${remaining}`.trim(),
+    ),
+    author: `${left.length === 1 ? t("Ein Fehler braucht dich:") : t("{0} Fehler brauchen dich:", left.length)} ${[...new Set(left.map((item) => item.message))].slice(0, 3).join(" ")}`,
+    stuck: t("Weitere Versuche haben nicht geholfen, deshalb habe ich aufgehört.{0}", remaining),
+    limit: t(
+      "Nach {0} KI-Anfragen ist Schluss, damit dein Kontingent nicht aufgebraucht wird.{1}",
+      result.requests,
+      remaining,
+    ),
+    stopped: t("Du hast die Prüfung gestoppt.{0}", remaining),
+    service: t("Die Prüfung mit LaTeX war nicht möglich. {0}", result.note).trim(),
+    ai: t("Die KI hat nicht geantwortet. {0}{1}", result.note, remaining).trim(),
   };
   return [
     open[result.outcome],
-    result.outcome === "stuck" && result.note ? `Die KI schreibt dazu: ${result.note}` : "",
-    changes
-      ? placed
-        ? `${count(changes, "Korrektur ist", "Korrekturen sind")} eingesetzt.`
-        : `${count(changes, "Korrektur wartet", "Korrekturen warten")} darauf, dass du sie übernimmst.`
-      : "",
+    result.outcome === "stuck" && result.note ? t("Die KI schreibt dazu: {0}", result.note) : "",
+    !changes
+      ? ""
+      : placed
+        ? changes === 1
+          ? t("1 Korrektur ist eingesetzt.")
+          : t("{0} Korrekturen sind eingesetzt.", changes)
+        : changes === 1
+          ? t("1 Korrektur wartet darauf, dass du sie übernimmst.")
+          : t("{0} Korrekturen warten darauf, dass du sie übernimmst.", changes),
     result.outcome === "clean" && warnings
-      ? `${count(warnings, "Hinweis bleibt", "Hinweise bleiben")} im Protokoll, etwa zu fehlenden Quellen oder Verweisen.`
+      ? warnings === 1
+        ? t("1 Hinweis bleibt im Protokoll, etwa zu fehlenden Quellen oder Verweisen.")
+        : t(
+            "{0} Hinweise bleiben im Protokoll, etwa zu fehlenden Quellen oder Verweisen.",
+            warnings,
+          )
       : "",
   ]
     .filter(Boolean)

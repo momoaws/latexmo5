@@ -1,3 +1,4 @@
+import { locale, t } from "@/lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -39,7 +40,7 @@ export type CollabView = "comments" | "suggestions" | "versions" | null;
 export type CommentDraft = { file: string; line: number; quote: string };
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("de-DE", {
+  new Date(iso).toLocaleString(locale(), {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -77,8 +78,12 @@ function Suggestions(p: {
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
       <p className="field-hint">
         {p.canEdit
-          ? "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen."
-          : "Was du im Editor änderst, wird erst mit „einreichen“ für die anderen sichtbar. Wer bearbeiten darf, entscheidet darüber."}
+          ? t(
+              "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen.",
+            )
+          : t(
+              "Was du im Editor änderst, wird erst mit „einreichen“ für die anderen sichtbar. Wer bearbeiten darf, entscheidet darüber.",
+            )}
       </p>
       {p.canEdit && fitting.length > 1 && (
         <button
@@ -91,10 +96,12 @@ function Suggestions(p: {
           }
         >
           <Check size={13} />
-          Alle {fitting.length} annehmen
+          {t("Alle {0} annehmen", fitting.length)}
         </button>
       )}
-      {!p.suggestions.length && <p className="text-muted-foreground">Keine offenen Vorschläge.</p>}
+      {!p.suggestions.length && (
+        <p className="text-muted-foreground">{t("Keine offenen Vorschläge.")}</p>
+      )}
       {p.suggestions.map((item) => {
         const line = item.at
           ? (p.files[item.file] ?? "").slice(0, item.at.from).split("\n").length
@@ -103,19 +110,20 @@ function Suggestions(p: {
           <article key={item.id} className="rounded-md border border-border bg-card p-3">
             <button
               className="mb-1 block w-full truncate text-left text-[11px] text-muted-foreground hover:text-foreground"
-              title="Zur Stelle springen"
+              title={t("Zur Stelle springen")}
               disabled={!line}
               onClick={() => line && p.onJump(item.file, line)}
             >
               <strong className="text-foreground">{item.author_name}</strong> ·{" "}
               {when(item.created_at)} · {item.file}
-              {line ? ` · Zeile ${line}` : ""}
+              {line ? t(" · Zeile {0}", line) : ""}
             </button>
             <Change original={item.original} replacement={item.replacement} />
             {!item.at && (
               <p className="field-hint">
-                Diese Stelle wurde inzwischen geändert. Der Vorschlag lässt sich nicht mehr
-                automatisch übernehmen.
+                {t(
+                  "Diese Stelle wurde inzwischen geändert. Der Vorschlag lässt sich nicht mehr automatisch übernehmen.",
+                )}
               </p>
             )}
             <div className="mt-2 flex gap-3">
@@ -127,7 +135,7 @@ function Suggestions(p: {
                     onClick={() => void run(() => p.onDecide(item, true))}
                   >
                     <Check size={12} />
-                    Annehmen
+                    {t("Annehmen")}
                   </button>
                   <button
                     className="text-button"
@@ -135,7 +143,7 @@ function Suggestions(p: {
                     onClick={() => void run(() => p.onDecide(item, false))}
                   >
                     <X size={12} />
-                    Ablehnen
+                    {t("Ablehnen")}
                   </button>
                 </>
               )}
@@ -146,7 +154,7 @@ function Suggestions(p: {
                   onClick={() => void run(() => p.onWithdraw(item.id))}
                 >
                   <Undo2 size={12} />
-                  Zurückziehen
+                  {t("Zurückziehen")}
                 </button>
               )}
             </div>
@@ -214,7 +222,7 @@ function Comments(p: {
           }}
         >
           <p className="mb-2 text-[11px] text-muted-foreground">
-            {p.draft.file} · Zeile {p.draft.line}
+            {t("{0} · Zeile {1}", p.draft.file, p.draft.line)}
           </p>
           {p.draft.quote && (
             <p className="mb-2 border-l-2 border-warning pl-2 font-mono text-[11px] text-muted-foreground">
@@ -223,38 +231,40 @@ function Comments(p: {
           )}
           <textarea
             className="field min-h-20 w-full"
-            aria-label="Kommentar"
-            placeholder="Kommentar schreiben …"
+            aria-label={t("Kommentar")}
+            placeholder={t("Kommentar schreiben …")}
             value={text}
             autoFocus
             onChange={(e) => setText(e.target.value)}
           />
           <div className="dialog-actions">
             <button type="button" className="secondary-button" onClick={p.onDraftDone}>
-              Abbrechen
+              {t("Abbrechen")}
             </button>
             <button className="primary-button" disabled={busy || !text.trim()}>
               <MessageSquare size={13} />
-              Kommentieren
+              {t("Kommentieren")}
             </button>
           </div>
         </form>
       ) : (
         <p className="field-hint">
           {p.canComment
-            ? "Text im Editor markieren und „Kommentieren“ wählen. Der Kommentar bleibt an seiner Stelle, auch wenn darüber Zeilen dazukommen."
-            : "Du kannst Kommentare lesen, aber keine schreiben."}
+            ? t(
+                "Text im Editor markieren und „Kommentieren“ wählen. Der Kommentar bleibt an seiner Stelle, auch wenn darüber Zeilen dazukommen.",
+              )
+            : t("Du kannst Kommentare lesen, aber keine schreiben.")}
         </p>
       )}
       {all.length > open.length && (
         <button className="text-button self-start" onClick={() => setShowResolved(!showResolved)}>
           {showResolved
-            ? "Erledigte ausblenden"
-            : `Erledigte einblenden (${all.length - open.length})`}
+            ? t("Erledigte ausblenden")
+            : t("Erledigte einblenden ({0})", all.length - open.length)}
         </button>
       )}
       {!shown.length && !p.draft && (
-        <p className="text-muted-foreground">Noch keine offenen Kommentare.</p>
+        <p className="text-muted-foreground">{t("Noch keine offenen Kommentare.")}</p>
       )}
       {shown.map((thread) => {
         const line = locateComment(p.files[thread.file] ?? "", thread.line, thread.quote);
@@ -267,11 +277,15 @@ function Comments(p: {
           >
             <button
               className="mb-1 block w-full truncate text-left text-[11px] text-muted-foreground hover:text-foreground"
-              title="Zur Stelle springen"
+              title={t("Zur Stelle springen")}
               onClick={() => p.onJump(thread.file, line)}
             >
-              {thread.file} · Zeile {line}
-              {thread.quote ? ` · „${thread.quote}“` : ""}
+              {t(
+                "{0} · Zeile {1}{2}",
+                thread.file,
+                line,
+                thread.quote ? ` · „${thread.quote}“` : "",
+              )}
             </button>
             {[thread, ...thread.replies].map((item, index) => (
               <div
@@ -291,7 +305,7 @@ function Comments(p: {
                 {(p.owner || item.author_id === p.userId) && (
                   <button
                     className="icon-button shrink-0"
-                    aria-label="Kommentar löschen"
+                    aria-label={t("Kommentar löschen")}
                     disabled={busy}
                     onClick={() => void run(() => p.onDelete(item.id))}
                   >
@@ -304,8 +318,8 @@ function Comments(p: {
               <div className="solved-comment">
                 <p className="text-[11px] text-muted-foreground">
                   {p.suggesting
-                    ? "Die KI hat das in deinen Vorschlag eingearbeitet:"
-                    : "Die KI hat das in den Text eingearbeitet:"}
+                    ? t("Die KI hat das in deinen Vorschlag eingearbeitet:")
+                    : t("Die KI hat das in den Text eingearbeitet:")}
                 </p>
                 {changes.map((diff, index) => (
                   <Change key={index} original={diff.original} replacement={diff.replacement} />
@@ -323,7 +337,7 @@ function Comments(p: {
                       }
                     >
                       <Check size={12} />
-                      Passt, erledigt
+                      {t("Passt, erledigt")}
                     </button>
                   )}
                   <button
@@ -336,7 +350,7 @@ function Comments(p: {
                     }}
                   >
                     <Undo2 size={12} />
-                    Rückgängig
+                    {t("Rückgängig")}
                   </button>
                 </div>
               </div>
@@ -357,8 +371,8 @@ function Comments(p: {
               >
                 <textarea
                   className="field min-h-14 w-full"
-                  aria-label="Antwort"
-                  placeholder="Antworten …"
+                  aria-label={t("Antwort")}
+                  placeholder={t("Antworten …")}
                   value={reply}
                   autoFocus
                   onChange={(e) => setReply(e.target.value)}
@@ -369,10 +383,10 @@ function Comments(p: {
                     className="secondary-button"
                     onClick={() => setReplyTo(null)}
                   >
-                    Abbrechen
+                    {t("Abbrechen")}
                   </button>
                   <button className="primary-button" disabled={busy || !reply.trim()}>
-                    Antworten
+                    {t("Antworten")}
                   </button>
                 </div>
               </form>
@@ -381,7 +395,9 @@ function Comments(p: {
                 {p.onSolve && p.canComment && !thread.resolved_at && !changes && (
                   <button
                     className="text-button"
-                    title="Die KI arbeitet die Anmerkung in den Text ein. Dafür gehen der Kommentar und die Datei an deinen KI-Anbieter."
+                    title={t(
+                      "Die KI arbeitet die Anmerkung in den Text ein. Dafür gehen der Kommentar und die Datei an deinen KI-Anbieter.",
+                    )}
                     disabled={solving !== null}
                     onClick={() => {
                       setSolving(thread.id);
@@ -396,7 +412,7 @@ function Comments(p: {
                     ) : (
                       <Sparkles size={12} />
                     )}
-                    {solving === thread.id ? "Wird umgesetzt …" : "Kommentar umsetzen"}
+                    {solving === thread.id ? t("Wird umgesetzt …") : t("Kommentar umsetzen")}
                   </button>
                 )}
                 {p.canComment && (
@@ -407,7 +423,7 @@ function Comments(p: {
                       setReply("");
                     }}
                   >
-                    Antworten
+                    {t("Antworten")}
                   </button>
                 )}
                 {canResolve && (
@@ -417,7 +433,7 @@ function Comments(p: {
                     onClick={() => void run(() => p.onResolve(thread.id, !thread.resolved_at))}
                   >
                     {thread.resolved_at ? <Undo2 size={12} /> : <Check size={12} />}
-                    {thread.resolved_at ? "Wieder öffnen" : "Erledigt"}
+                    {thread.resolved_at ? t("Wieder öffnen") : t("Erledigt")}
                   </button>
                 )}
               </div>
@@ -450,7 +466,7 @@ function Versions(p: {
       .then(setList)
       .catch((error: unknown) => {
         setList([]);
-        toast.error(readableError(error, "Versionen konnten nicht geladen werden."));
+        toast.error(readableError(error, t("Versionen konnten nicht geladen werden.")));
       });
   useEffect(() => {
     setSelected(null);
@@ -462,7 +478,7 @@ function Versions(p: {
     try {
       await action();
     } catch (error) {
-      toast.error(readableError(error, "Das hat nicht geklappt."));
+      toast.error(readableError(error, t("Das hat nicht geklappt.")));
     } finally {
       setBusy(false);
     }
@@ -479,10 +495,10 @@ function Versions(p: {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
         <button className="text-button self-start" onClick={() => setSelected(null)}>
-          ← Alle Versionen
+          {t("← Alle Versionen")}
         </button>
         <p>
-          <strong>{selected.meta.label || "Automatisch gesichert"}</strong>
+          <strong>{t(selected.meta.label) || t("Automatisch gesichert")}</strong>
           <span className="text-muted-foreground">
             {" "}
             · {when(selected.meta.created_at)} · {selected.meta.author_name}
@@ -502,8 +518,9 @@ function Versions(p: {
               ))}
             </div>
             <p className="field-hint">
-              <span className="removed">Rot</span>: stand damals dort, fehlt heute ·{" "}
-              <span className="added">Grün</span>: heute neu
+              <span className="removed">{t("Rot")}</span>
+              {t(": stand damals dort, fehlt heute ·")} <span className="added">{t("Grün")}</span>
+              {t(": heute neu")}
             </p>
             <pre className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-card p-2 font-mono text-[11px] leading-5">
               {lines.map((line, index) => (
@@ -524,7 +541,9 @@ function Versions(p: {
             </pre>
           </>
         ) : (
-          <p className="text-muted-foreground">Diese Version entspricht dem aktuellen Stand.</p>
+          <p className="text-muted-foreground">
+            {t("Diese Version entspricht dem aktuellen Stand.")}
+          </p>
         )}
         <button
           className="primary-button full-width"
@@ -538,17 +557,17 @@ function Versions(p: {
                 versionId: selected.meta.id,
               });
               p.onRestore(restored);
-              toast.success("Version wiederhergestellt. Der vorherige Stand wurde gesichert.");
+              toast.success(t("Version wiederhergestellt. Der vorherige Stand wurde gesichert."));
               setSelected(null);
               await load();
             })
           }
         >
           {busy ? <LoaderCircle size={14} className="animate-spin" /> : <RotateCcw size={14} />}
-          Diese Version wiederherstellen
+          {t("Diese Version wiederherstellen")}
         </button>
         <p className="field-hint">
-          Vorher wird der aktuelle Stand automatisch gesichert. Bilder bleiben unverändert.
+          {t("Vorher wird der aktuelle Stand automatisch gesichert. Bilder bleiben unverändert.")}
         </p>
       </div>
     );
@@ -566,34 +585,35 @@ function Versions(p: {
                 p.projectId,
                 p.title,
                 p.files,
-                label.trim() || "Gesicherte Version",
+                label.trim() || t("Gesicherte Version"),
               );
               setLabel("");
-              toast.success("Version gesichert");
+              toast.success(t("Version gesichert"));
               await load();
             });
           }}
         >
           <input
             className="field min-w-0 flex-1"
-            aria-label="Name der Version"
-            placeholder="Name, z. B. „Vor Einreichung“"
+            aria-label={t("Name der Version")}
+            placeholder={t("Name, z. B. „Vor Einreichung“")}
             maxLength={80}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
           <button className="primary-button shrink-0" disabled={busy}>
             <Save size={13} />
-            Version sichern
+            {t("Version sichern")}
           </button>
         </form>
       )}
       <p className="field-hint">
-        Während du schreibst, entsteht automatisch höchstens alle 10 Minuten ein Stand. Die letzten
-        50 automatischen Stände bleiben, benannte Versionen immer.
+        {t(
+          "Während du schreibst, entsteht automatisch höchstens alle 10 Minuten ein Stand. Die letzten 50 automatischen Stände bleiben, benannte Versionen immer.",
+        )}
       </p>
       {list === null && <LoaderCircle size={16} className="animate-spin" />}
-      {list?.length === 0 && <p className="text-muted-foreground">Noch keine Versionen.</p>}
+      {list?.length === 0 && <p className="text-muted-foreground">{t("Noch keine Versionen.")}</p>}
       {list?.map((meta) => (
         <button
           key={meta.id}
@@ -605,7 +625,7 @@ function Versions(p: {
             })
           }
         >
-          <strong>{meta.label || "Automatisch gesichert"}</strong>
+          <strong>{t(meta.label) || t("Automatisch gesichert")}</strong>
           <span className="block text-[11px] text-muted-foreground">
             {when(meta.created_at)} · {meta.author_name}
           </span>
@@ -657,17 +677,17 @@ export function CollabPanel(p: {
               <MessageSquare size={15} />
             )}
             {p.view === "versions"
-              ? "Versionsverlauf"
+              ? t("Versionsverlauf")
               : p.view === "suggestions"
-                ? "Vorgeschlagene Änderungen"
-                : "Kommentare"}
+                ? t("Vorgeschlagene Änderungen")
+                : t("Kommentare")}
           </SheetTitle>
           <SheetDescription className="text-xs">
             {p.view === "versions"
-              ? "Frühere Stände ansehen, vergleichen und zurückholen."
+              ? t("Frühere Stände ansehen, vergleichen und zurückholen.")
               : p.view === "suggestions"
-                ? "Einzeln annehmen oder ablehnen."
-                : "Am Text diskutieren – sichtbar für alle im Projekt."}
+                ? t("Einzeln annehmen oder ablehnen.")
+                : t("Am Text diskutieren – sichtbar für alle im Projekt.")}
           </SheetDescription>
         </SheetHeader>
         {p.projectId && p.view === "versions" && (

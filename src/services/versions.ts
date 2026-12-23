@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { isImageFile } from "./assets";
@@ -11,7 +12,7 @@ export const BEFORE_RESTORE = "Vor Wiederherstellung";
 
 function fail(action: string, error: { message: string }): Error {
   console.error(`${action}: ${error.message}`);
-  return new Error(`${action} fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen.`);
+  return new Error(t("{0} fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen.", action));
 }
 
 /** Versions hold the written sources only; images stay out so they are not copied again and again. */
@@ -41,7 +42,7 @@ export async function listVersions(projectId: string): Promise<VersionMeta[]> {
     .order("created_at", { ascending: false })
     .order("id")
     .limit(300);
-  if (error) throw fail("Versionen laden", error);
+  if (error) throw fail(t("Versionen laden"), error);
   return data;
 }
 
@@ -55,7 +56,7 @@ export async function latestAutoVersion(projectId: string): Promise<string | nul
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) throw fail("Versionen prüfen", error);
+  if (error) throw fail(t("Versionen prüfen"), error);
   return data?.created_at ?? null;
 }
 
@@ -65,8 +66,8 @@ export async function loadVersion(id: string): Promise<Record<string, string>> {
     .select("files")
     .eq("id", id)
     .maybeSingle();
-  if (error) throw fail("Version laden", error);
-  if (!data) throw new Error("Diese Version gibt es nicht mehr.");
+  if (error) throw fail(t("Version laden"), error);
+  if (!data) throw new Error(t("Diese Version gibt es nicht mehr."));
   const files: Record<string, string> = {};
   if (typeof data.files === "object" && data.files !== null && !Array.isArray(data.files))
     for (const [name, text] of Object.entries(data.files)) if (typeof text === "string") files[name] = text;
@@ -93,7 +94,7 @@ export async function saveVersion(
     })
     .select(META)
     .maybeSingle();
-  if (error) throw fail("Version sichern", error);
+  if (error) throw fail(t("Version sichern"), error);
   return data;
 }
 
@@ -111,7 +112,7 @@ export async function restoreVersion(
   io: { save: typeof saveVersion; load: typeof loadVersion } = { save: saveVersion, load: loadVersion },
 ): Promise<Record<string, string>> {
   const backup = await io.save(options.projectId, options.title, options.current, BEFORE_RESTORE);
-  if (!backup) throw new Error("Der aktuelle Stand konnte nicht gesichert werden. Es wurde nichts geändert.");
+  if (!backup) throw new Error(t("Der aktuelle Stand konnte nicht gesichert werden. Es wurde nichts geändert."));
   return restoredFiles(options.current, await io.load(options.versionId));
 }
 

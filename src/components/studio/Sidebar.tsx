@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -94,45 +95,43 @@ export function Sidebar(p: {
     try {
       setResults(await searchLiterature(query, source));
     } catch (e) {
-      setError(readableError(e, "Suche fehlgeschlagen."));
+      setError(readableError(e, t("Suche fehlgeschlagen.")));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <aside className="studio-sidebar" aria-label="Projektdateien">
+    <aside className="studio-sidebar" aria-label={t("Projektdateien")}>
       <div className="sidebar-brand">
         <StudioLogo />
         <span>
-          LaTeX <strong>AI Studio</strong>
+          LaTeX <strong>{t("AI Studio")}</strong>
         </span>
         <div className="status-spacer" />
-        <button className="icon-button" aria-label="Einstellungen" onClick={p.onSettings}>
+        <button className="icon-button" aria-label={t("Einstellungen")} onClick={p.onSettings}>
           <Settings2 size={15} />
         </button>
-        <button className="icon-button" aria-label="Seitenleiste schließen" onClick={p.onCollapse}>
+        <button className="icon-button" aria-label={t("Seitenleiste schließen")} onClick={p.onCollapse}>
           <PanelLeftClose size={15} />
         </button>
       </div>
       <div className="project-heading">
         <div className="project-name">
           <input
-            aria-label="Projektname"
+            aria-label={t("Projektname")}
             value={p.title}
             onChange={(e) => p.onTitle(e.target.value)}
           />
           <ChevronDown size={12} />
         </div>
-        <button className="share-button" onClick={p.onShare}>
-          Teilen
-          <ArrowUpRight size={11} />
+        <button className="share-button" onClick={p.onShare}>{t("Teilen")}<ArrowUpRight size={11} />
         </button>
       </div>
-      <div className="project-meta">PERSÖNLICHER ARBEITSBEREICH</div>
+      <div className="project-meta">{t("PERSÖNLICHER ARBEITSBEREICH")}</div>
       <div className="sidebar-tabs">
         {["Dateien", "Chats", "Literatur"].map((tab) => (
           <button key={tab} className={p.tab === tab ? "active" : ""} onClick={() => p.onTab(tab)}>
-            {tab}
+            {t(tab)}
           </button>
         ))}
         <span className="status-spacer" />
@@ -140,8 +139,8 @@ export function Sidebar(p: {
           <>
             <button
               className="icon-button"
-              aria-label="In allen Dateien suchen"
-              title="In allen Dateien suchen (⌘⇧F · Strg+Umschalt+F)"
+              aria-label={t("In allen Dateien suchen")}
+              title={t("In allen Dateien suchen (⌘⇧F · Strg+Umschalt+F)")}
               aria-expanded={searchOpen}
               onClick={() => {
                 setSearchOpen(!searchOpen);
@@ -152,8 +151,8 @@ export function Sidebar(p: {
             </button>
             <button
               className="icon-button"
-              aria-label="Bild hochladen"
-              title="Bild hochladen (PNG, JPG, SVG, WebP)"
+              aria-label={t("Bild hochladen")}
+              title={t("Bild hochladen (PNG, JPG, SVG, WebP)")}
               onClick={() => imageInput.current?.click()}
             >
               <ImagePlus size={14} />
@@ -164,13 +163,13 @@ export function Sidebar(p: {
               accept={IMAGE_ACCEPT}
               multiple
               className="hidden"
-              aria-label="Bilddateien auswählen"
+              aria-label={t("Bilddateien auswählen")}
               onChange={(e) => {
                 p.onUploadImages([...(e.target.files ?? [])]);
                 e.target.value = "";
               }}
             />
-            <button className="icon-button" aria-label="Neue Datei" onClick={p.onNewFile}>
+            <button className="icon-button" aria-label={t("Neue Datei")} onClick={p.onNewFile}>
               <Plus size={15} />
             </button>
           </>
@@ -184,8 +183,8 @@ export function Sidebar(p: {
                 ref={searchInput}
                 autoFocus
                 className="field file-search"
-                aria-label="In allen Dateien suchen"
-                placeholder="Text oder Dateiname …"
+                aria-label={t("In allen Dateien suchen")}
+                placeholder={t("Text oder Dateiname …")}
                 onKeyDown={(e) => {
                   if (e.key !== "Escape") return;
                   setSearchOpen(false);
@@ -250,16 +249,16 @@ export function Sidebar(p: {
                   <span title={name}>{name.split("/").pop()}</span>
                   <button
                     className="icon-button"
-                    aria-label={`${name} in Editor einfügen`}
-                    title="In Editor einfügen"
+                    aria-label={t("{0} in Editor einfügen", name)}
+                    title={t("In Editor einfügen")}
                     onClick={() => p.onInsertImage(name)}
                   >
                     <CornerDownLeft size={13} />
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={`${name} löschen`}
-                    title="Bild löschen"
+                    aria-label={t("{0} löschen", name)}
+                    title={t("Bild löschen")}
                     onClick={() => p.onDeleteImage(name)}
                   >
                     <Trash2 size={12} />
@@ -269,11 +268,10 @@ export function Sidebar(p: {
               {images.length === 0 && !filter && (
                 <button
                   className="tree-placeholder"
-                  title="Bild hochladen (PNG, JPG, SVG, WebP)"
+                  title={t("Bild hochladen (PNG, JPG, SVG, WebP)")}
                   onClick={() => imageInput.current?.click()}
                 >
-                  <FileImage size={14} />
-                  Bild hochladen<span>PNG · JPG · SVG · WebP</span>
+                  <FileImage size={14} />{t("Bild hochladen")}<span>{t("PNG · JPG · SVG · WebP")}</span>
                 </button>
               )}
             </div>
@@ -281,10 +279,8 @@ export function Sidebar(p: {
               <div className="search-results">
                 <p className="search-summary" role="status">
                   {found.total
-                    ? `${found.total} Treffer in ${found.files} ${found.files === 1 ? "Datei" : "Dateien"}${
-                        found.total > found.hits.length ? `, die ersten ${found.hits.length} werden gezeigt` : ""
-                      }`
-                    : "Kein Treffer im Text."}
+                    ? t("{0} Treffer in {1} {2}{3}", found.total, found.files, found.files === 1 ? t("Datei") : t("Dateien"), found.total > found.hits.length ? t(", die ersten {0} werden gezeigt", found.hits.length) : "")
+                    : t("Kein Treffer im Text.")}
                 </p>
                 {found.hits.map((hit, index) => (
                   <Fragment key={index}>
@@ -309,7 +305,7 @@ export function Sidebar(p: {
         )}
         {p.tab === "Chats" && (
           <div className="sidebar-chat-list">
-            <div className="sidebar-section-label">AKTUELLES GESPRÄCH</div>
+            <div className="sidebar-section-label">{t("AKTUELLES GESPRÄCH")}</div>
             {p.messages.length ? (
               p.messages
                 .filter((m) => m.role === "user")
@@ -322,16 +318,16 @@ export function Sidebar(p: {
             ) : (
               <div className="sidebar-empty">
                 <MessageSquare size={23} />
-                <p>Platz für gute Gedanken.</p>
-                <span>Deine Fragen erscheinen hier.</span>
+                <p>{t("Platz für gute Gedanken.")}</p>
+                <span>{t("Deine Fragen erscheinen hier.")}</span>
               </div>
             )}
           </div>
         )}
         {p.tab === "Literatur" && (
           <div className="literature-panel">
-            <div className="sidebar-section-label">LITERATURSUCHE</div>
-            <div className="auth-tabs" role="tablist" aria-label="Quelle der Literatursuche">
+            <div className="sidebar-section-label">{t("LITERATURSUCHE")}</div>
+            <div className="auth-tabs" role="tablist" aria-label={t("Quelle der Literatursuche")}>
               {LITERATURE_SOURCES.map((item) => (
                 <button
                   key={item.id}
@@ -357,12 +353,12 @@ export function Sidebar(p: {
             >
               <div className="literature-search">
                 <input
-                  aria-label="Literatur suchen"
-                  placeholder="Titel, Autor oder DOI …"
+                  aria-label={t("Literatur suchen")}
+                  placeholder={t("Titel, Autor oder DOI …")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <button aria-label={`${sourceLabel} durchsuchen`} disabled={busy}>
+                <button aria-label={t("{0} durchsuchen", sourceLabel)} disabled={busy}>
                   {busy ? (
                     <LoaderCircle size={15} className="animate-spin" />
                   ) : (
@@ -371,7 +367,7 @@ export function Sidebar(p: {
                 </button>
               </div>
             </form>
-            <p className="literature-hint">Suchbegriffe werden an {sourceLabel} gesendet.</p>
+            <p className="literature-hint">{t("Suchbegriffe werden an {0} gesendet.", sourceLabel)}</p>
             {error && <p className="error-text">{error}</p>}
             {results.map((item, i) => (
               <div
@@ -384,15 +380,11 @@ export function Sidebar(p: {
                   {item.year} · {item.journal}
                 </span>
                 {item.doi && (
-                  <a href={`https://doi.org/${item.doi}`} target="_blank" rel="noreferrer">
-                    DOI
-                    <ArrowUpRight size={11} />
+                  <a href={`https://doi.org/${item.doi}`} target="_blank" rel="noreferrer">{t("DOI")}<ArrowUpRight size={11} />
                   </a>
                 )}
                 {item.arxiv && (
-                  <a href={`https://arxiv.org/abs/${item.arxiv}`} target="_blank" rel="noreferrer">
-                    arXiv
-                    <ArrowUpRight size={11} />
+                  <a href={`https://arxiv.org/abs/${item.arxiv}`} target="_blank" rel="noreferrer">{t("arXiv")}<ArrowUpRight size={11} />
                   </a>
                 )}
                 {item.pmid && (
@@ -400,22 +392,18 @@ export function Sidebar(p: {
                     href={`https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`}
                     target="_blank"
                     rel="noreferrer"
-                  >
-                    PubMed
-                    <ArrowUpRight size={11} />
+                  >{t("PubMed")}<ArrowUpRight size={11} />
                   </a>
                 )}
                 <button onClick={() => p.onAddCitation(item)}>
-                  <Plus size={12} />
-                  In .bib & zitieren
-                </button>
+                  <Plus size={12} />{t("In .bib & zitieren")}</button>
               </div>
             ))}
             {!results.length && !busy && (
               <div className="sidebar-empty">
                 <BookOpen size={24} />
-                <p>Fundierte Forschung.</p>
-                <span>Finde Literatur und übernimm echte Quellen in dein Paper.</span>
+                <p>{t("Fundierte Forschung.")}</p>
+                <span>{t("Finde Literatur und übernimm echte Quellen in dein Paper.")}</span>
               </div>
             )}
             <LibraryPanel sync={p.library} files={p.files} onImportBib={p.onImportBib} />
@@ -424,7 +412,7 @@ export function Sidebar(p: {
       </div>
       <div className="document-outline">
         <div className="outline-heading">
-          <span>DOKUMENTSTRUKTUR</span>
+          <span>{t("DOKUMENTSTRUKTUR")}</span>
           <ChevronDown size={12} />
         </div>
         {p.outline.map((item, index) => (
@@ -448,14 +436,10 @@ export function Sidebar(p: {
       <div className="sidebar-bottom">
         <span className="local-badge">
           <span className="online-dot" />
-          {p.inCloud ? "Cloud-Projekt" : "Lokales Projekt"}
+          {p.inCloud ? t("Cloud-Projekt") : t("Lokales Projekt")}
         </span>
-        <Link to="/impressum" className="privacy-link">
-          Impressum
-        </Link>
-        <Link to="/datenschutz" className="privacy-link">
-          Datenschutz
-        </Link>
+        <Link to="/impressum" className="privacy-link">{t("Impressum")}</Link>
+        <Link to="/datenschutz" className="privacy-link">{t("Datenschutz")}</Link>
       </div>
     </aside>
   );

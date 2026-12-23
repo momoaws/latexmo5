@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { imageMime, isImageFile } from "./assets";
 import { normalizePath, usedFiles, withoutComments } from "./tex-refs";
@@ -19,11 +20,11 @@ export type ExportedProject = { title: string; folder: string; load: () => Promi
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 /** Prism packs every project into one ZIP; only the chosen one is unpacked. */
 const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
-const MAX_PROJECT_CHARS = 10_000_000;
-const TEXT_FILE =
+export const MAX_PROJECT_CHARS = 10_000_000;
+export const TEXT_FILE =
   /\.(tex|ltx|bib|cls|sty|bst|bbx|cbx|lbx|dbx|def|cfg|clo|ldf|fd|ist|lco|tikz|pgf|txt|csv|tsv|dat)$/i;
 /** Build leftovers and system files: dropped without mentioning them. */
-const NOISE =
+export const NOISE =
   /(^|\/)(\.DS_Store|Thumbs\.db|README\.md|review_notes\.md|\.gitignore|\.latexmkrc|latexmkrc)$|\.(aux|log|out|toc|lof|lot|blg|fls|fdb_latexmk|synctex\.gz|synctex|nav|snm|vrb|run\.xml|bcf|idx|ind|ilg|glo|gls|glg)$/i;
 
 /** What Prism adds to an export of all projects: chats and a list of what it could not export. */
@@ -125,7 +126,7 @@ async function collect(entries: Entry[], fallbackTitle: string): Promise<Importe
   const keep = (name: string, content: string) => {
     total += content.length;
     if (total > MAX_PROJECT_CHARS)
-      throw new Error("Das entpackte Projekt ist zu groß (max. 10 MB).");
+      throw new Error(t("Das entpackte Projekt ist zu groß (max. 10 MB)."));
     files[name] = content;
   };
   for (const entry of entries) {
@@ -137,7 +138,7 @@ async function collect(entries: Entry[], fallbackTitle: string): Promise<Importe
     else others.push({ name, entry });
   }
   if (!Object.keys(files).some(isTex))
-    throw new Error("Im Export wurden keine LaTeX-Dateien (.tex) gefunden.");
+    throw new Error(t("Im Export wurden keine LaTeX-Dateien (.tex) gefunden."));
   const active = findMainFile(files);
   const sources = Object.entries(files)
     .filter(([name]) => /\.(tex|ltx|cls|sty)$/i.test(name))
@@ -160,7 +161,7 @@ async function collect(entries: Entry[], fallbackTitle: string): Promise<Importe
   const { used, uncertain } = usedFiles(files, active);
   for (const result of [active.replace(/\.[^./]+$/, ".pdf"), "output.pdf"])
     if (files[result] !== undefined && !used.has(result) && !uncertain) delete files[result];
-  const title = readTitle(files[active] ?? "") || fallbackTitle.trim() || "Importiertes Projekt";
+  const title = readTitle(files[active] ?? "") || fallbackTitle.trim() || t("Importiertes Projekt");
   return { title, files, active, skipped: skipped.sort((a, b) => a.localeCompare(b)) };
 }
 
@@ -169,12 +170,12 @@ function bytesOf(file: File): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-    reader.onerror = () => reject(new Error(`„${file.name}“ konnte nicht gelesen werden.`));
+    reader.onerror = () => reject(new Error(t("„{0}“ konnte nicht gelesen werden.", file.name)));
     reader.readAsArrayBuffer(file);
   });
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -187,7 +188,7 @@ async function unpackInner(entry: Entry): Promise<Entry[]> {
   try {
     zip = await JSZip.loadAsync(await entry.bytes());
   } catch {
-    throw new Error(`„${entry.name}“ im Archiv konnte nicht gelesen werden.`);
+    throw new Error(t("„{0}“ im Archiv konnte nicht gelesen werden.", entry.name));
   }
   const inner = Object.values(zip.files).filter((file) => !file.dir && !unsafe(file.name));
   const rename = stripCommonRoot(inner.map((file) => file.name));
@@ -264,14 +265,14 @@ async function projectFolders(entries: Entry[]): Promise<Array<{ folder: string;
  * Nothing leaves the browser.
  */
 export async function findProjects(uploads: File[]): Promise<ExportedProject[]> {
-  if (!uploads.length) throw new Error("Es wurde keine Datei ausgewählt.");
+  if (!uploads.length) throw new Error(t("Es wurde keine Datei ausgewählt."));
   const archive = uploads.find((file) => /\.zip$/i.test(file.name));
   const size = archive ? archive.size : uploads.reduce((sum, file) => sum + file.size, 0);
   if (size > (archive ? MAX_ARCHIVE_BYTES : MAX_UPLOAD_BYTES))
     throw new Error(
       archive
-        ? "Der Export ist zu groß (max. 200 MB). Bei einem Archiv von OpenAI bitte entpacken und nur den Ordner „Prism“ als ZIP hochladen."
-        : "Der Export ist zu groß (max. 25 MB).",
+        ? t("Der Export ist zu groß (max. 200 MB). Bei einem Archiv von OpenAI bitte entpacken und nur den Ordner „Prism“ als ZIP hochladen.")
+        : t("Der Export ist zu groß (max. 25 MB)."),
     );
   let entries: Entry[];
   let fallback: string;
@@ -280,7 +281,7 @@ export async function findProjects(uploads: File[]): Promise<ExportedProject[]> 
     try {
       zip = await JSZip.loadAsync(await bytesOf(archive));
     } catch {
-      throw new Error("Die ZIP-Datei konnte nicht gelesen werden. Bitte den Export erneut herunterladen.");
+      throw new Error(t("Die ZIP-Datei konnte nicht gelesen werden. Bitte den Export erneut herunterladen."));
     }
     entries = Object.values(zip.files)
       .filter((entry) => !entry.dir)
@@ -321,8 +322,8 @@ export async function findProjects(uploads: File[]): Promise<ExportedProject[]> 
 /** Reads an upload that holds one project. */
 export async function readExport(uploads: File[]): Promise<ImportedProject> {
   const [first, ...more] = await findProjects(uploads);
-  if (!first) throw new Error("Im Export wurden keine LaTeX-Dateien (.tex) gefunden.");
-  if (more.length) throw new Error("Der Export enthält mehrere Projekte. Bitte eines auswählen.");
+  if (!first) throw new Error(t("Im Export wurden keine LaTeX-Dateien (.tex) gefunden."));
+  if (more.length) throw new Error(t("Der Export enthält mehrere Projekte. Bitte eines auswählen."));
   return first.load();
 }
 
@@ -330,8 +331,8 @@ export async function readExport(uploads: File[]): Promise<ImportedProject> {
 export function skippedNotice(skipped: string[]): string {
   if (!skipped.length) return "";
   const shown = skipped.slice(0, 3).join(", ");
-  const rest = skipped.length > 3 ? ` und ${skipped.length - 3} weitere` : "";
-  return `Nicht übernommen (Format wird noch nicht unterstützt): ${shown}${rest}.`;
+  const rest = skipped.length > 3 ? t(" und {0} weitere", skipped.length - 3) : "";
+  return t("Nicht übernommen (Format wird noch nicht unterstützt): {0}{1}.", shown, rest);
 }
 
 /** Everything the person should know about an import, or "" when it is complete. */
@@ -339,7 +340,7 @@ export function importNotice(project: ImportedProject): string {
   return [
     skippedNotice(project.skipped),
     project.exportErrors
-      ? "Prism konnte beim Export nicht alles mitgeben (siehe export-errors.json in der ZIP-Datei)."
+      ? t("Prism konnte beim Export nicht alles mitgeben (siehe export-errors.json in der ZIP-Datei).")
       : "",
   ]
     .filter(Boolean)

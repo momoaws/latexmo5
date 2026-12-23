@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 export const NO_CONNECTION =
   "Keine Verbindung. Bitte Internetverbindung prüfen und erneut versuchen.";
 
@@ -13,6 +14,6 @@ export function readableError(error: unknown, fallback: string): string {
       error.message,
     )
   )
-    return NO_CONNECTION;
-  return error instanceof TypeError || error instanceof SyntaxError ? fallback : error.message;
+    return t(NO_CONNECTION);
+  return error instanceof TypeError || error instanceof SyntaxError ? fallback : t(error.message);
 }

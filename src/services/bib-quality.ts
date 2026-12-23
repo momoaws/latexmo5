@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { BibEntry } from "./bibliography";
 import { arxivId, findCitations, normalizeDoi } from "./bib-edit";
 
@@ -89,40 +90,41 @@ export function inspectEntry(
     const rules = NEEDS[ALIASES[entry.type] ?? entry.type] ?? NEEDS["misc"];
     const preprint = Boolean(arxivId(entry));
     const list = (needs: Need[]) =>
-      needs.filter((item) => !has(entry, item)).map((item) => item.label);
+      needs.filter((item) => !has(entry, item)).map((item) => t(item.label));
     const missing = list(rules?.required ?? []);
     const useful = preprint ? [] : list(rules?.useful ?? []);
-    if (missing.length) issues.push({ level: "fehler", text: `Es fehlt: ${missing.join(", ")}` });
+    if (missing.length)
+      issues.push({ level: "fehler", text: t("Es fehlt: {0}", missing.join(", ")) });
     if (useful.length)
-      issues.push({ level: "hinweis", text: `Unvollständig, ohne ${useful.join(", ")}` });
+      issues.push({ level: "hinweis", text: t("Unvollständig, ohne {0}", useful.join(", ")) });
   }
   const year = (f["year"] ?? f["date"] ?? "").replace(/[{}]/g, "").trim();
   if (year) {
     const number = /^(\d{4})(?:$|[-/])/.exec(year)?.[1];
     if (!number && !/in press|im druck|im erscheinen|forthcoming|o\. ?j\.|n\. ?d\./i.test(year))
-      issues.push({ level: "fehler", text: `„${year}“ ist keine Jahreszahl` });
+      issues.push({ level: "fehler", text: t("„{0}“ ist keine Jahreszahl", year) });
     else if (number && Number(number) > thisYear + 1)
-      issues.push({ level: "fehler", text: `Das Jahr ${number} liegt in der Zukunft` });
+      issues.push({ level: "fehler", text: t("Das Jahr {0} liegt in der Zukunft", number) });
   }
   const pages = f["pages"];
   if (pages && normalizePages(pages) !== pages)
     issues.push({
       level: "hinweis",
-      text: `Seitenbereich „${pages}“ braucht in LaTeX zwei Striche`,
+      text: t("Seitenbereich „{0}“ braucht in LaTeX zwei Striche", pages),
       fix: { pages: normalizePages(pages) },
     });
   const doi = f["doi"];
   if (doi && normalizeDoi(doi) !== doi.replace(/\\_/g, "_"))
     issues.push({
       level: "hinweis",
-      text: "Die DOI steht als Link statt als reine Kennung",
+      text: t("Die DOI steht als Link statt als reine Kennung"),
       fix: { doi: normalizeDoi(doi) },
     });
   const title = f["title"] ?? "";
   if (lowercasesTitles && isGerman(entry) && /\s\p{Lu}/u.test(title.replace(/\{[^{}]*\}/g, "")))
     issues.push({
       level: "hinweis",
-      text: "Der Stil schreibt deutsche Substantive im Titel klein",
+      text: t("Der Stil schreibt deutsche Substantive im Titel klein"),
       fix: { title: `{${title}}` },
     });
   if (style) issues.push(...inspectForStyle(entry, style));
@@ -146,17 +148,17 @@ function inspectForStyle(entry: BibEntry, style: StyleId): BibIssue[] {
   const onlineOnly = Boolean(f["url"]) && !f["doi"] && type === "misc" && !arxivId(entry);
   if (style === "apa") {
     if (type === "article" && !f["doi"] && !f["url"] && !arxivId(entry))
-      issues.push(hint("APA nennt die DOI, sofern es eine gibt"));
+      issues.push(hint(t("APA nennt die DOI, sofern es eine gibt")));
   } else if (style === "ieee") {
     if (onlineOnly && !f["urldate"] && !f["note"])
-      issues.push(hint("IEEE nennt bei Webseiten das Abrufdatum (urldate)"));
+      issues.push(hint(t("IEEE nennt bei Webseiten das Abrufdatum (urldate)")));
     if (type === "inproceedings" && !f["address"] && !f["location"])
-      issues.push(hint("IEEE nennt bei Tagungsbeiträgen den Ort (address)"));
+      issues.push(hint(t("IEEE nennt bei Tagungsbeiträgen den Ort (address)")));
   } else {
     if (onlineOnly && !f["urldate"] && !f["note"])
-      issues.push(hint("DIN ISO 690 verlangt bei Webseiten das Abrufdatum (urldate)"));
+      issues.push(hint(t("DIN ISO 690 verlangt bei Webseiten das Abrufdatum (urldate)")));
     if ((type === "book" || type === "incollection") && !f["address"] && !f["location"])
-      issues.push(hint("DIN ISO 690 nennt bei Büchern den Verlagsort (address)"));
+      issues.push(hint(t("DIN ISO 690 nennt bei Büchern den Verlagsort (address)")));
   }
   return issues;
 }
@@ -179,7 +181,9 @@ export function inspectUniformity(entries: BibEntry[]): string[] {
   const short = given.filter((name) => /^(?:\p{Lu}\.?[\s-]*)+$/u.test(name)).length;
   const full = given.filter((name) => /\p{Ll}{2}/u.test(name)).length;
   if (short && full)
-    notes.push(`Vornamen sind uneinheitlich: ${full} ausgeschrieben, ${short} nur als Initialen.`);
+    notes.push(
+      t("Vornamen sind uneinheitlich: {0} ausgeschrieben, {1} nur als Initialen.", full, short),
+    );
   const journals = [
     ...new Set(
       entries.map((entry) => entry.fields["journal"] ?? entry.fields["journaltitle"] ?? ""),
@@ -188,7 +192,11 @@ export function inspectUniformity(entries: BibEntry[]): string[] {
   const abbreviated = journals.filter((name) => /\p{L}\.(?:\s|$)/u.test(name)).length;
   if (abbreviated && abbreviated < journals.length)
     notes.push(
-      `Zeitschriften sind uneinheitlich: ${abbreviated} abgekürzt, ${journals.length - abbreviated} ausgeschrieben.`,
+      t(
+        "Zeitschriften sind uneinheitlich: {0} abgekürzt, {1} ausgeschrieben.",
+        abbreviated,
+        journals.length - abbreviated,
+      ),
     );
   return notes;
 }
@@ -233,7 +241,7 @@ export function documentStyle(files: Files): DocumentStyle {
   const problems: string[] = [];
   if (names.length > 1)
     problems.push(
-      `Das Dokument legt mehrere Stile fest (${names.join(", ")}); nur einer kann gelten.`,
+      t("Das Dokument legt mehrere Stile fest ({0}); nur einer kann gelten.", names.join(", ")),
     );
   const commands = new Set(
     Object.entries(files)
@@ -253,12 +261,18 @@ export function documentStyle(files: Files): DocumentStyle {
   ]);
   if (!biblatex && names.length && fromBiblatex.length)
     problems.push(
-      `${fromBiblatex.join(", ")} gibt es nur mit dem Paket biblatex, das hier nicht geladen ist.`,
+      t(
+        "{0} gibt es nur mit dem Paket biblatex, das hier nicht geladen ist.",
+        fromBiblatex.join(", "),
+      ),
     );
   const parenthetical = only(["citep", "parencite", "autocite"]);
   if (commands.has("cite") && parenthetical.length)
     problems.push(
-      `\\cite und ${parenthetical.join(", ")} werden gemischt; Belege sehen dadurch je nach Stil unterschiedlich aus.`,
+      t(
+        "\\cite und {0} werden gemischt; Belege sehen dadurch je nach Stil unterschiedlich aus.",
+        parenthetical.join(", "),
+      ),
     );
   return {
     engine: biblatex ? "biblatex" : names.length ? "bibtex" : null,

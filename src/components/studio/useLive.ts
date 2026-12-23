@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { mergeProject } from "@/services/collab";
@@ -94,7 +95,7 @@ export function useLive(options: {
         next.setFiles(merged.files);
         if (conflicts.length)
           toast.warning(
-            `Gleichzeitig geändert: ${conflicts.join(", ")}. Deine Fassung wurde behalten.`,
+            t("Gleichzeitig geändert: {0}. Deine Fassung wurde behalten.", conflicts.join(", ")),
           );
       }
       next.onFiles((texts, mine) => optionsRef.current.onText(texts, mine));
@@ -229,10 +230,10 @@ export function useLive(options: {
         if (optionsRef.current.projectId !== id) return;
         toast.info(
           next === "viewer"
-            ? "Du kannst dieses Projekt jetzt nur noch lesen."
+            ? t("Du kannst dieses Projekt jetzt nur noch lesen.")
             : next === "commenter"
-              ? "Du kannst in diesem Projekt jetzt kommentieren und Änderungen vorschlagen."
-              : "Du kannst dieses Projekt jetzt bearbeiten.",
+              ? t("Du kannst in diesem Projekt jetzt kommentieren und Änderungen vorschlagen.")
+              : t("Du kannst dieses Projekt jetzt bearbeiten."),
         );
         setEpoch((value) => value + 1);
       })

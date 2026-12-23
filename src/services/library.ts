@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { parseBib, type BibEntry } from "./bibliography";
 import { editEntries, normalizeDoi, renderEntry, setFields, WorkIndex } from "./bib-edit";
 
@@ -53,7 +54,7 @@ export function readLinks(bib: string): LibraryLink[] {
         service: service as LibraryService,
         library,
         collection: collection === "*" ? "" : collection,
-        name: name || "Sammlung",
+        name: name || t("Sammlung"),
       },
     ];
   });
@@ -212,16 +213,18 @@ async function askZotero(path: string, apiKey: string, since?: string): Promise<
       },
     });
   } catch {
-    throw new Error("Zotero ist gerade nicht erreichbar. Bitte erneut versuchen.");
+    throw new Error(t("Zotero ist gerade nicht erreichbar. Bitte erneut versuchen."));
   }
   if (response.status === 401 || response.status === 403)
     throw new LibraryAuthError(
-      "Zotero lehnt den Schlüssel ab. Bitte einen Schlüssel mit Lesezugriff auf die Bibliothek verwenden.",
+      t(
+        "Zotero lehnt den Schlüssel ab. Bitte einen Schlüssel mit Lesezugriff auf die Bibliothek verwenden.",
+      ),
     );
   if (response.status === 429 || response.status === 503)
-    throw new Error("Zotero ist gerade ausgelastet. Der nächste Abgleich versucht es erneut.");
+    throw new Error(t("Zotero ist gerade ausgelastet. Der nächste Abgleich versucht es erneut."));
   if (!response.ok && response.status !== 304)
-    throw new Error("Zotero ist gerade nicht erreichbar. Bitte erneut versuchen.");
+    throw new Error(t("Zotero ist gerade nicht erreichbar. Bitte erneut versuchen."));
   return response;
 }
 
@@ -244,7 +247,7 @@ export async function zoteroAccount(apiKey: string): Promise<{ userId: string; n
     userID?: number;
     username?: string;
   };
-  if (!data.userID) throw new LibraryAuthError("Zotero kennt diesen Schlüssel nicht.");
+  if (!data.userID) throw new LibraryAuthError(t("Zotero kennt diesen Schlüssel nicht."));
   return { userId: String(data.userID), name: data.username ?? "" };
 }
 
@@ -282,10 +285,10 @@ export async function zoteroCollections(apiKey: string): Promise<LibraryCollecti
   );
   const result: LibraryCollection[] = [];
   for (const { library, name } of [
-    { library: `users/${userId}`, name: "Meine Bibliothek" },
+    { library: `users/${userId}`, name: t("Meine Bibliothek") },
     ...groups.map((group) => ({
       library: `groups/${group.id}`,
-      name: group.data?.name ?? "Gruppe",
+      name: group.data?.name ?? t("Gruppe"),
     })),
   ]) {
     const folders = await zoteroPages<{
@@ -377,7 +380,7 @@ export async function zoteroPdfUrl(
 ): Promise<string> {
   const response = await askZotero(`${library}/items/${attachment}/file/view/url`, apiKey);
   const url = (await response.text()).trim();
-  if (!/^https:\/\//.test(url)) throw new Error("Dieses PDF liegt nicht im Zotero-Speicher.");
+  if (!/^https:\/\//.test(url)) throw new Error(t("Dieses PDF liegt nicht im Zotero-Speicher."));
   return url;
 }
 
@@ -418,12 +421,14 @@ async function mendeleyPages<T>(path: string, kind: string, token: string): Prom
         },
       });
     } catch {
-      throw new Error("Mendeley ist gerade nicht erreichbar. Bitte erneut versuchen.");
+      throw new Error(t("Mendeley ist gerade nicht erreichbar. Bitte erneut versuchen."));
     }
     if (response.status === 401 || response.status === 403)
-      throw new LibraryAuthError("Die Mendeley-Anmeldung ist abgelaufen. Bitte erneut anmelden.");
+      throw new LibraryAuthError(
+        t("Die Mendeley-Anmeldung ist abgelaufen. Bitte erneut anmelden."),
+      );
     if (!response.ok)
-      throw new Error("Mendeley ist gerade nicht erreichbar. Bitte erneut versuchen.");
+      throw new Error(t("Mendeley ist gerade nicht erreichbar. Bitte erneut versuchen."));
     const body = (await response.json()) as T | T[];
     all.push(...(Array.isArray(body) ? body : [body]));
     const next: string | undefined = /<([^>]+)>;\s*rel="next"/.exec(
@@ -432,7 +437,9 @@ async function mendeleyPages<T>(path: string, kind: string, token: string): Prom
     // Without the hint to the next page a full page would pass for the whole collection.
     if (!next && Array.isArray(body) && body.length >= 500)
       throw new Error(
-        "Mehr als 500 Einträge auf einmal gibt Mendeley nicht her. Bitte kleinere Ordner wählen.",
+        t(
+          "Mehr als 500 Einträge auf einmal gibt Mendeley nicht her. Bitte kleinere Ordner wählen.",
+        ),
       );
     // The token only ever goes to Mendeley itself.
     url = next?.startsWith(`${MENDELEY}/`) ? next : undefined;
@@ -443,7 +450,7 @@ async function mendeleyPages<T>(path: string, kind: string, token: string): Prom
 /** The account a Mendeley sign-in belongs to. */
 export async function mendeleyAccount(token: string): Promise<string> {
   const [profile] = await mendeleyPages<{ id?: string }>("profiles/me", "profile", token);
-  if (!profile?.id) throw new LibraryAuthError("Mendeley hat die Anmeldung nicht bestätigt.");
+  if (!profile?.id) throw new LibraryAuthError(t("Mendeley hat die Anmeldung nicht bestätigt."));
   return profile.id;
 }
 
@@ -457,7 +464,7 @@ export async function mendeleyCollections(
     token,
   );
   return [
-    { service: "mendeley", library, collection: "", name: "Meine Bibliothek", depth: 0 },
+    { service: "mendeley", library, collection: "", name: t("Meine Bibliothek"), depth: 0 },
     ...tree(
       { service: "mendeley", library },
       folders.map((folder) => ({
@@ -598,7 +605,7 @@ export async function mendeleyPdfUrl(documentId: string, token: string): Promise
     token,
   );
   const file = files.find((item) => item.mime_type === "application/pdf") ?? files[0];
-  if (!file) throw new Error("Zu dieser Quelle liegt in Mendeley keine Datei.");
+  if (!file) throw new Error(t("Zu dieser Quelle liegt in Mendeley keine Datei."));
   return `https://www.mendeley.com/reference-manager/reader/${documentId}/${file.id}`;
 }
 

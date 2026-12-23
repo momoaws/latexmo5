@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { ExternalLink } from "lucide-react";
 import { FREE_START, PROVIDERS } from "@/services/ai";
 
@@ -6,28 +7,30 @@ export function FreeAiGuide({ open }: { open: boolean }) {
   const provider = PROVIDERS[FREE_START];
   return (
     <details className="free-guide" open={open}>
-      <summary>Kostenlos starten mit {provider.label}, in drei Schritten</summary>
+      <summary>{t("Kostenlos starten mit {0}, in drei Schritten", provider.label)}</summary>
       <ol>
         <li>
           <a href={provider.keyUrl} target="_blank" rel="noreferrer">
-            Schlüsselseite von {provider.label} öffnen
+            {t("Schlüsselseite von {0} öffnen", provider.label)}
             <ExternalLink size={11} aria-hidden="true" />
           </a>{" "}
-          und mit Google, GitHub oder E-Mail anmelden. Zahlungsdaten brauchst du dafür nicht.
+          {t("und mit Google, GitHub oder E-Mail anmelden. Zahlungsdaten brauchst du dafür nicht.")}
         </li>
         <li>
-          Auf „Create API Key“ klicken, einen Namen vergeben und den Schlüssel kopieren. Er beginnt
-          mit <code>gsk_</code> und wird nur einmal angezeigt.
+          {t(
+            "Auf „Create API Key“ klicken, einen Namen vergeben und den Schlüssel kopieren. Er beginnt mit",
+          )}{" "}
+          <code>gsk_</code> {t("und wird nur einmal angezeigt.")}
         </li>
-        <li>Hier unten einfügen. Ein passendes Modell wählt die App dann selbst aus.</li>
+        <li>{t("Hier unten einfügen. Ein passendes Modell wählt die App dann selbst aus.")}</li>
       </ol>
       <p>
-        <strong>Gut zu wissen:</strong> Kostenlos sind zurzeit 100 Anfragen am Tag möglich, bei
-        langen Texten etwa eine pro Minute. Danach musst du warten; es entstehen keine Kosten,
-        solange du bei {provider.label} keinen bezahlten Tarif buchst. {provider.label} trainiert
-        laut Vertrag nicht mit deinen Texten, verarbeitet sie aber in den USA. Das Angebot gilt ab
-        18 Jahren und richtet sich laut Vertrag nicht an Verbraucher. Unterliegt deine Arbeit einem
-        Sperrvermerk, kläre die Nutzung vorher mit deiner Betreuung.
+        <strong>{t("Gut zu wissen:")}</strong>{" "}
+        {t(
+          "Kostenlos sind zurzeit 100 Anfragen am Tag möglich, bei langen Texten etwa eine pro Minute. Danach musst du warten; es entstehen keine Kosten, solange du bei {0} keinen bezahlten Tarif buchst. {1} trainiert laut Vertrag nicht mit deinen Texten, verarbeitet sie aber in den USA. Das Angebot gilt ab 18 Jahren und richtet sich laut Vertrag nicht an Verbraucher. Unterliegt deine Arbeit einem Sperrvermerk, kläre die Nutzung vorher mit deiner Betreuung.",
+          provider.label,
+          provider.label,
+        )}
       </p>
     </details>
   );

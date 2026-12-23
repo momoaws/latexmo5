@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { getOriginalDoc, originalDocChangeEffect, unifiedMergeView } from "@codemirror/merge";
 import {
   ChangeSet,
@@ -82,7 +83,7 @@ class Suggested extends WidgetType {
   toDOM(): HTMLElement {
     const mark = document.createElement("span");
     mark.className = "cm-suggest-add";
-    mark.title = `Vorschlag von ${this.name}`;
+    mark.title = t("Vorschlag von {0}", this.name);
     mark.textContent = this.text;
     return mark;
   }
@@ -109,7 +110,7 @@ function build(state: EditorState, marks: RemoteMarks): DecorationSet {
       ranges.push(
         Decoration.mark({
           class: "cm-suggest-remove",
-          attributes: { title: `Vorschlag von ${item.name}` },
+          attributes: { title: t("Vorschlag von {0}", item.name) },
         }).range(from, to),
       );
     if (item.replacement)

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import katex from "katex";
 import { isImageDataUrl, isPrintOnlyFigure } from "./assets";
 import { findMainFile } from "./migrate";
@@ -19,6 +20,8 @@ export type Diagnostic = {
   message: string;
 };
 export type CompiledDocument = {
+  /** LaTeX names figures, contents and so on in English unless babel loads German. */
+  english: boolean;
   title: string;
   author: string;
   date: string;
@@ -31,6 +34,10 @@ export type CompileOptions = {
   /** Maps an image file name to the URL the preview should load (defaults to its data URL). */
   assetUrl?: (name: string) => string | undefined;
 };
+
+/** Whether LaTeX would name figures, contents and so on in English: its default without babel. */
+export const isEnglish = (source: string): boolean =>
+  !/\b(n?german|naustrian|nswissgerman)\b/.test(source);
 
 export function escapeHtml(value: string): string {
   return value.replace(
@@ -103,15 +110,15 @@ export function checkLayout(source: string): string[] {
   for (const match of source.matchAll(/\\(begin|end)\{([^}]+)\}/g)) {
     if (match[1] === "begin") stack.push(match[2] ?? "");
     else if (stack.pop() !== match[2])
-      problems.push(`Nicht zusammenpassende Umgebung: ${match[2]}`);
+      problems.push(t("Nicht zusammenpassende Umgebung: {0}", match[2]));
   }
-  stack.forEach((name) => problems.push(`Nicht geschlossene Umgebung: ${name}`));
+  stack.forEach((name) => problems.push(t("Nicht geschlossene Umgebung: {0}", name)));
   if (source.split("\n").some((l) => /\S{95,}/.test(l)))
-    problems.push("Lange untrennbare Zeichenfolge: mögliches Overfull \\hbox.");
+    problems.push(t("Lange untrennbare Zeichenfolge: mögliches Overfull \\hbox."));
   for (const match of source.matchAll(/\\begin\{figure\}([\s\S]*?)\\end\{figure\}/g)) {
     const label = /\\label\{([^}]+)\}/.exec(match[1] ?? "")?.[1];
     if (!label || !source.includes(`\\ref{${label}}`))
-      problems.push(`Abbildung ohne Verweis${label ? `: ${label}` : ""}.`);
+      problems.push(t("Abbildung ohne Verweis{0}.", label ? `: ${label}` : ""));
   }
   return [...new Set(problems)];
 }
@@ -123,6 +130,7 @@ export function checkLayout(source: string): string[] {
 type Origin = { file: string; line: number };
 type Target = { text: string; id: string };
 type Context = {
+  english: boolean;
   files: Record<string, string>;
   assetUrl: (name: string) => string | undefined;
   figureFolders: string[];
@@ -204,10 +212,10 @@ function flatten(
           out.diagnostics.push({
             ...origin,
             severity: "error",
-            message: `Zirkuläre Einbindung: ${target}`,
+            message: t("Zirkuläre Einbindung: {0}", target),
           });
         else if (files[target] === undefined)
-          out.diagnostics.push({ ...origin, severity: "error", message: `Datei fehlt: ${target}` });
+          out.diagnostics.push({ ...origin, severity: "error", message: t("Datei fehlt: {0}", target) });
         else
           flatten(
             target,
@@ -242,7 +250,7 @@ function environmentDiagnostics(lines: string[], origins: Origin[]): Diagnostic[
           result.push({
             ...origin,
             severity: "error",
-            message: `\\end{${name}} ohne passendes \\begin{${name}}.`,
+            message: t("\\end{{0}} ohne passendes \\begin{{0}}.", name),
           });
           continue;
         }
@@ -251,7 +259,7 @@ function environmentDiagnostics(lines: string[], origins: Origin[]): Diagnostic[
           result.push({
             ...open.origin,
             severity: "error",
-            message: `Umgebung „${open.name}“ wird nicht geschlossen.`,
+            message: t("Umgebung „{0}“ wird nicht geschlossen.", open.name),
           });
       }
     }
@@ -260,7 +268,7 @@ function environmentDiagnostics(lines: string[], origins: Origin[]): Diagnostic[
     result.push({
       ...open.origin,
       severity: "error",
-      message: `Umgebung „${open.name}“ wird nicht geschlossen.`,
+      message: t("Umgebung „{0}“ wird nicht geschlossen.", open.name),
     }),
   );
   return result;
@@ -559,12 +567,12 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
     ctx.diagnostics.push({
       ...ctx.origin(offset),
       severity: "error",
-      message: `Bilddatei „${wanted}“ fehlt im Projekt.`,
+      message: t("Bilddatei „{0}“ fehlt im Projekt.", wanted),
     });
-    return `<span class="paper-missing-image">Bild fehlt: ${escapeHtml(wanted)}</span>`;
+    return `<span class="paper-missing-image">${t("Bild fehlt: {0}", escapeHtml(wanted))}</span>`;
   }
   if (isPrintOnlyFigure(match))
-    return `<span class="paper-missing-image paper-print-only" data-name="${escapeHtml(match)}">Abbildung ${escapeHtml(match)} – erscheint im heruntergeladenen PDF</span>`;
+    return `<span class="paper-missing-image paper-print-only" data-name="${escapeHtml(match)}">${t("Abbildung {0} – erscheint im heruntergeladenen PDF", escapeHtml(match))}</span>`;
   let width = "";
   const relative = /width\s*=\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(options);
   const absolute = /width\s*=\s*([\d.]+)\s*(cm|mm|in|pt|px|em)/.exec(options);
@@ -593,9 +601,9 @@ function renderCitation(ctx: Context, name: string, notes: string[], keys: strin
       ctx.diagnostics.push({
         ...ctx.origin(offset),
         severity: "warning",
-        message: `Zitat „${key}“ ist in references.bib nicht definiert.`,
+        message: t("Zitat „{0}“ ist in references.bib nicht definiert.", key),
       });
-      return `<span class="paper-cite-missing" title="Quelle fehlt in references.bib">${escapeHtml(key)}?</span>`;
+      return `<span class="paper-cite-missing" title="${t("Quelle fehlt in references.bib")}">${escapeHtml(key)}?</span>`;
     }
     if (!ctx.cited.includes(key)) ctx.cited.push(key);
     return `<a data-target="ref-${escapeHtml(slug(key))}">${ctx.cited.indexOf(key) + 1}</a>`;
@@ -678,7 +686,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
             ctx.diagnostics.push({
               ...ctx.origin(at(start)),
               severity: "warning",
-              message: `Label „${label}“ ist mehrfach definiert.`,
+              message: t("Label „{0}“ ist mehrfach definiert.", label),
             });
           ctx.labels.set(label, ctx.current);
         }
@@ -716,7 +724,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         out += " &amp; ";
       } else if (name === "today") {
         out += escapeHtml(
-          new Date().toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }),
+          new Date().toLocaleDateString(ctx.english ? "en-US" : "de-DE", { day: "numeric", month: "long", year: "numeric" }),
         );
       } else if (SYMBOLS[name] !== undefined) {
         out += escapeHtml(SYMBOLS[name] ?? "");
@@ -786,15 +794,18 @@ const BLOCK =
   /\\begin\{([a-zA-Z]+\*?)\}|\\\[|\$\$|\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*?)\s*(?=[[{])|\\tableofcontents(?![a-zA-Z])|\\printbibliography(?![a-zA-Z])(?:\[[^\]]*\])?|\\bibliography\{[^}]*\}|\\bibliographystyle\{[^}]*\}|\\(?:maketitle|newpage|clearpage|pagebreak|par)(?![a-zA-Z])|\n[ \t]*\n\s*/g;
 
 const MATH_ENVS = /^(equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|cases)$/;
-const THEOREMS: Record<string, { name: string; italic: boolean; numbered: boolean }> = {
+const THEOREMS: Record<
+  string,
+  { name: string; english?: string; italic: boolean; numbered: boolean }
+> = {
   theorem: { name: "Theorem", italic: true, numbered: true },
   lemma: { name: "Lemma", italic: true, numbered: true },
-  corollary: { name: "Korollar", italic: true, numbered: true },
+  corollary: { name: "Korollar", english: "Corollary", italic: true, numbered: true },
   proposition: { name: "Proposition", italic: true, numbered: true },
   definition: { name: "Definition", italic: false, numbered: true },
-  remark: { name: "Bemerkung", italic: false, numbered: true },
-  example: { name: "Beispiel", italic: false, numbered: true },
-  proof: { name: "Beweis", italic: false, numbered: false },
+  remark: { name: "Bemerkung", english: "Remark", italic: false, numbered: true },
+  example: { name: "Beispiel", english: "Example", italic: false, numbered: true },
+  proof: { name: "Beweis", english: "Proof", italic: false, numbered: false },
 };
 
 /** Pulls every \label{} out of a block, registers it for `target` and blanks it in place. */
@@ -976,13 +987,13 @@ function renderFloat(ctx: Context, env: string, content: string, base: number): 
   ctx.current = target;
   const inner = renderBlocks(body, base, ctx);
   ctx.current = previous ?? target;
-  const label = `<figcaption><strong>${figure ? "Abbildung" : "Tabelle"} ${n}:</strong> ${caption}</figcaption>`;
+  const label = `<figcaption><strong>${ctx.english ? (figure ? "Figure" : "Table") : figure ? "Abbildung" : "Tabelle"} ${n}:</strong> ${caption}</figcaption>`;
   const above = captionIndex >= 0 && contentIndex >= 0 && captionIndex < contentIndex;
   return `<figure class="paper-float ${figure ? "paper-figure" : "paper-table-float"}"${attrs(ctx, base, target.id)}>${above ? label : ""}${inner}${above ? "" : label}</figure>`;
 }
 
 function renderTheorem(ctx: Context, env: string, content: string, base: number): string {
-  const kind = THEOREMS[env.replace(/\*$/, "")] ?? { name: env, italic: false, numbered: true };
+  const kind: (typeof THEOREMS)[string] = THEOREMS[env.replace(/\*$/, "")] ?? { name: env, italic: false, numbered: true };
   const numbered = kind.numbered && !env.endsWith("*");
   const key = env.replace(/\*$/, "");
   const n = numbered ? (ctx.theorems[key] = (ctx.theorems[key] ?? 0) + 1) : 0;
@@ -998,7 +1009,7 @@ function renderTheorem(ctx: Context, env: string, content: string, base: number)
   }
   if (numbered) ctx.current = target;
   const inner = renderBlocks(body, offset, ctx);
-  const head = `${kind.name}${numbered ? ` ${n}` : ""}${title ? ` (${title})` : ""}.`;
+  const head = `${ctx.english ? (kind.english ?? kind.name) : kind.name}${numbered ? ` ${n}` : ""}${title ? ` (${title})` : ""}.`;
   return `<div class="paper-theorem${kind.italic ? " italic" : ""}"${attrs(ctx, base, numbered ? target.id : undefined)}><span class="paper-theorem-head">${head}</span> ${inner}${key === "proof" ? '<span class="paper-qed">∎</span>' : ""}</div>`;
 }
 
@@ -1074,7 +1085,7 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
         const code = content.replace(/^\s*\[[^\]]*\]/, "").replace(/^(\{[^}]*\})?[ \t]*\n/, "");
         block = `<pre class="paper-code"${attrs(ctx, offset)}><code>${escapeHtml(code.replace(/\s+$/, ""))}</code></pre>`;
       } else if (name === "tikzpicture")
-        block = `<span class="paper-missing-image paper-print-only"${attrs(ctx, offset)}>TikZ-Grafik – erscheint im echten PDF</span>`;
+        block = `<span class="paper-missing-image paper-print-only"${attrs(ctx, offset)}>${t("TikZ-Grafik – erscheint im echten PDF")}</span>`;
       else if (THEOREMS[name]) block = renderTheorem(ctx, env, content, offset);
       else if (name === "titlepage")
         block = `<div class="paper-center paper-titlepage">${renderBlocks(content, offset, ctx)}</div>`;
@@ -1129,7 +1140,7 @@ function renderToc(ctx: Context): string {
         `<li class="level-${item.level}"><a data-target="${escapeHtml(item.id)}"><span>${item.number}</span>${item.title}</a></li>`,
     )
     .join("");
-  return `<nav class="paper-toc"><h2>Inhaltsverzeichnis</h2><ol>${rows}</ol></nav>`;
+  return `<nav class="paper-toc"><h2>${ctx.english ? "Contents" : "Inhaltsverzeichnis"}</h2><ol>${rows}</ol></nav>`;
 }
 
 function renderBibliography(ctx: Context): string {
@@ -1146,7 +1157,7 @@ function renderBibliography(ctx: Context): string {
         : "";
     })
     .join("");
-  return `<section class="paper-bibliography"><h2>Literaturverzeichnis</h2><ol>${rows}</ol></section>`;
+  return `<section class="paper-bibliography"><h2>${ctx.english ? "References" : "Literaturverzeichnis"}</h2><ol>${rows}</ol></section>`;
 }
 
 export function compileProject(
@@ -1175,6 +1186,7 @@ export function compileProject(
   };
 
   const ctx: Context = {
+    english: isEnglish(source),
     files,
     assetUrl: options.assetUrl ?? (() => undefined),
     figureFolders: graphicsFolders(source).flatMap((folder) => [folder, `${folderOf(main)}${folder}`]),
@@ -1244,7 +1256,7 @@ export function compileProject(
   const bodyStart = begin >= 0 ? begin + 16 : 0;
   const finish = text.indexOf("\\end{document}", bodyStart);
   let body = renderBlocks(text.slice(bodyStart, finish < 0 ? text.length : finish), bodyStart, ctx);
-  if (keywords) body = `<p class="paper-keywords"><strong>Schlüsselwörter:</strong> ${keywords}</p>${body}`;
+  if (keywords) body = `<p class="paper-keywords"><strong>${ctx.english ? "Keywords" : "Schlüsselwörter"}:</strong> ${keywords}</p>${body}`;
 
   const bibliography = renderBibliography(ctx);
   body = body.includes("\u0001BIB\u0001")
@@ -1269,10 +1281,10 @@ export function compileProject(
           ctx.diagnostics.push({
             ...ref.origin,
             severity: "warning",
-            message: `Verweis auf „${ref.label}“ ist nicht definiert.`,
+            message: t("Verweis auf „{0}“ ist nicht definiert.", ref.label),
           });
         }
-        return '<span class="paper-ref-missing" title="Label nicht definiert">??</span>';
+        return `<span class="paper-ref-missing" title="${t("Label nicht definiert")}">??</span>`;
       }
       const text = ref.eq ? `(${target.text})` : target.text;
       return `<a class="paper-ref" data-target="${escapeHtml(target.id)}">${escapeHtml(text)}</a>`;
@@ -1293,6 +1305,7 @@ export function compileProject(
       );
 
   const result = {
+    english: ctx.english,
     title: resolve(title),
     author: resolve(author),
     date: resolve(date),

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { contextBudget, type AiContext } from "./ai-context";
 import {
   AiError,
@@ -135,7 +136,7 @@ export async function fetchModels(provider: ProviderId, apiKey: string): Promise
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!response.ok)
-    throw new Error("Modelle konnten nicht geladen werden. API-Schlüssel und Berechtigung prüfen.");
+    throw new Error(t("Modelle konnten nicht geladen werden. API-Schlüssel und Berechtigung prüfen."));
   const data = (await response.json()) as { data?: ModelEntry[] };
   return chatModels(provider, Array.isArray(data.data) ? data.data : []);
 }
@@ -204,7 +205,7 @@ export async function streamChat(options: ChatOptions): Promise<void> {
           choices?: Array<{ delta?: { content?: string | null } }>;
           error?: unknown;
         };
-        if (data.error) throw new Error(`${provider.label} konnte die Anfrage nicht verarbeiten.`);
+        if (data.error) throw new Error(t("{0} konnte die Anfrage nicht verarbeiten.", provider.label));
         const token = data.choices?.[0]?.delta?.content ?? "";
         if (token) {
           full += token;
@@ -214,7 +215,7 @@ export async function streamChat(options: ChatOptions): Promise<void> {
   });
   if (!full)
     throw new Error(
-      `${provider.label} hat keinen Text zurückgegeben. Bitte die Anfrage neu formulieren.`,
+      t("{0} hat keinen Text zurückgegeben. Bitte die Anfrage neu formulieren.", provider.label),
     );
 }
 

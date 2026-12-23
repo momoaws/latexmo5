@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { parseArxiv } from "@/services/arxiv";
@@ -8,7 +9,7 @@ import type { LiteratureResult } from "@/services/citations";
 
 async function ask(parameters: string): Promise<LiteratureResult[]> {
   const response = await fetch(`https://export.arxiv.org/api/query?${parameters}`);
-  if (!response.ok) throw new Error("arXiv ist gerade nicht erreichbar. Bitte erneut versuchen.");
+  if (!response.ok) throw new Error(t("arXiv ist gerade nicht erreichbar. Bitte erneut versuchen."));
   return parseArxiv(await response.text());
 }
 

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { Json } from "@/integrations/supabase/types";
 
 /** Where a person is in the project. `line`/`col` is where the selection started, `to…` the cursor. */
@@ -61,7 +62,7 @@ export function updatePeers(
   const peer: Peer = {
     client,
     userId: message.user_id,
-    name: typeof message.name === "string" && message.name.trim() ? message.name.trim() : "Gast",
+    name: typeof message.name === "string" && message.name.trim() ? message.name.trim() : t("Gast"),
     color: peerColor(message.user_id),
     file: typeof state["file"] === "string" ? state["file"] : "",
     line,

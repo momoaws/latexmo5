@@ -2,7 +2,7 @@
 // browser. Only files of the app itself are kept. Requests to other services, server functions,
 // sign-in links and project data never go through this cache.
 const CACHE = "latex-studio-app";
-const PAGES = ["/", "/studio", "/umzug", "/datenschutz", "/impressum"];
+const PAGES = ["/", "/en", "/studio", "/umzug", "/datenschutz", "/impressum"];
 const PAGE_WAIT = 6000;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -39,10 +39,17 @@ async function page(request, path) {
   }
 }
 
+/** Spelling dictionaries are large: they are stored once someone uses them, not for every visitor. */
+const onDemand = (path) => /^\/assets\/(dictionary-|hunspell-)/.test(path);
+
 /** Built files carry a hash in their name, so a stored one never goes stale. */
 async function asset(request, path) {
   const cache = await caches.open(CACHE);
-  return (await cache.match(path)) ?? fetch(request);
+  const stored = await cache.match(path);
+  if (stored) return stored;
+  const response = await fetch(request);
+  if (onDemand(path) && response.ok) await cache.put(path, response.clone()).catch(() => undefined);
+  return response;
 }
 
 // After each start the page asks for a refresh of the stored copy ------------------------------
@@ -64,7 +71,7 @@ async function load(path) {
 
 /** Paths of built files that a page, script or stylesheet mentions. */
 const mentioned = (text) =>
-  [...text.matchAll(/(?:assets\/|\.\/)([\w.~-]+\.(?:js|css|woff2))(?![\w.])/g)].map(
+  [...text.matchAll(/(?:assets\/|\.\/)([\w.~-]+\.(?:js|css|woff2|wasm))(?![\w.])/g)].map(
     (match) => `/assets/${match[1]}`,
   );
 
@@ -89,6 +96,7 @@ async function refresh() {
     await Promise.all(
       queue.splice(0, 6).map(async (path) => {
         let response = await cache.match(path);
+        if (!response && onDemand(path)) return;
         if (!response) {
           response = await fetch(path);
           // A name that only looks like a file of the app (inside library code) is no failure.

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { dataUrlBase64, isImageDataUrl } from "./assets";
 import { formulaSource, imageFile, readDocument, type ConvertibleDocument } from "./document-model";
@@ -579,7 +580,10 @@ export async function exportDocx(
       ...doc.errors,
       ...(missing.length
         ? [
-            `In Word von Hand einfügen (PDF und EPS lassen sich nicht einbetten): ${missing.join(", ")}.`,
+            t(
+              "In Word von Hand einfügen (PDF und EPS lassen sich nicht einbetten): {0}.",
+              missing.join(", "),
+            ),
           ]
         : []),
     ],

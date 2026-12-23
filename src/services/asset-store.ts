@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 /**
  * Images that are too large for localStorage (about 5 MB for the whole site) live in IndexedDB,
  * which holds far more. One record keeps the open project's image set.

@@ -1,3 +1,4 @@
+import { t, usePageLanguage } from "@/lib/i18n";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -5,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Neues Passwort festlegen — LaTeX AI Studio" },
+      { title: t("Neues Passwort festlegen — LaTeX AI Studio") },
       { name: "description", content: "Lege ein neues Passwort für dein Konto im LaTeX AI Studio fest." },
       { property: "og:title", content: "Neues Passwort festlegen — LaTeX AI Studio" },
       { property: "og:description", content: "Lege ein neues Passwort für dein Konto im LaTeX AI Studio fest." },
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/reset-password")({
 });
 
 function ResetPassword() {
+  usePageLanguage();
   // The link in the email signs the person in; only then a new password can be set.
   const [state, setState] = useState<"checking" | "ready" | "invalid" | "done">("checking");
   const [password, setPassword] = useState("");
@@ -48,18 +50,18 @@ function ResetPassword() {
 
   const submit = async () => {
     setError("");
-    if (password.length < 8) return setError("Das Passwort muss mindestens 8 Zeichen lang sein.");
-    if (password !== repeat) return setError("Die beiden Passwörter stimmen nicht überein.");
+    if (password.length < 8) return setError(t("Das Passwort muss mindestens 8 Zeichen lang sein."));
+    if (password !== repeat) return setError(t("Die beiden Passwörter stimmen nicht überein."));
     setBusy(true);
     const result = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (result.error)
       setError(
         /different from the old/i.test(result.error.message)
-          ? "Bitte wähle ein Passwort, das sich vom bisherigen unterscheidet."
+          ? t("Bitte wähle ein Passwort, das sich vom bisherigen unterscheidet.")
           : /weak|pwned|leaked/i.test(result.error.message)
-            ? "Dieses Passwort ist zu unsicher. Bitte wähle ein anderes."
-            : "Das Passwort konnte nicht geändert werden. Bitte fordere einen neuen Link an.",
+            ? t("Dieses Passwort ist zu unsicher. Bitte wähle ein anderes.")
+            : t("Das Passwort konnte nicht geändert werden. Bitte fordere einen neuen Link an."),
       );
     else setState("done");
   };
@@ -67,27 +69,18 @@ function ResetPassword() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 text-sm text-foreground">
       <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6">
-        <h1 className="text-lg font-semibold">Neues Passwort festlegen</h1>
-        {state === "checking" && <p className="mt-3 text-muted-foreground">Link wird geprüft …</p>}
+        <h1 className="text-lg font-semibold">{t("Neues Passwort festlegen")}</h1>
+        {state === "checking" && <p className="mt-3 text-muted-foreground">{t("Link wird geprüft …")}</p>}
         {state === "invalid" && (
           <>
-            <p className="mt-3 text-muted-foreground">
-              Dieser Link ist ungültig oder abgelaufen. Fordere in der Anmeldung unter „Passwort
-              vergessen?“ einen neuen an.
-            </p>
-            <Link to="/studio" className="primary-button full-width mt-4">
-              Zum Studio
-            </Link>
+            <p className="mt-3 text-muted-foreground">{t("Dieser Link ist ungültig oder abgelaufen. Fordere in der Anmeldung unter „Passwort vergessen?“ einen neuen an.")}</p>
+            <Link to="/studio" className="primary-button full-width mt-4">{t("Zum Studio")}</Link>
           </>
         )}
         {state === "done" && (
           <>
-            <p className="mt-3 text-muted-foreground" role="status">
-              Dein Passwort ist geändert und du bist angemeldet.
-            </p>
-            <Link to="/studio" className="primary-button full-width mt-4">
-              Weiter zum Studio
-            </Link>
+            <p className="mt-3 text-muted-foreground" role="status">{t("Dein Passwort ist geändert und du bist angemeldet.")}</p>
+            <Link to="/studio" className="primary-button full-width mt-4">{t("Weiter zum Studio")}</Link>
           </>
         )}
         {state === "ready" && (
@@ -98,21 +91,17 @@ function ResetPassword() {
               void submit();
             }}
           >
-            <label className="form-label">
-              Neues Passwort
-              <input
+            <label className="form-label">{t("Neues Passwort")}<input
                 className="field"
                 type="password"
                 required
                 autoComplete="new-password"
-                placeholder="Mindestens 8 Zeichen"
+                placeholder={t("Mindestens 8 Zeichen")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </label>
-            <label className="form-label">
-              Passwort wiederholen
-              <input
+            <label className="form-label">{t("Passwort wiederholen")}<input
                 className="field"
                 type="password"
                 required
@@ -126,9 +115,7 @@ function ResetPassword() {
                 {error}
               </p>
             )}
-            <button className="primary-button full-width" disabled={busy || !password || !repeat}>
-              Passwort speichern
-            </button>
+            <button className="primary-button full-width" disabled={busy || !password || !repeat}>{t("Passwort speichern")}</button>
           </form>
         )}
       </div>

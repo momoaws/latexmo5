@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import { findMainFile } from "./migrate";
@@ -16,7 +17,7 @@ export type Submission = {
 
 const figuresOf = (names: string[], pattern: RegExp) => names.filter((name) => pattern.test(name));
 const list = (names: string[]) =>
-  `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` und ${names.length - 3} weitere` : ""}`;
+  `${names.slice(0, 3).join(", ")}${names.length > 3 ? t(" und {0} weitere", names.length - 3) : ""}`;
 
 /** Source files lose their comments and whatever follows the end of the document. */
 function cleanSource(name: string, content: string): string {
@@ -34,23 +35,28 @@ function cleanSource(name: string, content: string): string {
 export function buildSubmission(files: Record<string, string>, kind: SubmissionKind): Submission {
   const main = findMainFile(files);
   const source = files[main];
-  if (!source?.trim()) throw new Error("Das Projekt hat keine LaTeX-Hauptdatei.");
+  if (!source?.trim()) throw new Error(t("Das Projekt hat keine LaTeX-Hauptdatei."));
   const notes: string[] = [];
   const { used, missing, uncertain } = usedFiles(files, main);
   if (uncertain)
     notes.push(
-      "Einige Dateinamen setzt ein Makro zusammen. Deshalb sind alle Projektdateien im Paket, auch vielleicht ungenutzte.",
+      t(
+        "Einige Dateinamen setzt ein Makro zusammen. Deshalb sind alle Projektdateien im Paket, auch vielleicht ungenutzte.",
+      ),
     );
   const names = Object.keys(files).filter((name) => uncertain || used.has(name));
   if (missing.length)
-    notes.push(`Im Projekt fehlt: ${list([...new Set(missing.map((item) => item.path))])}.`);
+    notes.push(t("Im Projekt fehlt: {0}.", list([...new Set(missing.map((item) => item.path))])));
 
   // Everything compiles from the top folder, so a main file in a subfolder moves up with its files.
   const folder = folderOf(main);
   const movable = folder !== "" && names.every((name) => name.startsWith(folder));
   if (folder && !movable)
     notes.push(
-      `Die Hauptdatei liegt im Unterordner ${folder} und nutzt Dateien außerhalb davon. Übersetzt wird vom obersten Ordner aus, bitte die Pfade prüfen.`,
+      t(
+        "Die Hauptdatei liegt im Unterordner {0} und nutzt Dateien außerhalb davon. Übersetzt wird vom obersten Ordner aus, bitte die Pfade prüfen.",
+        folder,
+      ),
     );
   const packed: Record<string, string> = {};
   for (const name of names)
@@ -67,19 +73,25 @@ export function buildSubmission(files: Record<string, string>, kind: SubmissionK
     const classic = compiler === "pdflatex" && eps.length > 0 && bitmaps.length === 0;
     if (eps.length && bitmaps.length)
       notes.push(
-        `arXiv mischt EPS nicht mit PDF, PNG oder JPG. Bitte als PDF speichern: ${list(eps)}.`,
+        t("arXiv mischt EPS nicht mit PDF, PNG oder JPG. Bitte als PDF speichern: {0}.", list(eps)),
       );
-    else if (eps.length && !classic) notes.push(`Bitte als PDF statt EPS speichern: ${list(eps)}.`);
+    else if (eps.length && !classic)
+      notes.push(t("Bitte als PDF statt EPS speichern: {0}.", list(eps)));
     if (foreign.length)
       notes.push(
-        `arXiv nimmt SVG und WebP nicht an. Bitte als PDF oder PNG speichern: ${list(foreign)}.`,
+        t(
+          "arXiv nimmt SVG und WebP nicht an. Bitte als PDF oder PNG speichern: {0}.",
+          list(foreign),
+        ),
       );
     const odd = kept.filter((name) => !/^[A-Za-z0-9_+\-.,=/]+$/.test(name));
     if (odd.length)
-      notes.push(`Dateinamen ohne Umlaute, Leerzeichen und Sonderzeichen verwenden: ${list(odd)}.`);
+      notes.push(
+        t("Dateinamen ohne Umlaute, Leerzeichen und Sonderzeichen verwenden: {0}.", list(odd)),
+      );
     if (compiler === "lualatex")
       notes.push(
-        "arXiv unterstützt LuaLaTeX nicht. Das Dokument muss mit pdfLaTeX oder XeLaTeX laufen.",
+        t("arXiv unterstützt LuaLaTeX nicht. Das Dokument muss mit pdfLaTeX oder XeLaTeX laufen."),
       );
     else
       packed["00README.json"] = `${JSON.stringify(

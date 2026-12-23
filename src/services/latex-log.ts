@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { Diagnostic } from "./compiler";
 
 /** The name the LaTeX service gives the main file. */
@@ -22,54 +23,57 @@ const EXPLAIN: Array<[RegExp, (match: RegExpExecArray, command: string) => strin
     /^Undefined control sequence/,
     (_, command) =>
       command
-        ? `Unbekannter Befehl ${command}: Tippfehler oder fehlendes Paket.`
-        : "Unbekannter Befehl: Tippfehler oder fehlendes Paket.",
+        ? t("Unbekannter Befehl {0}: Tippfehler oder fehlendes Paket.", command)
+        : t("Unbekannter Befehl: Tippfehler oder fehlendes Paket."),
   ],
-  [/^Missing \$ inserted/, () => "Mathe-Zeichen außerhalb einer Formel: Hier fehlt ein $."],
-  [/^Missing ([{}]) inserted/, (m) => `Hier fehlt eine geschweifte Klammer ${m[1]}.`],
-  [/^Extra \}, or forgotten/, () => "Eine schließende Klammer } zu viel, oder ein $ fehlt."],
-  [/^Too many \}'s/, () => "Eine schließende Klammer } zu viel."],
-  [/^Extra alignment tab/, () => "Mehr Spalten (&) in der Zeile, als die Tabelle hat."],
-  [/^Misplaced alignment tab/, () => "Ein & außerhalb einer Tabelle. Als Zeichen: \\&."],
-  [/^Double (super|sub)script/, () => "Zwei Hoch- oder Tiefstellungen hintereinander."],
-  [/^Runaway argument|^Paragraph ended before/, () => "Eine Klammer { wurde nicht geschlossen."],
-  [/^File ended while scanning/, () => "Bis zum Dateiende fehlt eine schließende Klammer }."],
+  [/^Missing \$ inserted/, () => t("Mathe-Zeichen außerhalb einer Formel: Hier fehlt ein $.")],
+  [/^Missing ([{}]) inserted/, (m) => t("Hier fehlt eine geschweifte Klammer {0}.", m[1])],
+  [/^Extra \}, or forgotten/, () => t("Eine schließende Klammer } zu viel, oder ein $ fehlt.")],
+  [/^Too many \}'s/, () => t("Eine schließende Klammer } zu viel.")],
+  [/^Extra alignment tab/, () => t("Mehr Spalten (&) in der Zeile, als die Tabelle hat.")],
+  [/^Misplaced alignment tab/, () => t("Ein & außerhalb einer Tabelle. Als Zeichen: \\&.")],
+  [/^Double (super|sub)script/, () => t("Zwei Hoch- oder Tiefstellungen hintereinander.")],
+  [/^Runaway argument|^Paragraph ended before/, () => t("Eine Klammer { wurde nicht geschlossen.")],
+  [/^File ended while scanning/, () => t("Bis zum Dateiende fehlt eine schließende Klammer }.")],
   [
     /^Illegal parameter number|^You can't use `macro parameter/,
-    () => "Ein # im Text. Als Zeichen: \\#.",
+    () => t("Ein # im Text. Als Zeichen: \\#."),
   ],
   [
     /^LaTeX Error: File [`']([^']+)' not found/,
-    (m) => `Die Datei „${m[1]}“ fehlt im Projekt oder das Paket gibt es nicht.`,
+    (m) => t("Die Datei „{0}“ fehlt im Projekt oder das Paket gibt es nicht.", m[1]),
   ],
   [
     /^LaTeX Error: Environment (\S+) undefined/,
-    (m) => `Unbekannte Umgebung „${m[1]}“: Tippfehler oder fehlendes Paket.`,
+    (m) => t("Unbekannte Umgebung „{0}“: Tippfehler oder fehlendes Paket.", m[1]),
   ],
   [
     /^LaTeX Error: \\begin\{([^}]+)\} on input line (\d+) ended by \\end\{([^}]+)\}/,
-    (m) => `\\begin{${m[1]}} aus Zeile ${m[2]} wird mit \\end{${m[3]}} geschlossen.`,
+    (m) => t("\\begin{{0}} aus Zeile {1} wird mit \\end{{2}} geschlossen.", m[1], m[2], m[3]),
   ],
   [
     /^LaTeX Error: \\begin\{document\} ended by \\end\{([^}]+)\}/,
-    (m) => `Zu \\end{${m[1]}} fehlt das passende \\begin{${m[1]}}.`,
+    (m) => t("Zu \\end{{0}} fehlt das passende \\begin{{1}}.", m[1], m[1]),
   ],
-  [/^LaTeX Error: Missing \\begin\{document\}/, () => "Text steht vor \\begin{document}."],
+  [/^LaTeX Error: Missing \\begin\{document\}/, () => t("Text steht vor \\begin{document}.")],
   [
     /^LaTeX Error: Can be used only in preamble/,
-    () => "Das darf nur vor \\begin{document} stehen.",
+    () => t("Das darf nur vor \\begin{document} stehen."),
   ],
-  [/^LaTeX Error: There's no line here to end/, () => "Ein \\\\ steht dort, wo keine Zeile endet."],
+  [
+    /^LaTeX Error: There's no line here to end/,
+    () => t("Ein \\\\ steht dort, wo keine Zeile endet."),
+  ],
   [
     /^LaTeX Error: Option clash for package ([^.\s]+)/,
-    (m) => `Das Paket „${m[1]}“ wird zweimal mit verschiedenen Optionen geladen.`,
+    (m) => t("Das Paket „{0}“ wird zweimal mit verschiedenen Optionen geladen.", m[1]),
   ],
-  [/Unicode character (.+?) \(U\+/, (m) => `Das Zeichen „${m[1]}“ kennt LaTeX hier nicht.`],
+  [/Unicode character (.+?) \(U\+/, (m) => t("Das Zeichen „{0}“ kennt LaTeX hier nicht.", m[1])],
   [
     /^(?:LaTeX|Package natbib) Warning: Citation [`']([^']+)'/,
-    (m) => `Die Quelle „${m[1]}“ steht nicht in der Literaturdatei.`,
+    (m) => t("Die Quelle „{0}“ steht nicht in der Literaturdatei.", m[1]),
   ],
-  [/^LaTeX Warning: Reference [`']([^']+)'/, (m) => `Zu \\ref{${m[1]}} gibt es kein \\label.`],
+  [/^LaTeX Warning: Reference [`']([^']+)'/, (m) => t("Zu \\ref{{0}} gibt es kein \\label.", m[1])],
 ];
 
 /** TeX breaks its log at 79 bytes, also in the middle of names. */
@@ -232,7 +236,7 @@ export function canRepair(problem: LatexProblem): boolean {
 /** The request behind "Von KI beheben lassen": the errors, each with the lines around it. */
 export function repairPrompt(problems: LatexProblem[], files: Record<string, string>): string {
   const list = problems.map((problem) => {
-    const place = problem.line ? `${problem.file}, Zeile ${problem.line}` : problem.file;
+    const place = problem.line ? t("{0}, Zeile {1}", problem.file, problem.line) : problem.file;
     const lines = (files[problem.file] ?? "").split("\n");
     const from = Math.max(0, (problem.line ?? 1) - 4);
     const excerpt = problem.line
@@ -240,5 +244,9 @@ export function repairPrompt(problems: LatexProblem[], files: Record<string, str
       : "";
     return `- ${place}: ${problem.raw}${excerpt}`;
   });
-  return `Behebe ${problems.length === 1 ? "diesen Fehler" : "diese Fehler"} aus dem echten LaTeX-Lauf. Ändere nur, was dafür nötig ist, und lass den übrigen Text unverändert.\n\n${list.join("\n\n")}`;
+  return t(
+    "Behebe {0} aus dem echten LaTeX-Lauf. Ändere nur, was dafür nötig ist, und lass den übrigen Text unverändert.\n\n{1}",
+    problems.length === 1 ? t("diesen Fehler") : t("diese Fehler"),
+    list.join("\n\n"),
+  );
 }

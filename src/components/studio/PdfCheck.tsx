@@ -1,16 +1,19 @@
+import { t } from "@/lib/i18n";
 import { Check, CircleAlert, LoaderCircle, Square, Undo2 } from "lucide-react";
 import { MAX_REPAIRS, type CheckProgress, type CheckStep } from "@/services/pdf-check";
 
 /** What a check costs the visitor, said wherever one can be started. */
-export const CHECK_COST = `Höchstens ${MAX_REPAIRS} KI-Anfragen über deinen eigenen Schlüssel.`;
+export const checkCost = () =>
+  t("Höchstens {0} KI-Anfragen über deinen eigenen Schlüssel.", MAX_REPAIRS);
 
-const errors = (count: number) => (count ? `${count} Fehler` : "keine Fehler");
+const errors = (count: number) =>
+  count ? (count === 1 ? t("1 Fehler") : t("{0} Fehler", count)) : t("keine Fehler");
 
 /** What happened in a check, one line per LaTeX run or discarded attempt. */
 export function PdfCheckSteps({ steps }: { steps: CheckStep[] }) {
   if (!steps.length) return null;
   return (
-    <ol className="pdf-check" aria-label="Ablauf der PDF-Prüfung">
+    <ol className="pdf-check" aria-label={t("Ablauf der PDF-Prüfung")}>
       {steps.map((step, index) => (
         <li key={index} className={step.kind === "discarded" ? "discarded" : ""}>
           {step.kind === "discarded" ? (
@@ -22,10 +25,13 @@ export function PdfCheckSteps({ steps }: { steps: CheckStep[] }) {
           )}
           <span>
             {step.kind === "run"
-              ? `PDF erstellt und geprüft: ${errors(step.errors)}`
+              ? t("PDF erstellt und geprüft: {0}", errors(step.errors))
               : step.kind === "repair"
-                ? `Korrigiert und neu geprüft: ${step.errors ? `noch ${errors(step.errors)}` : errors(0)}`
-                : `Versuch verworfen: ${step.reason}`}
+                ? t(
+                    "Korrigiert und neu geprüft: {0}",
+                    step.errors ? t("noch {0}", errors(step.errors)) : errors(0),
+                  )
+                : t("Versuch verworfen: {0}", step.reason)}
           </span>
         </li>
       ))}
@@ -40,12 +46,12 @@ export function PdfCheckProgress({ check, onStop }: { check: CheckProgress; onSt
       <p>
         <LoaderCircle className="animate-spin" size={12} />
         {check.phase === "latex"
-          ? "LaTeX setzt das PDF …"
-          : `KI korrigiert (Anfrage ${check.request} von höchstens ${MAX_REPAIRS}) …`}
+          ? t("LaTeX setzt das PDF …")
+          : t("KI korrigiert (Anfrage {0} von höchstens {1}) …", check.request, MAX_REPAIRS)}
         <span className="status-spacer" />
         <button onClick={onStop}>
           <Square size={9} />
-          Stoppen
+          {t("Stoppen")}
         </button>
       </p>
     </div>

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 
@@ -29,7 +30,7 @@ class ErrorNote extends WidgetType {
     if (!this.mark.onFix) return note;
     const fix = document.createElement("button");
     fix.type = "button";
-    fix.textContent = "Von KI beheben lassen";
+    fix.textContent = t("Von KI beheben lassen");
     fix.addEventListener("click", this.mark.onFix);
     note.append(fix);
     return note;

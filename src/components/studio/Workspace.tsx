@@ -1,3 +1,4 @@
+import { t, useLanguage } from "@/lib/i18n";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -15,6 +16,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { ThemeMenu } from "@/components/ThemeMenu";
 import { useTheme } from "@/lib/theme";
 import { EditorView } from "@codemirror/view";
@@ -64,7 +66,7 @@ import {
   safeImageName,
   splitFiles,
 } from "@/services/assets";
-import { starterFiles, introductionOriginal, introductionImproved } from "@/services/starter";
+import { exampleDiff, starterProject } from "@/services/starter";
 import {
   applyDiff,
   parseAssistant,
@@ -88,6 +90,8 @@ import {
 import { checkPdf, checkSummary, type CheckProgress } from "@/services/pdf-check";
 import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
+import { GitDialog } from "./GitDialog";
+import { LOCAL_PROJECT, moveGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
@@ -149,17 +153,9 @@ type Proposal = {
   content: string;
 };
 
-const exampleDiff: ProposedDiff = {
-  file: "main.tex",
-  title: "Einleitung präzisieren",
-  original: introductionOriginal,
-  replacement: introductionImproved,
-  reason:
-    "Ein konkreterer Einstieg verbindet den wissenschaftlichen Kontext mit deiner Forschungsfrage. Dies ist ein Beispielvorschlag, keine KI-generierte Antwort.",
-};
-
 export default function Workspace() {
   const theme = useTheme();
+  const language = useLanguage();
   // Read synchronously (this component only renders in the browser) so the editor
   // mounts with the saved project instead of the starter files.
   // A project handed over by the move page ("/umzug") opens instead of the saved one.
@@ -172,17 +168,18 @@ export default function Workspace() {
   useEffect(() => {
     if (!handedOver) return;
     clearPendingImport();
+    saveGitLink(LOCAL_PROJECT, null);
     const notice = importNotice(handedOver);
     if (notice) toast.warning(notice, { duration: 12_000 });
-    else toast.success("Projekt importiert");
+    else toast.success(t("Projekt importiert"));
   }, [handedOver]);
   const [savedLayout] = useState(loadLayout);
   const [files, setFiles] = useState<Record<string, string>>(
-    () => saved?.files ?? { ...starterFiles },
+    () => saved?.files ?? starterProject(),
   );
   const [restoring, setRestoring] = useState(() => !handedOver && assetsElsewhere());
   const [active, setActive] = useState(saved?.active ?? "main.tex");
-  const [title, setTitle] = useState(saved?.title ?? DEFAULT_TITLE);
+  const [title, setTitle] = useState(saved?.title ?? t(DEFAULT_TITLE));
   const [sidebarTab, setSidebarTab] = useState("Dateien");
   const [mobileTab, setMobileTab] = useState("Editor & KI");
   // Between phone and desktop width the file list sits beside the editor instead of behind a tab.
@@ -283,7 +280,7 @@ export default function Workspace() {
     if (busy) return;
     const ok = saveWorkspace({ files, active, title, messages, mode });
     if (!ok && storageOk.current.text)
-      toast.warning("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren.");
+      toast.warning(t("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren."));
     storageOk.current.text = ok;
   }, [files, active, title, messages, mode, busy]);
 
@@ -294,7 +291,7 @@ export default function Workspace() {
     void storeAssets(filesRef.current).then((ok) => {
       if (!ok && storageOk.current.images)
         toast.warning(
-          "Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren.",
+          t("Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren."),
         );
       storageOk.current.images = ok;
     });
@@ -310,7 +307,7 @@ export default function Workspace() {
       if (stored) setFiles((current) => ({ ...stored, ...current }));
       else {
         distrustCloudLink();
-        toast.warning("Die Bilder dieses Projekts waren nicht mehr im Browser gespeichert.");
+        toast.warning(t("Die Bilder dieses Projekts waren nicht mehr im Browser gespeichert."));
       }
       setRestoring(false);
     });
@@ -324,7 +321,7 @@ export default function Workspace() {
     const changed = (event: StorageEvent) => {
       if (event.key !== WORKSPACE_STORAGE_KEY || !event.newValue) return;
       toast.warning(
-        "Das Studio ist in einem zweiten Tab geöffnet. Lokal bleibt nur der Stand, der zuletzt bearbeitet wurde. Bitte nur in einem Tab schreiben.",
+        t("Das Studio ist in einem zweiten Tab geöffnet. Lokal bleibt nur der Stand, der zuletzt bearbeitet wurde. Bitte nur in einem Tab schreiben."),
         { id: "second-tab", duration: 12_000 },
       );
     };
@@ -350,6 +347,8 @@ export default function Workspace() {
       }
       stopLive.current();
       opened.current++;
+      // Another project takes the place of the local one; its repository must not come along.
+      saveGitLink(LOCAL_PROJECT, null);
       abort.current?.abort();
       resetPdf.current();
       filesRef.current = project.files;
@@ -391,6 +390,10 @@ export default function Workspace() {
     beforeLeave: async () => liveRef.current?.flush(),
     ready: !restoring,
   });
+  const cloudId = cloud.projectId;
+  useEffect(() => {
+    if (cloudId) moveGitLink(cloudId);
+  }, [cloudId]);
   // The texts of an open cloud project live in a shared document (Yjs); `files` mirrors it.
   const live = useLive({
     projectId: cloud.projectId,
@@ -518,6 +521,11 @@ export default function Workspace() {
     setAccountDialog(user ? "projects" : "auth");
   }, [authReady, user]);
 
+  // Problems and placeholders in the preview are written in the language of the interface.
+  useEffect(() => {
+    setCompiled(build(shownRef.current));
+  }, [language]);
+
   // Auto-compile live preview on edit (debounced 400ms)
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -557,7 +565,7 @@ export default function Workspace() {
         e.preventDefault();
         compile();
         if (pdfMode === "pdf") compilePdf();
-        else toast.success("Browser-Vorschau aktualisiert");
+        else toast.success(t("Browser-Vorschau aktualisiert"));
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setSidebarTab("Dateien");
@@ -575,6 +583,7 @@ export default function Workspace() {
     await deliverFile(new Blob([data], { type: "application/pdf" }), `${name}.pdf`);
   };
 
+  const example = exampleDiff(files["main.tex"] ?? "");
   const outline = useMemo(() => parseOutline(files), [files]);
   const labels = useMemo(() => collectLabels(files), [files]);
   const bibText = Object.entries(files)
@@ -600,8 +609,8 @@ export default function Workspace() {
     if (locked) {
       toast.info(
         live.role === "viewer"
-          ? "Du kannst dieses Projekt nur lesen."
-          : "Das Projekt wird gerade verbunden. Bitte gleich noch einmal versuchen.",
+          ? t("Du kannst dieses Projekt nur lesen.")
+          : t("Das Projekt wird gerade verbunden. Bitte gleich noch einmal versuchen."),
       );
       return false;
     }
@@ -613,7 +622,7 @@ export default function Workspace() {
         Object.keys(draftDoc.files()).some((name) => text[name] === undefined) ||
         Object.keys(text).some((name) => current[name] === undefined)
       ) {
-        toast.info("Dateien und Bilder lassen sich nicht vorschlagen, nur Änderungen am Text.");
+        toast.info(t("Dateien und Bilder lassen sich nicht vorschlagen, nur Änderungen am Text."));
         return false;
       }
       draftDoc.setFiles(text);
@@ -691,24 +700,24 @@ export default function Workspace() {
     const added: Record<string, string> = {};
     for (const file of list) {
       if (!isImageFile(file.name)) {
-        toast.error(`${file.name}: Nur PNG, JPG, SVG, WebP, PDF oder EPS werden unterstützt.`);
+        toast.error(t("{0}: Nur PNG, JPG, SVG, WebP, PDF oder EPS werden unterstützt.", file.name));
         continue;
       }
       if (file.size > MAX_IMAGE_BYTES) {
-        toast.error(`${file.name} ist größer als 2 MB. Bitte verkleinern.`);
+        toast.error(t("{0} ist größer als 2 MB. Bitte verkleinern.", file.name));
         continue;
       }
       try {
         const name = safeImageName(file.name, { ...filesRef.current, ...added });
         added[name] = await readImageFile(file);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Bild konnte nicht gelesen werden.");
+        toast.error(error instanceof Error ? error.message : t("Bild konnte nicht gelesen werden."));
       }
     }
     const names = Object.keys(added);
     if (!names.length) return;
     if (!updateFiles({ ...working(), ...added })) return;
-    toast.success(names.length === 1 ? `${names[0]} hochgeladen` : `${names.length} Bilder hochgeladen`);
+    toast.success(names.length === 1 ? t("{0} hochgeladen", names[0]) : t("{0} Bilder hochgeladen", names.length));
   };
 
   const insertImage = (name: string) => {
@@ -739,13 +748,13 @@ export default function Workspace() {
       pendingJump.current = { file: target, line: content.slice(0, position).split("\n").length };
       onFile(target);
     }
-    toast.success(`Abbildung mit ${name} eingefügt`);
+    toast.success(t("Abbildung mit {0} eingefügt", name));
   };
 
   const deleteImage = (name: string) => {
     if (!updateFiles(Object.fromEntries(Object.entries(working()).filter(([n]) => n !== name))))
       return;
-    toast.success(`${name} gelöscht`);
+    toast.success(t("{0} gelöscht", name));
   };
 
   const commit = (next: Record<string, string>): boolean => {
@@ -759,11 +768,11 @@ export default function Workspace() {
   const apply = (diff: ProposedDiff): boolean => {
     try {
       if (!commit(applyDiff(working(), diff))) return false;
-      toast.success("Änderung übernommen");
+      toast.success(t("Änderung übernommen"));
       return true;
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Änderung konnte nicht übernommen werden.",
+        error instanceof Error ? error.message : t("Änderung konnte nicht übernommen werden."),
       );
       return false;
     }
@@ -772,11 +781,11 @@ export default function Workspace() {
   const revert = (diff: ProposedDiff): boolean => {
     try {
       if (!commit(revertDiff(working(), diff))) return false;
-      toast.success("Änderung zurückgenommen");
+      toast.success(t("Änderung zurückgenommen"));
       return true;
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Änderung konnte nicht zurückgenommen werden.",
+        error instanceof Error ? error.message : t("Änderung konnte nicht zurückgenommen werden."),
       );
       return false;
     }
@@ -798,10 +807,10 @@ export default function Workspace() {
     };
     setMessages([...history, answer]);
     const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
-    const done = plan.hunks.length === 1 ? "1 Änderung eingesetzt" : `${plan.hunks.length} Änderungen eingesetzt`;
+    const done = plan.hunks.length === 1 ? t("1 Änderung eingesetzt") : t("{0} Änderungen eingesetzt", plan.hunks.length);
     if (plan.failed.length)
       toast.warning(
-        `${placed ? `${done}. ` : ""}${plan.failed.length} von ${diffs.length} Vorschlägen passten nicht zur Datei und stehen noch im Chat.`,
+        t("{0}{1} von {2} Vorschlägen passten nicht zur Datei und stehen noch im Chat.", placed ? `${done}. ` : "", plan.failed.length, diffs.length),
       );
     else if (placed) toast.success(done);
     const claims = newSources(
@@ -820,7 +829,7 @@ export default function Workspace() {
         const doubtful = checks.filter((check) => check.status !== "bestätigt").length;
         if (doubtful)
           toast.warning(
-            doubtful === 1 ? "Eine neue Quelle ist nicht bestätigt." : `${doubtful} neue Quellen sind nicht bestätigt.`,
+            doubtful === 1 ? t("Eine neue Quelle ist nicht bestätigt.") : t("{0} neue Quellen sind nicht bestätigt.", doubtful),
           );
       })
       .finally(() => setChecking(false));
@@ -844,7 +853,7 @@ export default function Workspace() {
       }
     }
     if (next !== before && !commit(next)) return false;
-    if (failed) toast.error("Eine Stelle wurde inzwischen bearbeitet und blieb unverändert.");
+    if (failed) toast.error(t("Eine Stelle wurde inzwischen bearbeitet und blieb unverändert."));
     return failed === 0;
   };
 
@@ -891,7 +900,7 @@ export default function Workspace() {
       pendingJump.current = { file: target, line: source.slice(0, position).split("\n").length };
       onFile(target);
     }
-    toast.success("LaTeX-Code eingefügt");
+    toast.success(t("LaTeX-Code eingefügt"));
   };
 
   const contextFor = (
@@ -970,14 +979,14 @@ export default function Workspace() {
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();
-      if (error instanceof Error && error.name === "AbortError") toast.info("Antwort gestoppt");
+      if (error instanceof Error && error.name === "AbortError") toast.info(t("Antwort gestoppt"));
       else {
-        const message = readableError(error, "KI-Anfrage fehlgeschlagen.");
+        const message = readableError(error, t("KI-Anfrage fehlgeschlagen."));
         toast.error(message);
         setMessages((prev) =>
           prev.map((m, index) =>
             index === prev.length - 1
-              ? { ...m, content: m.content ? `${m.content}\n\n[Verbindung unterbrochen]` : message }
+              ? { ...m, content: m.content ? `${m.content}\n\n[${t("Verbindung unterbrochen")}]` : message }
               : m,
           ),
         );
@@ -1053,14 +1062,14 @@ export default function Workspace() {
           : all),
         {
           role: "assistant",
-          content: proposal && hunks.length ? `${summary} Sie stehen oben im Vorschlag.` : summary,
+          content: proposal && hunks.length ? t("{0} Sie stehen oben im Vorschlag.", summary) : summary,
           pdfCheck: { outcome: result.outcome, steps: result.steps },
           ...(hunks.length && !proposal ? { changes: hunks } : {}),
         },
       ]);
-      if (result.outcome === "clean") toast.success("PDF ohne Fehler");
+      if (result.outcome === "clean") toast.success(t("PDF ohne Fehler"));
       else if (result.outcome !== "stopped")
-        toast.warning("PDF-Prüfung beendet. Das Ergebnis steht im Chat.");
+        toast.warning(t("PDF-Prüfung beendet. Das Ergebnis steht im Chat."));
     } finally {
       abort.current = null;
       setPdfCheck(null);
@@ -1138,7 +1147,7 @@ export default function Workspace() {
       }
       if (notes.length) toast.warning(notes.slice(0, 3).join(" "), { duration: 12_000 });
     } catch {
-      toast.error("Export fehlgeschlagen. Bitte erneut versuchen.");
+      toast.error(t("Export fehlgeschlagen. Bitte erneut versuchen."));
     }
   };
 
@@ -1154,10 +1163,10 @@ export default function Workspace() {
       setImportChoices([]);
       const notice = importNotice(next);
       if (notice) toast.warning(notice, { duration: 12_000 });
-      else toast.success("Projekt importiert");
+      else toast.success(t("Projekt importiert"));
       if (user) void cloud.saveCurrentSoon();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Import fehlgeschlagen.");
+      toast.error(error instanceof Error ? error.message : t("Import fehlgeschlagen."));
     } finally {
       setImporting(false);
     }
@@ -1179,7 +1188,7 @@ export default function Workspace() {
           ? content.indexOf("\\end{document}")
           : content.length;
     next[target] = `${content.slice(0, position)}\\cite{${key}}${content.slice(position)}`;
-    if (updateFiles(next)) toast.success(`Quelle ${key} eingefügt`);
+    if (updateFiles(next)) toast.success(t("Quelle {0} eingefügt", key));
   };
 
   const tool = (value: string) => {
@@ -1217,11 +1226,11 @@ export default function Workspace() {
     toast.success(message, {
       duration: 10_000,
       action: {
-        label: "Rückgängig",
+        label: t("Rückgängig"),
         onClick: () => {
           const now = workingRef.current();
           if (changed.some((name) => now[name] !== next[name]))
-            toast.error("Die Dateien wurden inzwischen geändert.");
+            toast.error(t("Die Dateien wurden inzwischen geändert."));
           else commitRef.current({ ...now, ...Object.fromEntries(changed.map((name) => [name, before[name] ?? ""])) });
         },
       },
@@ -1251,7 +1260,7 @@ export default function Workspace() {
         model,
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "KI-Anfrage fehlgeschlagen.");
+      toast.error(error instanceof Error ? error.message : t("KI-Anfrage fehlgeschlagen."));
       return null;
     }
     const { diffs, text } = parseAssistant(answer);
@@ -1269,15 +1278,15 @@ export default function Workspace() {
     if (!done.length) {
       toast.warning(
         diffs.length
-          ? "Die Änderung der KI passte nicht zum Text. Bitte versuche es noch einmal."
-          : text.slice(0, 300) || "Die KI hat keine Änderung vorgeschlagen.",
+          ? t("Die Änderung der KI passte nicht zum Text. Bitte versuche es noch einmal.")
+          : text.slice(0, 300) || t("Die KI hat keine Änderung vorgeschlagen."),
         { duration: 10_000 },
       );
       return null;
     }
     if (!commit(next)) return null;
     if (done.length < diffs.length)
-      toast.warning(`${diffs.length - done.length} von ${diffs.length} Änderungen passten nicht und wurden ausgelassen.`);
+      toast.warning(t("{0} von {1} Änderungen passten nicht und wurden ausgelassen.", diffs.length - done.length, diffs.length));
     return done;
   };
 
@@ -1285,14 +1294,14 @@ export default function Workspace() {
     const doc = live.docRef.current;
     if (!doc) return;
     if (accept && !placeSuggestions(doc, [item])[0]?.at) {
-      toast.warning("Diese Stelle wurde inzwischen geändert. Der Vorschlag passt nicht mehr.");
+      toast.warning(t("Diese Stelle wurde inzwischen geändert. Der Vorschlag passt nicht mehr."));
       return;
     }
     // Decide first, so two people accepting at once do not put the text in twice.
     const first = await collab.decide(item.id, accept ? "accepted" : "rejected");
-    if (first === false) toast.info("Darüber hat schon jemand anderes entschieden.");
+    if (first === false) toast.info(t("Darüber hat schon jemand anderes entschieden."));
     else if (first && accept && !applySuggestion(doc, item, LOCAL))
-      toast.error(`Die Stelle wurde gerade geändert. Vorgeschlagen war: ${item.replacement}`, {
+      toast.error(t("Die Stelle wurde gerade geändert. Vorgeschlagen war: {0}", item.replacement), {
         duration: 20_000,
       });
   };
@@ -1304,7 +1313,7 @@ export default function Workspace() {
     if (await collab.suggest(changes)) {
       await draft.reset();
       toast.success(
-        changes.length === 1 ? "Änderung vorgeschlagen" : `${changes.length} Änderungen vorgeschlagen`,
+        changes.length === 1 ? t("Änderung vorgeschlagen") : t("{0} Änderungen vorgeschlagen", changes.length),
       );
     }
     setHandingIn(false);
@@ -1362,7 +1371,7 @@ export default function Workspace() {
       labels={labels}
       onShowInPreview={(line) => {
         if (pdf.mode === "draft") setPreviewFocus({ file: active, line, nonce: Date.now() });
-        else if (!pdf.reveal(active, line)) toast.info("Diese Stelle steht nicht im PDF.");
+        else if (!pdf.reveal(active, line)) toast.info(t("Diese Stelle steht nicht im PDF."));
         if (compact) setMobileTab("Vorschau");
       }}
       marks={marks}
@@ -1411,7 +1420,7 @@ export default function Workspace() {
         )
       }
       messages={messages}
-      example={files["main.tex"]?.includes(introductionOriginal) ? exampleDiff : null}
+      example={example}
       mode={mode}
       onMode={setMode}
       busy={busy}
@@ -1437,11 +1446,11 @@ export default function Workspace() {
       onAddSource={(check: CiteCheck) => {
         if (!check.record) return;
         if (commit(addSource(working(), check.key, check.record)))
-          toast.success(`Quelle ${check.key} steht jetzt in der .bib-Datei`);
+          toast.success(t("Quelle {0} steht jetzt in der .bib-Datei", check.key));
       }}
       onRemoveCite={(key) => {
         if (commit(removeCitation(working(), key)))
-          toast.success(`Beleg ${key} entfernt`);
+          toast.success(t("Beleg {0} entfernt", key));
       }}
     />
   );
@@ -1455,7 +1464,7 @@ export default function Workspace() {
       onCompile={() => {
         compile();
         if (pdf.mode === "pdf") compilePdf();
-        else toast.success("Browser-Vorschau aktualisiert");
+        else toast.success(t("Browser-Vorschau aktualisiert"));
       }}
       onCheck={() => {
         compile();
@@ -1472,7 +1481,7 @@ export default function Workspace() {
           // A running check would go on sending the project.
           if (pdfCheck) abort.current?.abort();
           pdf.withdraw();
-          toast.success("Zustimmung zurückgezogen. Vor dem nächsten PDF fragt die App wieder.");
+          toast.success(t("Zustimmung zurückgezogen. Vor dem nächsten PDF fragt die App wieder."));
         },
         data: pdf.built?.data ?? null,
         synced: Boolean(pdf.built?.sync),
@@ -1484,7 +1493,7 @@ export default function Workspace() {
           const location = pdf.locate(at);
           if (location) jumpTo(location);
           else if (pdf.built?.sync)
-            toast.info("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis.");
+            toast.info(t("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis."));
         },
         onJump: (problem) =>
           jumpTo({
@@ -1519,9 +1528,7 @@ export default function Workspace() {
       )}
       {!chatOpen && (
         <button className="reopen-chat" onClick={() => setChatOpen(true)}>
-          <Sparkles size={13} />
-          KI-Assistent öffnen
-          <ChevronDown size={12} />
+          <Sparkles size={13} />{t("KI-Assistent öffnen")}<ChevronDown size={12} />
         </button>
       )}
     </div>
@@ -1598,7 +1605,7 @@ export default function Workspace() {
       <MathFonts />
       <header className="app-header">
         <div className="header-wordmark">
-          <Link to="/" className="header-home" title="Zur Startseite">
+          <Link to={language === "en" ? "/en" : "/"} className="header-home" title={t("Zur Startseite")}>
             <StudioLogo small />
             <strong>LaTeX AI Studio</strong>
           </Link>
@@ -1609,7 +1616,7 @@ export default function Workspace() {
           {user ? (
             <button
               className="header-project-switch"
-              title="Projekt wechseln"
+              title={t("Projekt wechseln")}
               onClick={() => setAccountDialog("projects")}
             >
               <FileCode2 size={13} />
@@ -1628,69 +1635,58 @@ export default function Workspace() {
           <span className="session-note" role="status">
             {!online ? (
               <>
-                <CloudOff size={13} />
-                Offline · lokal gespeichert
-              </>
+                <CloudOff size={13} />{t("Offline · lokal gespeichert")}</>
             ) : cloudStatus === "saving" ? (
               <>
-                <LoaderCircle size={13} className="animate-spin" />
-                Speichert…
-              </>
+                <LoaderCircle size={13} className="animate-spin" />{t("Speichert…")}</>
             ) : cloudStatus === "saved" ? (
               <>
-                <Cloud size={13} />
-                In Cloud gespeichert
-              </>
+                <Cloud size={13} />{t("In Cloud gespeichert")}</>
             ) : cloudStatus === "error" ? (
               <>
-                <CloudAlert size={13} />
-                Cloud nicht erreichbar · lokal gespeichert
-              </>
+                <CloudAlert size={13} />{t("Cloud nicht erreichbar · lokal gespeichert")}</>
             ) : (
               <>
-                <CloudOff size={13} />
-                Lokal gespeichert
-              </>
+                <CloudOff size={13} />{t("Lokal gespeichert")}</>
             )}
           </span>
           {cloud.projectId && (
             <>
               {here.length > 0 && (
-                <span className="peer-stack" aria-label={`Gerade im Projekt: ${here.map((peer) => peer.name).join(", ")}`}>
+                <span className="peer-stack" aria-label={t("Gerade im Projekt: {0}", here.map((peer) => peer.name).join(", "))}>
                   {here.slice(0, 4).map((peer) => (
-                    <span key={peer.userId} className="peer-dot" style={{ backgroundColor: peer.color }} title={`${peer.name} ist gerade hier${peer.file ? ` · ${peer.file}` : ""}`}>
+                    <span key={peer.userId} className="peer-dot" style={{ backgroundColor: peer.color }} title={t("{0} ist gerade hier{1}", peer.name, peer.file ? ` · ${peer.file}` : "")}>
                       {peerInitials(peer.name)}
                     </span>
                   ))}
                   {here.length > 4 && <span className="peer-dot more">+{here.length - 4}</span>}
                 </span>
               )}
-              <button className="privacy-button collab-button" title="Kommentare" aria-label="Kommentare" onClick={() => setCollabView("comments")}>
+              <button className="privacy-button collab-button" title={t("Kommentare")} aria-label={t("Kommentare")} onClick={() => setCollabView("comments")}>
                 <MessageSquare size={13} />
                 {openComments.length > 0 && <span>{openComments.length}</span>}
               </button>
-              <button className="privacy-button collab-button" title="Vorgeschlagene Änderungen" aria-label="Vorgeschlagene Änderungen" onClick={() => setCollabView("suggestions")}>
+              <button className="privacy-button collab-button" title={t("Vorgeschlagene Änderungen")} aria-label={t("Vorgeschlagene Änderungen")} onClick={() => setCollabView("suggestions")}>
                 <PencilLine size={13} />
                 {suggestions.length > 0 && <span>{suggestions.length}</span>}
               </button>
-              <button className="privacy-button collab-button" title="Versionsverlauf" aria-label="Versionsverlauf" onClick={() => setCollabView("versions")}>
+              <button className="privacy-button collab-button" title={t("Versionsverlauf")} aria-label={t("Versionsverlauf")} onClick={() => setCollabView("versions")}>
                 <History size={13} />
               </button>
             </>
           )}
+          <LanguageSwitch />
           <ThemeMenu />
           <button
             className="privacy-button key-button"
-            aria-label="API-Schlüssel"
+            aria-label={t("API-Schlüssel")}
             onClick={() => setDialog("settings")}
           >
             <ShieldCheck size={13} />
-            <span className="key-label">API-Schlüssel</span>
+            <span className="key-label">{t("API-Schlüssel")}</span>
             <span className={apiKey ? "online-dot" : "offline-dot"} />
           </button>
-          <button className="header-share" onClick={() => setDialog("share")}>
-            Exportieren
-            <ArrowUpRight size={12} />
+          <button className="header-share" onClick={() => setDialog("share")}>{t("Exportieren")}<ArrowUpRight size={12} />
           </button>
           <AccountMenu
             user={user}
@@ -1701,7 +1697,7 @@ export default function Workspace() {
           />
         </div>
       </header>
-      <nav className="mobile-tabs" aria-label="Arbeitsbereich">
+      <nav className="mobile-tabs" aria-label={t("Arbeitsbereich")}>
         {(filesBeside ? ["Editor & KI", "Vorschau"] : ["Dateien", "Editor & KI", "Vorschau"]).map((tab) => (
           <button
             key={tab}
@@ -1715,7 +1711,7 @@ export default function Workspace() {
             ) : (
               <Sparkles size={14} />
             )}
-            <span>{tab}</span>
+            <span>{t(tab)}</span>
           </button>
         ))}
       </nav>
@@ -1759,9 +1755,7 @@ export default function Workspace() {
                     <div className="mobile-chat">{chatPane}</div>
                   ) : (
                     <button className="reopen-chat" onClick={() => setChatOpen(true)}>
-                      <MessageSquare size={14} />
-                      KI-Assistent öffnen
-                    </button>
+                      <MessageSquare size={14} />{t("KI-Assistent öffnen")}</button>
                   )}
                 </>
               )}
@@ -1776,7 +1770,7 @@ export default function Workspace() {
         )}
       </main>
       <StudioDialogs
-        dialog={dialog === "sketch" ? null : dialog}
+        dialog={dialog === "sketch" || dialog === "git" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
         document={compiled}
@@ -1791,11 +1785,11 @@ export default function Workspace() {
             name.split("/").some((part) => part === "..") ||
             name.startsWith("/")
           ) {
-            toast.error("Bitte einen gültigen .tex- oder .bib-Dateinamen verwenden.");
+            toast.error(t("Bitte einen gültigen .tex- oder .bib-Dateinamen verwenden."));
             return;
           }
           if (files[name] !== undefined) {
-            toast.error("Diese Datei existiert bereits.");
+            toast.error(t("Diese Datei existiert bereits."));
             return;
           }
           if (!updateFiles({ ...files, [name]: "" })) return;
@@ -1807,10 +1801,10 @@ export default function Workspace() {
           setDialog(null);
           if (!apiKey) {
             setDialog("settings");
-            toast.info("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen.");
+            toast.info(t("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen."));
           } else
             void send(
-              `Konvertiere die Präambel von main.tex für ${format}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,
+              t("Konvertiere die Präambel von main.tex für {0}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.", format),
               null,
             ).then(checkAnswer);
         }}
@@ -1820,13 +1814,13 @@ export default function Workspace() {
           void cloud.detach().then((free) => {
             if (!free) return;
             applyProject({
-              title: template.title,
+              title: t(template.title),
               files: { ...template.files },
               active: "main.tex",
               messages: [],
             });
             setDialog(null);
-            toast.success(`Vorlage „${template.name}“ geöffnet`);
+            toast.success(t("Vorlage „{0}“ geöffnet", template.name));
             if (user) void cloud.saveCurrentSoon();
           });
         }}
@@ -1837,20 +1831,20 @@ export default function Workspace() {
             if (!free) return;
             clearWorkspace();
             applyProject({
-              title: DEFAULT_TITLE,
-              files: { ...starterFiles },
+              title: t(DEFAULT_TITLE),
+              files: starterProject(),
               active: "main.tex",
               messages: [],
             });
             setMode(DEFAULT_MODE);
             setDialog(null);
-            toast.success("Projekt zurückgesetzt");
+            toast.success(t("Projekt zurückgesetzt"));
           });
         }}
         onRepair={(issues) => {
           setDialog(null);
           void send(
-            `Prüfe diese möglichen Layout-Probleme und schlage konkrete Reparaturen vor:\n${issues.join("\n")}`,
+            t("Prüfe diese möglichen Layout-Probleme und schlage konkrete Reparaturen vor:\n{0}", issues.join("\n")),
             null,
           ).then(checkAnswer);
         }}
@@ -1870,7 +1864,7 @@ export default function Workspace() {
         multiple
         className="hidden"
         ref={importInput}
-        aria-label="Projekt importieren"
+        aria-label={t("Projekt importieren")}
         onChange={(e) => {
           const uploads = Array.from(e.target.files ?? []);
           if (!uploads.length) return;
@@ -1882,7 +1876,7 @@ export default function Workspace() {
               return undefined;
             })
             .catch((error) =>
-              toast.error(error instanceof Error ? error.message : "Import fehlgeschlagen."),
+              toast.error(error instanceof Error ? error.message : t("Import fehlgeschlagen.")),
             );
           e.target.value = "";
         }}
@@ -1890,11 +1884,8 @@ export default function Workspace() {
       <Dialog open={importChoices.length > 0} onOpenChange={(open) => !open && setImportChoices([])}>
         <DialogContent className="studio-dialog">
           <DialogHeader>
-            <DialogTitle>Welches Projekt möchtest du öffnen?</DialogTitle>
-            <DialogDescription>
-              Der Export enthält {importChoices.length} Projekte. Für ein weiteres lädst du dieselbe
-              Datei später noch einmal hoch.
-            </DialogDescription>
+            <DialogTitle>{t("Welches Projekt möchtest du öffnen?")}</DialogTitle>
+            <DialogDescription>{t("Der Export enthält {0} Projekte. Für ein weiteres lädst du dieselbe Datei später noch einmal hoch.", importChoices.length)}</DialogDescription>
           </DialogHeader>
           <ProjectPicker
             projects={importChoices}
@@ -1910,7 +1901,7 @@ export default function Workspace() {
           <div className="print-date" dangerouslySetInnerHTML={{ __html: compiled.date }} />
           {compiled.abstract && (
             <section className="print-abstract">
-              <h4>Zusammenfassung</h4>
+              <h4>{compiled.english ? "Abstract" : "Zusammenfassung"}</h4>
               <p dangerouslySetInnerHTML={{ __html: compiled.abstract }} />
             </section>
           )}
@@ -1934,7 +1925,7 @@ export default function Workspace() {
         onOpenProject={(id) => void cloud.open(id).then(() => setAccountDialog(null))}
         onCreateProject={() => void cloud.create().then(() => setAccountDialog(null))}
         onRenameProject={(id, next) => {
-          if (id === cloud.projectId && canEditProject) setTitle(next.trim() || DEFAULT_TITLE);
+          if (id === cloud.projectId && canEditProject) setTitle(next.trim() || t(DEFAULT_TITLE));
           void cloud.rename(id, next);
         }}
         onDeleteProject={(id) => void cloud.remove(id)}
@@ -1942,7 +1933,7 @@ export default function Workspace() {
           await cloud.deleteAccount(password);
           setAccountDialog(null);
           if (!wipe) {
-            toast.success("Dein Konto ist gelöscht. Das geöffnete Projekt bleibt in diesem Browser.");
+            toast.success(t("Dein Konto ist gelöscht. Das geöffnete Projekt bleibt in diesem Browser."));
             return;
           }
           await clearBrowserData();
@@ -1950,6 +1941,31 @@ export default function Workspace() {
           window.location.replace(window.location.pathname);
         }}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
+      />
+      <GitDialog
+        open={dialog === "git"}
+        onClose={() => setDialog((current) => (current === "git" ? null : current))}
+        blocked={
+          !canEditProject
+            ? t("Du kannst dieses Projekt nur lesen oder kommentieren.")
+            : suggesting
+              ? t("Wechsle vom Vorschlagen zum Bearbeiten, um abzugleichen.")
+              : locked || restoring
+                ? t("Das Projekt wird gerade verbunden. Bitte gleich noch einmal versuchen.")
+                : ""
+        }
+        project={{
+          projectId: cloud.projectId,
+          read: () => filesRef.current,
+          apply: (next) => commitRef.current(next),
+          openProject: async (next, connect) => {
+            if (!(await cloud.detach())) return false;
+            applyProject({ ...next, messages: [] });
+            connect();
+            if (user) void cloud.saveCurrentSoon();
+            return true;
+          },
+        }}
       />
       <SketchDialog
         open={dialog === "sketch"}
