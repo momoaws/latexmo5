@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { Route as IndexRoute } from "@/routes/index";
 import { Route as MoveRoute } from "@/routes/umzug";
+import { Route as PrivacyRoute } from "@/routes/datenschutz";
 import { Route as PasswordRoute } from "@/routes/reset-password";
 import "@/styles.css";
 import "./frame.css";
@@ -25,6 +26,7 @@ guardFetch();
 const PAGES = [
   { path: "/", hash: "", label: "Arbeitsbereich" },
   { path: "/umzug", hash: "umzug", label: "Umzug" },
+  { path: "/datenschutz", hash: "datenschutz", label: "Datenschutz" },
   { path: "/reset-password", hash: "passwort", label: "Neues Passwort" },
 ];
 const pathOfHash = () =>
@@ -130,6 +132,7 @@ const router = createRouter({
   routeTree: rootRoute.addChildren([
     IndexRoute.update(under("/")),
     MoveRoute.update(under("/umzug")),
+    PrivacyRoute.update(under("/datenschutz")),
     PasswordRoute.update(under("/reset-password")),
   ] as unknown as AnyRoute[]),
   history: createMemoryHistory({ initialEntries: [pathOfHash()] }),

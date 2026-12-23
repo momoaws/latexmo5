@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   Dialog,
   DialogContent,
@@ -31,9 +32,12 @@ export function PdfDialogs(p: {
             <DialogDescription>
               Für ein originalgetreues PDF wird dein Projekt mit echtem LaTeX übersetzt. Dazu gehen
               alle Projektdateien (Text, Literatur, Bilder) an den externen Dienst{" "}
-              <strong>{PDF_SERVICE.name}</strong>, der das PDF zurückschickt. Der Dienst gehört nicht
-              zu dieser App; wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist hier
-              nicht geprüft. Chatverlauf, Konto und KI-Schlüssel werden nicht übertragen.
+              <strong>{PDF_SERVICE.name}</strong>, der das PDF zurückschickt.{" "}
+              {PDF_SERVICE.location === "eu"
+                ? "Er verarbeitet die Daten in der EU."
+                : "Der Dienst gehört nicht zu dieser App; wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht geprüft."}{" "}
+              Chatverlauf, Konto und KI-Schlüssel werden nicht übertragen.{" "}
+              <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

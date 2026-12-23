@@ -14,25 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      ai_usage: {
-        Row: {
-          day: string
-          requests: number
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          day?: string
-          requests?: number
-          user_id?: string
-        }
-        Update: {
-          day?: string
-          requests?: number
-          user_id?: string
-        }
-        Relationships: []
-      }
       invite_emails: {
         Row: {
           email: string
@@ -381,7 +362,6 @@ export type Database = {
         Args: { p_project: string; p_state: Json }
         Returns: undefined
       }
-      claim_ai_request: { Args: Record<PropertyKey, never>; Returns: number }
       commentable_project_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]

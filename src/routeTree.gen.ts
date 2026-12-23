@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DatenschutzRouteImport } from './routes/datenschutz'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as UmzugRouteImport } from './routes/umzug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DatenschutzRoute = DatenschutzRouteImport.update({
+  id: '/datenschutz',
+  path: '/datenschutz',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -31,30 +37,34 @@ const UmzugRoute = UmzugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/datenschutz': typeof DatenschutzRoute
   '/reset-password': typeof ResetPasswordRoute
   '/umzug': typeof UmzugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/datenschutz': typeof DatenschutzRoute
   '/reset-password': typeof ResetPasswordRoute
   '/umzug': typeof UmzugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/datenschutz': typeof DatenschutzRoute
   '/reset-password': typeof ResetPasswordRoute
   '/umzug': typeof UmzugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/reset-password' | '/umzug'
+  fullPaths: '/' | '/datenschutz' | '/reset-password' | '/umzug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/reset-password' | '/umzug'
-  id: '__root__' | '/' | '/reset-password' | '/umzug'
+  to: '/' | '/datenschutz' | '/reset-password' | '/umzug'
+  id: '__root__' | '/' | '/datenschutz' | '/reset-password' | '/umzug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DatenschutzRoute: typeof DatenschutzRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   UmzugRoute: typeof UmzugRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/datenschutz': {
+      id: '/datenschutz'
+      path: '/datenschutz'
+      fullPath: '/datenschutz'
+      preLoaderRoute: typeof DatenschutzRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DatenschutzRoute: DatenschutzRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   UmzugRoute: UmzugRoute,
 }

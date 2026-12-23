@@ -176,7 +176,7 @@ export function ChatPane(p: {
           <strong>Wissenschaftlicher Assistent</strong>
           <span className="beta-label">KI</span>
         </div>
-        <button className="icon-button" aria-label="KI-Chat minimieren" onClick={p.onCollapse}>
+        <button className="icon-button" aria-label="KI-Chat einklappen" onClick={p.onCollapse}>
           <Minus size={15} />
         </button>
       </div>

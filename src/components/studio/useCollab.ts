@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -22,7 +23,7 @@ export type CollabSignal = (event: "presence" | "comment" | "suggestion", payloa
 
 const CURSOR_PAUSE = 300;
 const HEARTBEAT = 20_000;
-const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+const message = (error: unknown, fallback: string) => readableError(error, fallback);
 
 /**
  * Everything people do together in an open cloud project besides saving: who is here and where

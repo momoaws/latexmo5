@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
   ChevronDown,
@@ -30,6 +31,8 @@ import {
   type LiteratureSource,
 } from "@/services/citations";
 import type { Message } from "@/services/gemini";
+import { searchFiles } from "@/services/search";
+import { readableError } from "@/lib/readable-error";
 export function StudioLogo({ small = false }: { small?: boolean }) {
   return (
     <span className={small ? "studio-logo small" : "studio-logo"}>
@@ -58,7 +61,7 @@ export function Sidebar(p: {
   active: string;
   onFile: (name: string) => void;
   outline: OutlineItem[];
-  onJump: (item: OutlineItem) => void;
+  onJump: (place: { file: string; line: number }) => void;
   onSettings: () => void;
   onCollapse: () => void;
   onShare: () => void;
@@ -71,9 +74,22 @@ export function Sidebar(p: {
   onDeleteImage: (name: string) => void;
   messages: Message[];
   literatureQuery: string;
+  /** Counts the requests (shortcut) to search in all files. */
+  searchRequest: number;
+  /** True while the open project is synced with the cloud. */
+  inCloud: boolean;
 }) {
   const [filter, setFilter] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(p.searchRequest > 0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!p.searchRequest) return;
+    setSearchOpen(true);
+    searchInput.current?.focus();
+    searchInput.current?.select();
+  }, [p.searchRequest]);
+  const searched = useDeferredValue(searchOpen ? filter : "");
+  const found = useMemo(() => searchFiles(p.files, searched), [p.files, searched]);
   const [query, setQuery] = useState(p.literatureQuery);
   const [results, setResults] = useState<LiteratureResult[]>([]);
   const [busy, setBusy] = useState(false);
@@ -113,15 +129,19 @@ export function Sidebar(p: {
             : "Die Zotero-Bibliothek enthält keine Einträge.",
       );
     } catch (e) {
-      setZoteroNote(e instanceof Error ? e.message : "Zotero-Import fehlgeschlagen.");
+      setZoteroNote(readableError(e, "Zotero-Import fehlgeschlagen."));
     } finally {
       setZoteroBusy(false);
     }
   };
-  const [folderOpen, setFolderOpen] = useState(true);
+  const [closedFolders, setClosedFolders] = useState<string[]>([]);
   const imageInput = useRef<HTMLInputElement>(null);
-  const matches = (name: string) => name.toLowerCase().includes(filter.toLowerCase());
+  const matches = (name: string) =>
+    !searchOpen || name.toLowerCase().includes(filter.trim().toLowerCase());
   const sources = Object.keys(p.files).filter((name) => !isImageFile(name));
+  const folders = [
+    ...new Set(sources.filter((f) => f.includes("/")).map((f) => f.slice(0, f.lastIndexOf("/")))),
+  ].sort();
   const images = Object.keys(p.files).filter(isImageFile);
   const search = async () => {
     if (!query.trim()) return;
@@ -130,7 +150,7 @@ export function Sidebar(p: {
     try {
       setResults(await searchLiterature(query, source));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Suche fehlgeschlagen.");
+      setError(readableError(e, "Suche fehlgeschlagen."));
     } finally {
       setBusy(false);
     }
@@ -176,8 +196,13 @@ export function Sidebar(p: {
           <>
             <button
               className="icon-button"
-              aria-label="Dateien durchsuchen"
-              onClick={() => setSearchOpen(!searchOpen)}
+              aria-label="In allen Dateien suchen"
+              title="In allen Dateien suchen (⌘⇧F · Strg+Umschalt+F)"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                setSearchOpen(!searchOpen);
+                setFilter("");
+              }}
             >
               <Search size={13} />
             </button>
@@ -212,9 +237,16 @@ export function Sidebar(p: {
           <>
             {searchOpen && (
               <input
+                ref={searchInput}
+                autoFocus
                 className="field file-search"
-                aria-label="Dateien filtern"
-                placeholder="Datei suchen …"
+                aria-label="In allen Dateien suchen"
+                placeholder="Text oder Dateiname …"
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  setSearchOpen(false);
+                  setFilter("");
+                }}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
@@ -233,17 +265,29 @@ export function Sidebar(p: {
                     {p.active === name && <span className="active-file-dot" />}
                   </button>
                 ))}
-              {sources.some((f) => f.includes("/")) && (
-                <>
-                  <button className="tree-folder" onClick={() => setFolderOpen(!folderOpen)}>
-                    {folderOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                    <Folder size={14} />
-                    chapters
-                  </button>
-                  {folderOpen &&
-                    sources
-                      .filter((f) => f.includes("/") && matches(f))
-                      .map((name) => (
+              {folders.map((folder) => {
+                const inside = sources.filter(
+                  (f) => f.slice(0, Math.max(0, f.lastIndexOf("/"))) === folder && matches(f),
+                );
+                const open = !closedFolders.includes(folder);
+                if (!inside.length) return null;
+                return (
+                  <Fragment key={folder}>
+                    <button
+                      className="tree-folder"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setClosedFolders((list) =>
+                          open ? [...list, folder] : list.filter((name) => name !== folder),
+                        )
+                      }
+                    >
+                      {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                      <Folder size={14} />
+                      {folder}
+                    </button>
+                    {open &&
+                      inside.map((name) => (
                         <button
                           key={name}
                           className={`tree-file nested ${p.active === name ? "active" : ""}`}
@@ -253,8 +297,9 @@ export function Sidebar(p: {
                           <span>{name.split("/").pop()}</span>
                         </button>
                       ))}
-                </>
-              )}
+                  </Fragment>
+                );
+              })}
               {images.filter(matches).map((name) => (
                 <div className="tree-image" key={name}>
                   {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
@@ -277,7 +322,7 @@ export function Sidebar(p: {
                   </button>
                 </div>
               ))}
-              {images.length === 0 && (
+              {images.length === 0 && !filter && (
                 <button
                   className="tree-placeholder"
                   title="Bild hochladen (PNG, JPG, SVG, WebP)"
@@ -288,6 +333,34 @@ export function Sidebar(p: {
                 </button>
               )}
             </div>
+            {searched.trim().length > 1 && (
+              <div className="search-results">
+                <p className="search-summary" role="status">
+                  {found.total
+                    ? `${found.total} Treffer in ${found.files} ${found.files === 1 ? "Datei" : "Dateien"}${
+                        found.total > found.hits.length ? `, die ersten ${found.hits.length} werden gezeigt` : ""
+                      }`
+                    : "Kein Treffer im Text."}
+                </p>
+                {found.hits.map((hit, index) => (
+                  <Fragment key={index}>
+                    {found.hits[index - 1]?.file !== hit.file && (
+                      <p className="search-file" title={hit.file}>
+                        {hit.file}
+                      </p>
+                    )}
+                    <button className="search-hit" onClick={() => p.onJump(hit)}>
+                      <span>{hit.line}</span>
+                      <code>
+                        {hit.before}
+                        <mark>{hit.match}</mark>
+                        {hit.after}
+                      </code>
+                    </button>
+                  </Fragment>
+                ))}
+              </div>
+            )}
           </>
         )}
         {p.tab === "Chats" && (
@@ -470,10 +543,12 @@ export function Sidebar(p: {
       <div className="sidebar-bottom">
         <span className="local-badge">
           <span className="online-dot" />
-          Lokales Projekt
+          {p.inCloud ? "Cloud-Projekt" : "Lokales Projekt"}
         </span>
-        <ShieldCheck size={13} />
-        <span className="user-avatar">AW</span>
+        <Link to="/datenschutz" className="privacy-link">
+          <ShieldCheck size={13} />
+          Datenschutz
+        </Link>
       </div>
     </aside>
   );

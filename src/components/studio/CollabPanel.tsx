@@ -13,6 +13,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -449,9 +450,7 @@ function Versions(p: {
       .then(setList)
       .catch((error: unknown) => {
         setList([]);
-        toast.error(
-          error instanceof Error ? error.message : "Versionen konnten nicht geladen werden.",
-        );
+        toast.error(readableError(error, "Versionen konnten nicht geladen werden."));
       });
   useEffect(() => {
     setSelected(null);
@@ -463,7 +462,7 @@ function Versions(p: {
     try {
       await action();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Das hat nicht geklappt.");
+      toast.error(readableError(error, "Das hat nicht geklappt."));
     } finally {
       setBusy(false);
     }

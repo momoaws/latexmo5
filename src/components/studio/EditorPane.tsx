@@ -8,7 +8,8 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
-import { Prec } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
+import { EDITOR_PHRASES } from "./editor-phrases";
 import { EditorView, keymap } from "@codemirror/view";
 import type { EditorView as View } from "@codemirror/view";
 import {
@@ -207,6 +208,7 @@ export function EditorPane(p: EditorProps) {
     };
     return [
       latex({ enableAutocomplete: false, fileName: p.file }),
+      EditorState.phrases.of(EDITOR_PHRASES),
       live ? liveText(live.doc, p.file, live.original) : [],
       remoteMarks,
       autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
@@ -348,7 +350,7 @@ export function EditorPane(p: EditorProps) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="tools-button">
-                Tools <ChevronDown size={12} />
+                Werkzeuge <ChevronDown size={12} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
@@ -384,7 +386,7 @@ export function EditorPane(p: EditorProps) {
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => p.onTool("export")}>
                 <Download />
-                Zero-Lock-In ZIP exportieren
+                Projekt als ZIP exportieren
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

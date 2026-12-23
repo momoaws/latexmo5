@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   Check,
   ChevronDown,
@@ -33,6 +34,7 @@ import {
   fetchModels,
   type ProviderId,
 } from "@/services/ai";
+import { readableError } from "@/lib/readable-error";
 import type { AiConfig } from "@/services/workspace-storage";
 import { checkSource, scanCitations, verifyDoi, type SourceCheck } from "@/services/citations";
 import { parseBib } from "@/services/bibliography";
@@ -74,7 +76,7 @@ export function StudioDialogs(p: {
       } catch (e) {
         result = {
           status: "nicht prüfbar",
-          detail: e instanceof Error ? e.message : "Prüfung momentan nicht möglich.",
+          detail: readableError(e, "Prüfung momentan nicht möglich."),
         };
       }
       setChecks((prev) => ({ ...prev, [entry.key]: result }));
@@ -125,7 +127,7 @@ export function StudioDialogs(p: {
       if (!available.length)
         setError("Keine unterstützten Modelle gefunden. Eigene Modell-ID eingeben.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Verbindung fehlgeschlagen.");
+      setError(readableError(e, "Verbindung fehlgeschlagen."));
     } finally {
       setLoading(false);
     }
@@ -139,14 +141,14 @@ export function StudioDialogs(p: {
     newfile: "Neue Datei",
     firewall: "Zitations-Firewall",
     conference: "Konferenz-Konverter",
-    layout: "Layout-Check",
+    layout: "Layout prüfen",
     templates: "Vorlagen für deutsche Hochschulen",
   };
   const descriptions: Record<string, string> = {
     settings:
       "Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext.",
-    share: "Nimm alle Quellen und Review-Notizen mit — ohne Lock-in.",
-    export: "Alle LaTeX-Dateien, Literatur und Review-Notizen als portables ZIP.",
+    share: "Nimm alle Quellen und KI-Notizen mit – ohne Bindung an diese App.",
+    export: "Alle LaTeX-Dateien, Literatur und KI-Notizen in einer ZIP-Datei.",
     newfile: "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.",
     firewall: "Deterministische Quellenprüfung über alle LaTeX-Dateien.",
     conference:
@@ -264,7 +266,7 @@ export function StudioDialogs(p: {
             <div className="privacy-note">
               <ShieldCheck size={17} />
               <div>
-                <strong>BYOK · Schlüssel nur in diesem Browser</strong>
+                <strong>Eigener Schlüssel · nur in diesem Browser</strong>
                 <p>
                   Der Schlüssel wird nur lokal in diesem Browser gespeichert und nie in die Cloud
                   übertragen – auch nicht, wenn du angemeldet bist. „Verbindung entfernen“ löscht
@@ -273,8 +275,8 @@ export function StudioDialogs(p: {
                   {" "}{current.company} übertragen.
                 </p>
                 <p>
-                  EU-Verarbeitung und Zero-Data-Retention sind nicht verifiziert und werden hier
-                  nicht zugesichert.
+                  Eine Verarbeitung in der EU wird nicht zugesichert.{" "}
+                  <Link to="/datenschutz">Was mit deinen Daten passiert, je Anbieter</Link>
                 </p>
               </div>
             </div>
@@ -394,7 +396,7 @@ export function StudioDialogs(p: {
                 className="field"
                 autoFocus
                 aria-label="Neuer Dateiname"
-                placeholder="chapters/diskussion.tex"
+                placeholder="kapitel/diskussion.tex"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -588,10 +590,10 @@ export function StudioDialogs(p: {
                     {f === "IEEE"
                       ? "Technik & Informatik"
                       : f === "NeurIPS"
-                        ? "Machine Learning"
+                        ? "Maschinelles Lernen"
                         : f === "APA"
                           ? "Psychologie & Sozialforschung"
-                          : "Computer Science"}
+                          : "Informatik"}
                   </span>
                 </button>
               ))}
