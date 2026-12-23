@@ -2,16 +2,31 @@ const N_COMMANDS =
   "n(?:abla|atural|earrow|eg|eq|e|ewcommand|ewline|ewpage|exists|i|ocite|oindent|olimits|onumber|ormalsize|ot|otin|u|ode)(?![a-zA-Z])";
 const N_COMMAND = new RegExp(`^${N_COMMANDS}`);
 
+/** What follows a quotation mark that really ends a string: the next entry, or the end of a list. */
+const AFTER_STRING = /^\s*(?:$|,\s*["{[]|[)\s]*[}\]]\s*(?:$|[,}\]]))/;
+
 /**
- * JSON as a model meant it: LaTeX commands whose backslash was not doubled, and line breaks that
- * stand in a string as they are.
+ * JSON as a model meant it: LaTeX commands whose backslash was not doubled, line breaks that
+ * stand in a string as they are, and quotation marks inside a text, as in „Gruppe".
  */
 function repair(json: string): string {
   let result = "";
   let quoted = false;
+  let opened = 0;
   for (let i = 0; i < json.length; i++) {
     const c = json[i] ?? "";
-    if (c === '"') quoted = !quoted;
+    if (c === '"') {
+      const rest = json.slice(i + 1);
+      const name = /^\s*:/.test(rest) && /^\w+$/.test(json.slice(opened, i));
+      if (quoted && !name && !AFTER_STRING.test(rest)) {
+        result += '\\"';
+        continue;
+      }
+      quoted = !quoted;
+      opened = i + 1;
+    }
+    // Some close an edit with ")}".
+    if (!quoted && c === ")") continue;
     if (!quoted || c !== "\\") {
       result += quoted && c === "\n" ? "\\n" : quoted && c === "\t" ? "\\t" : quoted && c === "\r" ? "" : c;
       continue;

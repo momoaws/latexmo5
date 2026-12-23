@@ -1116,6 +1116,29 @@ button:not([class]) {
   color: var(--muted-foreground);
   padding-bottom: 8px;
 }
+.image-attachment img,
+.message-image img {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.image-attachment span,
+.message-image span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-image {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  padding-bottom: 6px;
+}
 .image-attachment button {
   background: none;
   border: 0;

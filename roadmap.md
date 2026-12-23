@@ -123,3 +123,8 @@
 - [x] Jede getippte Nachricht wird im Browser zu einem vollständigen Auftrag ergänzt (Art der Aufgabe, Stelle am Cursor, Sprache des Dokuments, verlangte Länge), ohne zusätzliche KI-Anfrage. Der Chat zeigt, was ergänzt wird.
 - [x] Feste Regeln stehen am Anfang jeder Anfrage, damit Groq sie wiederverwenden kann.
 - [ ] Antworten mit und ohne Ergänzung mit einem echten Schlüssel vergleichen (bisher nur mit simulierten Antworten geprüft).
+
+## Bilder aus dem KI-Chat
+
+- [x] Ein angehängtes Bild wird auf Wunsch selbst Teil des Projekts und als Abbildung an der passenden Stelle eingefügt; Formeln, Tabellen und TikZ entstehen nur, wenn danach gefragt wird. Mit echten Antworten von Groq geprüft.
+- [ ] Mehrere Bilder in einer Nachricht.

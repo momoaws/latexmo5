@@ -70,17 +70,27 @@ import {
 } from "@/services/assets";
 import { exampleDiff, starterProject } from "@/services/starter";
 import {
+  AiError,
   applyDiff,
   exactDiff,
   parseAssistant,
   revertDiff,
   type Message,
   type ProposedDiff,
-  type ImageInput,
 } from "@/services/gemini";
 import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai";
 import { buildContext, contextBudget } from "@/services/ai-context";
 import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
+import {
+  IMAGE_TASKS,
+  chatImageName,
+  imageNote,
+  imageWish,
+  meansLastImage,
+  planWithImage,
+  type ChatImage,
+  type ImageWish,
+} from "@/services/chat-image";
 import {
   addSource,
   bibFile,
@@ -162,6 +172,9 @@ type Proposal = {
   placed: boolean;
   content: string;
 };
+
+/** The image that went along with a message, under the name it has or gets in the project. */
+type SentImage = { name: string; file: string; wish: ImageWish };
 
 export default function Workspace() {
   const theme = useTheme();
@@ -838,18 +851,32 @@ export default function Workspace() {
    * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
    * and looks up every source the answer brings in. Returns what the edits make of the project, or null without any.
    */
-  const finish = (history: Message[], content: string): Proposal | null => {
+  const finish = (history: Message[], content: string, image: SentImage | null = null): Proposal | null => {
     const { diffs, sources, text } = parseAssistant(content);
-    const before = working();
-    const plan = planChanges(before, diffs);
+    const now = working();
+    const target = active.endsWith(".tex") ? active : findMainFile(now);
+    const plain = image ? null : planChanges(now, diffs);
+    const plan = image
+      ? planWithImage(now, diffs, { ...image, target })
+      : {
+          before: now,
+          files: plain?.files ?? now,
+          hunks: plain?.hunks ?? [],
+          failed: (plain?.failed ?? []).map((diff) => diffs.indexOf(diff)),
+          used: false,
+        };
+    const { before } = plan;
     const answer: Message = {
       role: "assistant",
       content,
       ...(plan.hunks.length ? { changes: plan.hunks } : {}),
-      ...(plan.failed.length ? { failed: plan.failed.map((diff) => diffs.indexOf(diff)) } : {}),
+      ...(plan.failed.length ? { failed: plan.failed } : {}),
     };
     setMessages([...history, answer]);
     const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
+    // The change waits in the chat, but the image has to be there once it is accepted.
+    if (image && plan.used && !placed && prefs.reviewFirst && now[image.name] === undefined && updateFiles(before))
+      toast.success(t("{0} liegt jetzt bei deinen Dateien", image.name));
     const done = plan.hunks.length === 1 ? t("1 Änderung eingesetzt") : t("{0} Änderungen eingesetzt", plan.hunks.length);
     if (plan.failed.length)
       toast.warning(
@@ -954,10 +981,15 @@ export default function Workspace() {
   };
 
   /** What goes along with a typed message so that the model gets a complete request. */
-  const briefOf = (text: string): Brief => {
+  const briefOf = (text: string, withImage: boolean): Brief => {
     // Nothing is quoted from a file the visitor did not choose for the AI.
     const line = prefs.autoContext || context.includes(active) ? cursorLine() : undefined;
-    return briefFor({ text, files: working(), active, ...(line ? { line } : {}) });
+    const brief = briefFor({ text, files: working(), active, ...(line ? { line } : {}) });
+    const wish = withImage ? imageWish(text) : "open";
+    if (wish === "open") return brief;
+    // The first line names the task, which the words alone would take for writing or drawing.
+    const { label, task } = IMAGE_TASKS[wish];
+    return { ...brief, label, lines: [task, ...brief.lines.slice(1)] };
   };
 
   const contextFor = (
@@ -985,13 +1017,15 @@ export default function Workspace() {
     setDialog(null);
   };
 
+  const lastImage = useRef<{ image: ChatImage; name: string; project: number } | null>(null);
+
   /**
    * Asks the AI; `extra` files join the chosen context. Returns what the answer changes. `typed`
    * marks the visitor's own words, which get a brief; the app's own requests are complete already.
    */
   const send = async (
     text: string,
-    image: ImageInput | null,
+    attached: ChatImage | null,
     extra: string[] = [],
     typed = false,
   ): Promise<Proposal | null> => {
@@ -1000,7 +1034,23 @@ export default function Workspace() {
       setDialog("settings");
       return null;
     }
-    const history: Message[] = [...messages, { role: "user", content: text }];
+    // "Füge es ein" right after a question about an image means that image.
+    const last = lastImage.current;
+    const image =
+      attached ??
+      (last && last.project === opened.current && messages.filter((m) => m.role === "user").at(-1)?.image === last.name && meansLastImage(text)
+        ? last.image
+        : null);
+    const sent: SentImage | null = image && {
+      name: chatImageName(image, working()),
+      file: image.file,
+      wish: imageWish(text),
+    };
+    lastImage.current = image && sent && { image, name: sent.name, project: opened.current };
+    const history: Message[] = [
+      ...messages,
+      { role: "user", content: text, ...(sent ? { image: sent.name } : {}) },
+    ];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
     setMessages(next);
     setBusy(true);
@@ -1015,14 +1065,17 @@ export default function Workspace() {
       frame = 0;
       setMessages([...history, { role: "assistant", content: latest }]);
     };
+    // Only the model sees the brief and the note on the image; the chat keeps the visitor's words.
+    const told = (seen = true): Message[] => {
+      const words = typed ? withBrief(text, briefOf(text, sent !== null)) : text;
+      const note = sent ? imageNote(sent.name, sent.wish, seen) : "";
+      return [...messages, { role: "user", content: words + note }];
+    };
     try {
       const request = {
         mode,
-        // Only the model sees the brief; the chat keeps the visitor's words.
-        messages: typed
-          ? [...messages, { role: "user" as const, content: withBrief(text, briefOf(text)) }]
-          : history,
-        image,
+        messages: told(),
+        image: image?.input ?? null,
         signal: controller.signal,
         onWait: tellWait,
         onToken: (content: string) => {
@@ -1032,11 +1085,18 @@ export default function Workspace() {
       };
       const asked = history.filter((m) => m.role === "user").slice(-2);
       const question = asked.map((m) => m.content).join("\n");
-      await streamWithContext({ ...request, provider, apiKey, model }, (budget) =>
-        contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra),
-      );
+      const context = (budget: number) => contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra);
+      await streamWithContext({ ...request, provider, apiKey, model }, context).catch((error: unknown) => {
+        // A model without eyes can still put the image where the text speaks of it.
+        const blind = error instanceof AiError && [400, 404, 415, 422].includes(error.status);
+        if (!sent || sent.wish !== "insert" || !blind) throw error;
+        return streamWithContext(
+          { ...request, image: null, messages: told(false), provider, apiKey, model },
+          context,
+        );
+      });
       if (frame) window.cancelAnimationFrame(frame);
-      return finishRef.current(history, latest);
+      return finishRef.current(history, latest, sent);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();

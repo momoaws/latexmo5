@@ -16,6 +16,8 @@ export type ProposedDiff = {
 export type Message = {
   role: "user" | "assistant";
   content: string;
+  /** Name in the project of the image sent along. */
+  image?: string;
   /** What the edits of this answer change in the files, place by place. */
   changes?: Hunk[];
   /** Positions of the edits in the answer that did not fit the files. */
@@ -49,7 +51,8 @@ export async function refused(label: string, response: Response, image: boolean)
 }
 export type ImageInput = { mimeType: string; data: string };
 
-const DIFF_KEYS = ["file", "title", "original", "replacement", "reason"];
+/** What an edit needs; models that read images often leave out title and reason. */
+const DIFF_KEYS = ["file", "original", "replacement"];
 
 /** The end of the JSON object starting at `start`, or -1 while it is still incomplete. */
 function objectEnd(text: string, start: number): number {
@@ -125,11 +128,17 @@ export function parseAssistant(text: string): {
       if (typeof data === "object" && data !== null) {
         const d = data as Record<string, unknown>;
         if (DIFF_KEYS.every((k) => typeof d[k] === "string")) {
-          const diff = d as unknown as ProposedDiff;
+          const field = (name: string) => (typeof d[name] === "string" ? d[name] : "");
           diffs.push({
-            ...diff,
-            original: unescapeTwice(diff.original),
-            replacement: plainCharacters(unescapeTwice(diff.replacement)),
+            file: field("file"),
+            title: field("title"),
+            original: unescapeTwice(field("original")),
+            // A straight mark after „ is a command in German documents (babel).
+            replacement: plainCharacters(unescapeTwice(field("replacement"))).replace(
+              /„([^„“”"\n]*)"/g,
+              "„$1“",
+            ),
+            reason: field("reason"),
           });
           return true;
         }
@@ -221,10 +230,33 @@ function nearQuote(source: string, quote: string): string | null {
   return found;
 }
 
+/**
+ * An addition behind words quoted from inside braces, such as only the title of a \section, would
+ * land inside the command. The edit then takes the whole line; null when nothing is wrong.
+ */
+function outsideBraces(source: string, diff: ProposedDiff): ProposedDiff | null {
+  const quote = diff.original.trim();
+  const text = diff.replacement.trim();
+  const at = source.indexOf(quote);
+  if (!quote || quote.includes("\n") || at < 0 || at !== source.lastIndexOf(quote)) return null;
+  if (!text.startsWith(quote) || !/^[ \t]*\n/.test(text.slice(quote.length))) return null;
+  const start = source.lastIndexOf("\n", at) + 1;
+  const end = source.indexOf("\n", at);
+  const line = source.slice(start, end < 0 ? undefined : end);
+  const depth = (part: string) => {
+    const plain = part.replace(/\\[{}]/g, "");
+    return plain.split("{").length - plain.split("}").length;
+  };
+  // A line that leaves braces open itself is no safe place either.
+  if (depth(source.slice(start, at + quote.length)) <= 0 || depth(line) !== 0) return null;
+  return { ...diff, original: line, replacement: line + text.slice(quote.length) };
+}
+
 /** The edit with the passage as it really stands in the file, when the model misquoted it slightly. */
 export function exactDiff(files: Record<string, string>, diff: ProposedDiff): ProposedDiff {
   const source = files[diff.file];
-  if (source === undefined || !diff.original.trim() || source.includes(diff.original.trim())) return diff;
+  if (source === undefined || !diff.original.trim() || source.includes(diff.original.trim()))
+    return (source !== undefined && outsideBraces(source, diff)) || diff;
   const plain = plainCharacters(diff.original.trim());
   if (source.includes(plain)) return { ...diff, original: plain, replacement: diff.replacement.trim() };
   const original = nearQuote(source, diff.original);
