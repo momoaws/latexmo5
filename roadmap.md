@@ -64,5 +64,5 @@
 
 - [x] Ausgewählte Zotero- und Mendeley-Sammlungen gleichen sich automatisch mit der .bib-Datei ab (beim Öffnen, alle 5 Minuten, auf Knopfdruck), mit PDF-Links und Duplikaterkennung.
 - [x] Prüfung der Literaturdatei: zurückgezogene Studien, fehlende Angaben (aus Crossref ergänzbar), Zitierstil APA/IEEE/DIN mit Umstellung, doppelte und ungenutzte Einträge. Crossref und OpenAlex live geprüft.
-- [ ] Abgleich mit einem echten Zotero-Konto und einem echten Mendeley-Konto ausprobieren (bisher nur mit nachgestellten Antworten).
+- [ ] Persönliches Zotero-Konto (Schlüssel, PDFs) und Mendeley-Anmeldung ausprobieren; geprüft ist bisher eine öffentliche Zotero-Bibliothek ohne Schlüssel.
 - [ ] Mendeley-App unter dev.mendeley.com anlegen (Weiterleitung `<Adresse der App>/mendeley.html`) und ihre ID als `VITE_MENDELEY_CLIENT_ID` eintragen; bis dahin trägt jeder Nutzer eine eigene App-ID ein.
