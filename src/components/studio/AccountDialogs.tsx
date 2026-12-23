@@ -38,13 +38,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { resizeAvatar } from "@/services/assets";
 import {
   addShare,
+  changeShareRole,
   authErrorMessage,
   inviteEmail,
   listShares,
   removeShare,
+  sendInvite,
   type CloudProjectMeta,
   type Profile,
   type ProjectShare,
+  type ShareRole,
 } from "@/services/cloud";
 
 export type AccountDialog = "auth" | "projects" | "profile" | "share" | null;
@@ -419,6 +422,29 @@ export function invitationText(
   return `${inviter} lädt dich ein, am LaTeX-Projekt „${title}“ mitzuarbeiten.\n\nÖffne ${link} und melde dich mit der Adresse ${email} an oder registriere dich damit. Das Projekt findest du danach unter „Meine Projekte“.`;
 }
 
+const ROLES: Array<{ value: ShareRole; label: string }> = [
+  { value: "editor", label: "Darf bearbeiten" },
+  { value: "commenter", label: "Nur kommentieren" },
+  { value: "viewer", label: "Nur lesen" },
+];
+
+function RoleSelect(p: { label: string; value: ShareRole; onChange: (role: ShareRole) => void }) {
+  return (
+    <select
+      className="field role-select"
+      aria-label={p.label}
+      value={p.value}
+      onChange={(e) => p.onChange(e.target.value as ShareRole)}
+    >
+      {ROLES.map((role) => (
+        <option key={role.value} value={role.value}>
+          {role.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function ShareForm(p: {
   user: User | null;
   profile: Profile;
@@ -431,6 +457,7 @@ function ShareForm(p: {
 }) {
   const [shares, setShares] = useState<ProjectShare[] | null>(null);
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<ShareRole>("editor");
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
   const { user, projectId } = p;
@@ -498,10 +525,13 @@ function ShareForm(p: {
     setError("");
     setWorking(true);
     try {
-      const share = await addShare(projectId, checked.email);
+      const share = await addShare(projectId, checked.email, role);
       setShares((list) => [...(list ?? []), share]);
       setEmail("");
-      toast.success("Eingeladen. Schicke der Person jetzt die Einladung.");
+      // Until a sender domain is set up the server says "off" and the invitation is sent by hand.
+      const mail = await sendInvite(share.id).catch(() => "off" as const);
+      if (mail === "sent") toast.success(`Eingeladen. Die E-Mail an ${share.email} ist unterwegs.`);
+      else toast.success("Eingeladen. Schicke der Person jetzt die Einladung.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Einladen fehlgeschlagen.");
     } finally {
@@ -528,6 +558,7 @@ function ShareForm(p: {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@beispiel.de"
           />
+          <RoleSelect label="Zugriff der Person" value={role} onChange={setRole} />
           <button className="primary-button" disabled={working || !email.trim()}>
             {working ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}
             Einladen
@@ -551,8 +582,28 @@ function ShareForm(p: {
         {shares?.map((share) => (
           <li key={share.id}>
             <span className="share-email">{share.email}</span>
+            {!p.owner && (
+              <span className="share-role">
+                {ROLES.find((item) => item.value === share.role)?.label}
+              </span>
+            )}
             {p.owner && (
               <>
+                <RoleSelect
+                  label={`Zugriff von ${share.email}`}
+                  value={share.role}
+                  onChange={(next) =>
+                    void changeShareRole(share.id, next)
+                      .then(() =>
+                        setShares((list) =>
+                          (list ?? []).map((s) => (s.id === share.id ? { ...s, role: next } : s)),
+                        ),
+                      )
+                      .catch((e: unknown) =>
+                        setError(e instanceof Error ? e.message : "Zugriff ändern fehlgeschlagen."),
+                      )
+                  }
+                />
                 <button
                   className="icon-button"
                   aria-label={`Einladung für ${share.email} kopieren`}
@@ -599,8 +650,8 @@ function ShareForm(p: {
       </ul>
       <p className="field-hint">
         Eingeladene melden sich mit genau dieser E-Mail-Adresse an oder registrieren sich damit.
-        Danach finden sie das Projekt unter „Meine Projekte“ und eure Änderungen werden
-        zusammengeführt.
+        Danach finden sie das Projekt unter „Meine Projekte“. Wer kommentieren darf, kann auch
+        Änderungen vorschlagen, über die du entscheidest.
       </p>
     </>
   );

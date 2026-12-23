@@ -1,8 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, CornerDownRight, History, LoaderCircle, MessageSquare, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
+import {
+  Check,
+  CornerDownRight,
+  History,
+  LoaderCircle,
+  MessageSquare,
+  PencilLine,
+  RotateCcw,
+  Save,
+  Sparkles,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { locateComment, threads, type ProjectComment } from "@/services/comments";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { locateComment, threads, type ProjectComment, type Thread } from "@/services/comments";
+import type { ProposedDiff } from "@/services/gemini";
+import type { PlacedSuggestion } from "@/services/suggestions";
 import {
   diffLines,
   listVersions,
@@ -13,11 +34,127 @@ import {
   type VersionMeta,
 } from "@/services/versions";
 
-export type CollabView = "comments" | "versions" | null;
+export type CollabView = "comments" | "suggestions" | "versions" | null;
 export type CommentDraft = { file: string; line: number; quote: string };
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** Old text struck through in red, new text in green. */
+function Change(p: { original: string; replacement: string }) {
+  return (
+    <p className="change-text">
+      {p.original && <del>{p.original}</del>}
+      {p.replacement && <ins>{p.replacement}</ins>}
+    </p>
+  );
+}
+
+function Suggestions(p: {
+  suggestions: PlacedSuggestion[];
+  files: Record<string, string>;
+  userId: string;
+  owner: boolean;
+  canEdit: boolean;
+  onDecide: (item: PlacedSuggestion, accept: boolean) => Promise<void>;
+  onWithdraw: (id: string) => Promise<void>;
+  onJump: (file: string, line: number) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    await action();
+    setBusy(false);
+  };
+  const fitting = p.suggestions.filter((item) => item.at);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+      <p className="field-hint">
+        {p.canEdit
+          ? "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen."
+          : "Was du im Editor änderst, wird erst mit „einreichen“ für die anderen sichtbar. Wer bearbeiten darf, entscheidet darüber."}
+      </p>
+      {p.canEdit && fitting.length > 1 && (
+        <button
+          className="secondary-button self-start"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              for (const item of fitting) await p.onDecide(item, true);
+            })
+          }
+        >
+          <Check size={13} />
+          Alle {fitting.length} annehmen
+        </button>
+      )}
+      {!p.suggestions.length && <p className="text-muted-foreground">Keine offenen Vorschläge.</p>}
+      {p.suggestions.map((item) => {
+        const line = item.at
+          ? (p.files[item.file] ?? "").slice(0, item.at.from).split("\n").length
+          : null;
+        return (
+          <article key={item.id} className="rounded-md border border-border bg-card p-3">
+            <button
+              className="mb-1 block w-full truncate text-left text-[11px] text-muted-foreground hover:text-foreground"
+              title="Zur Stelle springen"
+              disabled={!line}
+              onClick={() => line && p.onJump(item.file, line)}
+            >
+              <strong className="text-foreground">{item.author_name}</strong> ·{" "}
+              {when(item.created_at)} · {item.file}
+              {line ? ` · Zeile ${line}` : ""}
+            </button>
+            <Change original={item.original} replacement={item.replacement} />
+            {!item.at && (
+              <p className="field-hint">
+                Diese Stelle wurde inzwischen geändert. Der Vorschlag lässt sich nicht mehr
+                automatisch übernehmen.
+              </p>
+            )}
+            <div className="mt-2 flex gap-3">
+              {p.canEdit && (
+                <>
+                  <button
+                    className="text-button"
+                    disabled={busy || !item.at}
+                    onClick={() => void run(() => p.onDecide(item, true))}
+                  >
+                    <Check size={12} />
+                    Annehmen
+                  </button>
+                  <button
+                    className="text-button"
+                    disabled={busy}
+                    onClick={() => void run(() => p.onDecide(item, false))}
+                  >
+                    <X size={12} />
+                    Ablehnen
+                  </button>
+                </>
+              )}
+              {!p.canEdit && item.author_id === p.userId && (
+                <button
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => void run(() => p.onWithdraw(item.id))}
+                >
+                  <Undo2 size={12} />
+                  Zurückziehen
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
 
 function Comments(p: {
   comments: ProjectComment[];
@@ -26,11 +163,24 @@ function Comments(p: {
   owner: boolean;
   draft: CommentDraft | null;
   onDraftDone: () => void;
-  onAdd: (input: { body: string; file: string; line: number; quote: string } | { body: string; parentId: string }) => Promise<boolean>;
+  onAdd: (
+    input:
+      | { body: string; file: string; line: number; quote: string }
+      | { body: string; parentId: string },
+  ) => Promise<boolean>;
   onResolve: (id: string, resolved: boolean) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
   onJump: (file: string, line: number) => void;
+  canEdit: boolean;
+  canComment: boolean;
+  suggesting: boolean;
+  onSolve?: ((thread: Thread) => Promise<ProposedDiff[] | null>) | undefined;
+  onRevert: (diff: ProposedDiff) => boolean;
 }) {
+  const [solving, setSolving] = useState<string | null>(null);
+  const [solved, setSolved] = useState<Record<string, ProposedDiff[]>>({});
+  const forget = (id: string) =>
+    setSolved((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)));
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [reply, setReply] = useState("");
@@ -90,18 +240,25 @@ function Comments(p: {
         </form>
       ) : (
         <p className="field-hint">
-          Text im Editor markieren und „Kommentieren“ wählen. Der Kommentar bleibt an seiner Stelle,
-          auch wenn darüber Zeilen dazukommen.
+          {p.canComment
+            ? "Text im Editor markieren und „Kommentieren“ wählen. Der Kommentar bleibt an seiner Stelle, auch wenn darüber Zeilen dazukommen."
+            : "Du kannst Kommentare lesen, aber keine schreiben."}
         </p>
       )}
       {all.length > open.length && (
         <button className="text-button self-start" onClick={() => setShowResolved(!showResolved)}>
-          {showResolved ? "Erledigte ausblenden" : `Erledigte einblenden (${all.length - open.length})`}
+          {showResolved
+            ? "Erledigte ausblenden"
+            : `Erledigte einblenden (${all.length - open.length})`}
         </button>
       )}
-      {!shown.length && !p.draft && <p className="text-muted-foreground">Noch keine offenen Kommentare.</p>}
+      {!shown.length && !p.draft && (
+        <p className="text-muted-foreground">Noch keine offenen Kommentare.</p>
+      )}
       {shown.map((thread) => {
         const line = locateComment(p.files[thread.file] ?? "", thread.line, thread.quote);
+        const changes = solved[thread.id];
+        const canResolve = p.canEdit || (p.canComment && thread.author_id === p.userId);
         return (
           <article
             key={thread.id}
@@ -116,11 +273,17 @@ function Comments(p: {
               {thread.quote ? ` · „${thread.quote}“` : ""}
             </button>
             {[thread, ...thread.replies].map((item, index) => (
-              <div key={item.id} className={index ? "mt-2 flex gap-2 border-t border-border pt-2" : "flex gap-2"}>
-                {index > 0 && <CornerDownRight size={12} className="mt-1 shrink-0 text-muted-foreground" />}
+              <div
+                key={item.id}
+                className={index ? "mt-2 flex gap-2 border-t border-border pt-2" : "flex gap-2"}
+              >
+                {index > 0 && (
+                  <CornerDownRight size={12} className="mt-1 shrink-0 text-muted-foreground" />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] text-muted-foreground">
-                    <strong className="text-foreground">{item.author_name}</strong> · {when(item.created_at)}
+                    <strong className="text-foreground">{item.author_name}</strong> ·{" "}
+                    {when(item.created_at)}
                   </p>
                   <p className="whitespace-pre-wrap break-words">{item.body}</p>
                 </div>
@@ -136,6 +299,47 @@ function Comments(p: {
                 )}
               </div>
             ))}
+            {changes && (
+              <div className="solved-comment">
+                <p className="text-[11px] text-muted-foreground">
+                  {p.suggesting
+                    ? "Die KI hat das in deinen Vorschlag eingearbeitet:"
+                    : "Die KI hat das in den Text eingearbeitet:"}
+                </p>
+                {changes.map((diff, index) => (
+                  <Change key={index} original={diff.original} replacement={diff.replacement} />
+                ))}
+                <div className="mt-2 flex gap-3">
+                  {canResolve && !p.suggesting && (
+                    <button
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          () => p.onResolve(thread.id, true),
+                          () => forget(thread.id),
+                        )
+                      }
+                    >
+                      <Check size={12} />
+                      Passt, erledigt
+                    </button>
+                  )}
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      const left = [...changes].reverse().filter((diff) => !p.onRevert(diff));
+                      if (left.length)
+                        setSolved((all) => ({ ...all, [thread.id]: left.reverse() }));
+                      else forget(thread.id);
+                    }}
+                  >
+                    <Undo2 size={12} />
+                    Rückgängig
+                  </button>
+                </div>
+              </div>
+            )}
             {replyTo === thread.id ? (
               <form
                 className="mt-2"
@@ -159,7 +363,11 @@ function Comments(p: {
                   onChange={(e) => setReply(e.target.value)}
                 />
                 <div className="dialog-actions">
-                  <button type="button" className="secondary-button" onClick={() => setReplyTo(null)}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setReplyTo(null)}
+                  >
                     Abbrechen
                   </button>
                   <button className="primary-button" disabled={busy || !reply.trim()}>
@@ -168,24 +376,49 @@ function Comments(p: {
                 </div>
               </form>
             ) : (
-              <div className="mt-2 flex gap-3">
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    setReplyTo(thread.id);
-                    setReply("");
-                  }}
-                >
-                  Antworten
-                </button>
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => void run(() => p.onResolve(thread.id, !thread.resolved_at))}
-                >
-                  {thread.resolved_at ? <Undo2 size={12} /> : <Check size={12} />}
-                  {thread.resolved_at ? "Wieder öffnen" : "Erledigt"}
-                </button>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {p.onSolve && p.canComment && !thread.resolved_at && !changes && (
+                  <button
+                    className="text-button"
+                    title="Die KI arbeitet die Anmerkung in den Text ein. Dafür gehen der Kommentar und die Datei an deinen KI-Anbieter."
+                    disabled={solving !== null}
+                    onClick={() => {
+                      setSolving(thread.id);
+                      void p.onSolve?.(thread).then((done) => {
+                        setSolving(null);
+                        if (done) setSolved((all) => ({ ...all, [thread.id]: done }));
+                      });
+                    }}
+                  >
+                    {solving === thread.id ? (
+                      <LoaderCircle size={12} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={12} />
+                    )}
+                    {solving === thread.id ? "Wird umgesetzt …" : "Kommentar umsetzen"}
+                  </button>
+                )}
+                {p.canComment && (
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setReplyTo(thread.id);
+                      setReply("");
+                    }}
+                  >
+                    Antworten
+                  </button>
+                )}
+                {canResolve && (
+                  <button
+                    className="text-button"
+                    disabled={busy}
+                    onClick={() => void run(() => p.onResolve(thread.id, !thread.resolved_at))}
+                  >
+                    {thread.resolved_at ? <Undo2 size={12} /> : <Check size={12} />}
+                    {thread.resolved_at ? "Wieder öffnen" : "Erledigt"}
+                  </button>
+                )}
               </div>
             )}
           </article>
@@ -199,19 +432,26 @@ function Versions(p: {
   projectId: string;
   title: string;
   files: Record<string, string>;
+  canEdit: boolean;
+  canRestore: boolean;
   onRestore: (files: Record<string, string>) => void;
 }) {
   const [list, setList] = useState<VersionMeta[] | null>(null);
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<{ meta: VersionMeta; files: Record<string, string> } | null>(null);
+  const [selected, setSelected] = useState<{
+    meta: VersionMeta;
+    files: Record<string, string>;
+  } | null>(null);
   const [file, setFile] = useState("");
   const load = () =>
     listVersions(p.projectId)
       .then(setList)
       .catch((error: unknown) => {
         setList([]);
-        toast.error(error instanceof Error ? error.message : "Versionen konnten nicht geladen werden.");
+        toast.error(
+          error instanceof Error ? error.message : "Versionen konnten nicht geladen werden.",
+        );
       });
   useEffect(() => {
     setSelected(null);
@@ -234,7 +474,9 @@ function Versions(p: {
     const names = [...new Set([...Object.keys(selected.files), ...Object.keys(current)])].sort();
     const changed = names.filter((name) => (selected.files[name] ?? "") !== (current[name] ?? ""));
     const shownFile = changed.includes(file) ? file : (changed[0] ?? "");
-    const lines = shownFile ? diffLines(selected.files[shownFile] ?? "", current[shownFile] ?? "") : [];
+    const lines = shownFile
+      ? diffLines(selected.files[shownFile] ?? "", current[shownFile] ?? "")
+      : [];
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
         <button className="text-button self-start" onClick={() => setSelected(null)}>
@@ -268,7 +510,13 @@ function Versions(p: {
               {lines.map((line, index) => (
                 <div
                   key={index}
-                  className={line.type === "add" ? "added" : line.type === "del" ? "removed" : "text-muted-foreground"}
+                  className={
+                    line.type === "add"
+                      ? "added"
+                      : line.type === "del"
+                        ? "removed"
+                        : "text-muted-foreground"
+                  }
                 >
                   {line.type === "add" ? "+ " : line.type === "del" ? "− " : "  "}
                   {line.text || " "}
@@ -281,7 +529,7 @@ function Versions(p: {
         )}
         <button
           className="primary-button full-width"
-          disabled={busy || !changed.length}
+          disabled={busy || !changed.length || !p.canRestore}
           onClick={() =>
             void run(async () => {
               const restored = await restoreVersion({
@@ -300,41 +548,50 @@ function Versions(p: {
           {busy ? <LoaderCircle size={14} className="animate-spin" /> : <RotateCcw size={14} />}
           Diese Version wiederherstellen
         </button>
-        <p className="field-hint">Vorher wird der aktuelle Stand automatisch gesichert. Bilder bleiben unverändert.</p>
+        <p className="field-hint">
+          Vorher wird der aktuelle Stand automatisch gesichert. Bilder bleiben unverändert.
+        </p>
       </div>
     );
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
-            await saveVersion(p.projectId, p.title, p.files, label.trim() || "Gesicherte Version");
-            setLabel("");
-            toast.success("Version gesichert");
-            await load();
-          });
-        }}
-      >
-        <input
-          className="field min-w-0 flex-1"
-          aria-label="Name der Version"
-          placeholder="Name, z. B. „Vor Einreichung“"
-          maxLength={80}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-        />
-        <button className="primary-button shrink-0" disabled={busy}>
-          <Save size={13} />
-          Version sichern
-        </button>
-      </form>
+      {p.canEdit && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await saveVersion(
+                p.projectId,
+                p.title,
+                p.files,
+                label.trim() || "Gesicherte Version",
+              );
+              setLabel("");
+              toast.success("Version gesichert");
+              await load();
+            });
+          }}
+        >
+          <input
+            className="field min-w-0 flex-1"
+            aria-label="Name der Version"
+            placeholder="Name, z. B. „Vor Einreichung“"
+            maxLength={80}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+          <button className="primary-button shrink-0" disabled={busy}>
+            <Save size={13} />
+            Version sichern
+          </button>
+        </form>
+      )}
       <p className="field-hint">
-        Während du schreibst, entsteht automatisch höchstens alle 10 Minuten ein Stand. Die letzten 50
-        automatischen Stände bleiben, benannte Versionen immer.
+        Während du schreibst, entsteht automatisch höchstens alle 10 Minuten ein Stand. Die letzten
+        50 automatischen Stände bleiben, benannte Versionen immer.
       </p>
       {list === null && <LoaderCircle size={16} className="animate-spin" />}
       {list?.length === 0 && <p className="text-muted-foreground">Noch keine Versionen.</p>}
@@ -375,24 +632,56 @@ export function CollabPanel(p: {
   onDelete: (id: string) => Promise<boolean>;
   onJump: (file: string, line: number) => void;
   onRestore: (files: Record<string, string>) => void;
+  canEdit: boolean;
+  canComment: boolean;
+  canRestore: boolean;
+  suggesting: boolean;
+  suggestions: PlacedSuggestion[];
+  onDecide: React.ComponentProps<typeof Suggestions>["onDecide"];
+  onWithdraw: (id: string) => Promise<void>;
+  onSolve?: React.ComponentProps<typeof Comments>["onSolve"];
+  onRevert: (diff: ProposedDiff) => boolean;
 }) {
   return (
     <Sheet open={Boolean(p.view && p.projectId)} onOpenChange={(open) => !open && p.onClose()}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 bg-background p-0 text-xs sm:max-w-md">
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 bg-background p-0 text-xs sm:max-w-md"
+      >
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2 text-sm">
-            {p.view === "versions" ? <History size={15} /> : <MessageSquare size={15} />}
-            {p.view === "versions" ? "Versionsverlauf" : "Kommentare"}
+            {p.view === "versions" ? (
+              <History size={15} />
+            ) : p.view === "suggestions" ? (
+              <PencilLine size={15} />
+            ) : (
+              <MessageSquare size={15} />
+            )}
+            {p.view === "versions"
+              ? "Versionsverlauf"
+              : p.view === "suggestions"
+                ? "Vorgeschlagene Änderungen"
+                : "Kommentare"}
           </SheetTitle>
           <SheetDescription className="text-xs">
             {p.view === "versions"
               ? "Frühere Stände ansehen, vergleichen und zurückholen."
-              : "Am Text diskutieren – sichtbar für alle im Projekt."}
+              : p.view === "suggestions"
+                ? "Einzeln annehmen oder ablehnen."
+                : "Am Text diskutieren – sichtbar für alle im Projekt."}
           </SheetDescription>
         </SheetHeader>
         {p.projectId && p.view === "versions" && (
-          <Versions projectId={p.projectId} title={p.title} files={p.files} onRestore={p.onRestore} />
+          <Versions
+            projectId={p.projectId}
+            title={p.title}
+            files={p.files}
+            canEdit={p.canEdit}
+            canRestore={p.canRestore}
+            onRestore={p.onRestore}
+          />
         )}
+        {p.projectId && p.view === "suggestions" && <Suggestions {...p} />}
         {p.projectId && p.view === "comments" && <Comments {...p} />}
       </SheetContent>
     </Sheet>

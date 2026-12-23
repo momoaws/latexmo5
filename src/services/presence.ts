@@ -1,5 +1,11 @@
+import type { Json } from "@/integrations/supabase/types";
+
 /** Where a person is in the project. `line`/`col` is where the selection started, `to…` the cursor. */
-export type Cursor = { file: string; line: number; col: number; toLine: number; toCol: number };
+export type Cursor = { file: string; line: number; col: number; toLine: number; toCol: number;
+  /** The same two places inside the live document; they stay right while others type. */
+  anchor?: Json;
+  head?: Json;
+};
 export type Peer = Cursor & {
   /** One browser tab. The same person in two tabs is two entries. */
   client: string;
@@ -62,6 +68,7 @@ export function updatePeers(
     col,
     toLine: Math.max(1, count(state["toLine"], line)),
     toCol: count(state["toCol"], col),
+    ...(state["anchor"] && state["head"] ? { anchor: state["anchor"] as Json, head: state["head"] as Json } : {}),
     seen: now,
   };
   return { peers: [...others, peer], hello: state["hello"] === true };

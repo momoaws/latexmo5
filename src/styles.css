@@ -2757,11 +2757,32 @@ dl.paper-list dd {
 }
 .share-invite {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 6px;
 }
 .share-list li {
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+}
+.role-select {
+  width: auto;
+  font-size: 12px;
+}
+.share-list .role-select {
+  padding: 4px 6px;
+}
+.share-role {
+  padding-right: 9px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .share-invite {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .share-invite input {
+    grid-column: 1 / -1;
+  }
 }
 .share-list a.icon-button {
   display: inline-grid;
@@ -3064,6 +3085,82 @@ dl.paper-list dd {
 .cm-comment-line {
   box-shadow: inset 3px 0 0 var(--warning);
   background: oklch(0.79 0.14 80 / 0.07);
+}
+.cm-suggest-remove {
+  background: oklch(0.63 0.2 25 / 0.18);
+  color: var(--destructive);
+  text-decoration: line-through;
+}
+.cm-suggest-add {
+  background: oklch(0.7 0.15 150 / 0.18);
+  color: var(--success);
+  white-space: pre-wrap;
+}
+.cm-editor .cm-deletedLine,
+.cm-editor .cm-deletedText {
+  background: oklch(0.63 0.2 25 / 0.18);
+  color: var(--destructive);
+  text-decoration: line-through;
+}
+.cm-editor .cm-deletedChunk {
+  background: oklch(0.63 0.2 25 / 0.1);
+}
+.cm-editor .cm-changedLine,
+.cm-editor .cm-insertedLine,
+.cm-editor .cm-inlineChangedLine {
+  background: oklch(0.7 0.15 150 / 0.08);
+}
+.cm-editor .cm-changedText {
+  background: oklch(0.7 0.15 150 / 0.25);
+}
+.change-text {
+  max-height: 180px;
+  margin-top: 4px;
+  overflow: auto;
+  font-family: var(--font-code);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.change-text del {
+  background: oklch(0.63 0.2 25 / 0.16);
+  color: var(--destructive);
+}
+.change-text ins {
+  background: oklch(0.7 0.15 150 / 0.16);
+  color: var(--success);
+  text-decoration: none;
+}
+.solved-comment {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.mode-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.mode-select {
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 11px;
+}
+.mode-hand-in {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .peer-stack {
   display: inline-flex;

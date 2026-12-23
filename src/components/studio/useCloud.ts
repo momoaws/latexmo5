@@ -20,10 +20,26 @@ import {
   type ProjectData,
 } from "@/services/cloud";
 import { baseFromDirtyParts, changedParts, mergeProject } from "@/services/collab";
+import { imageSignature, splitFiles } from "@/services/assets";
+import { clearLiveStores } from "@/services/live-store";
 import { starterFiles } from "@/services/starter";
 import { loadCloudLink, saveCloudLink } from "@/services/workspace-storage";
 
 export type CloudStatus = "local" | "saving" | "saved" | "error";
+export type ChannelEvent =
+  | "presence"
+  | "comment"
+  | "suggestion"
+  | "update"
+  | "access"
+  | "subscribed"
+  | "visible";
+/**
+ * How the shared live document (see useLive) relates to this cloud project: "off" while it is not
+ * there yet (nothing is saved, edits wait), "edit" or "read" once it holds the text files. Then
+ * the row's text files are only a copy of it, written for the project list, versions and exports.
+ */
+type LiveMode = "off" | "edit" | "read";
 const SAVE_DELAY = 1500;
 const GONE =
   "Dieses Cloud-Projekt wurde gelöscht oder ist nicht mehr für dich freigegeben. Dein Stand bleibt lokal erhalten.";
@@ -33,6 +49,9 @@ const content = (project: CloudProject): ProjectData => ({
   active: project.active,
   messages: project.messages,
 });
+
+const sorted = (files: Record<string, string>) =>
+  Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1));
 
 const same = (a: ProjectData | null, b: ProjectData) =>
   a !== null &&
@@ -53,20 +72,33 @@ const message = (error: unknown, fallback: string) =>
  *
  * Several people can work on one project: a save only goes through while the cloud copy is the
  * version this browser last saw; otherwise the newer copy is merged in first and the save retried.
+ * Text files are the exception: they belong to the shared live document and are never taken from
+ * the row while it is attached.
  */
 export function useCloud(options: {
   user: User | null;
   data: ProjectData;
   apply: (project: ProjectData, soft?: boolean) => void;
-  /** Hears what else the project's live channel reports: where people are, and new comments. */
-  onSignal?: (event: "presence" | "comment", payload: unknown) => void;
-  /** Save sooner (other people are in the project, so text and cursors should match). */
-  fast?: boolean;
+  /** Hears what else the project's live channel reports: people, comments, live changes, access. */
+  onSignal?: (event: ChannelEvent, payload: unknown) => void;
+  /** Sends live changes that still wait, before the project is left. */
+  beforeLeave?: () => Promise<void>;
 }) {
   const { user, data, apply } = options;
   const signalRef = useRef(options.onSignal);
   signalRef.current = options.onSignal;
-  const delay = options.fast ? 400 : SAVE_DELAY;
+  const leaveRef = useRef(options.beforeLeave);
+  leaveRef.current = options.beforeLeave;
+  const [live, setLiveState] = useState<LiveMode>("off");
+  const liveRef = useRef<LiveMode>("off");
+  /** The start of the session (what is in the cloud, what is only here) is settled. */
+  const [started, setStarted] = useState(false);
+  /** This browser changed texts that the row does not have yet. */
+  const ownText = useRef(false);
+  const setLive = useCallback((mode: LiveMode) => {
+    liveRef.current = mode;
+    setLiveState(mode);
+  }, []);
   const [projects, setProjects] = useState<CloudProjectMeta[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [status, setStatus] = useState<CloudStatus>("local");
@@ -88,6 +120,10 @@ export function useCloud(options: {
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const link = useCallback((id: string | null, syncedAt = "", dirty = false) => {
+    if (id !== idRef.current) {
+      setLive("off");
+      ownText.current = false;
+    }
     idRef.current = id;
     version.current = id ? syncedAt : "";
     setProjectId(id);
@@ -97,7 +133,7 @@ export function useCloud(options: {
       synced.current = null;
       setStatus("local");
     }
-  }, []);
+  }, [setLive]);
 
   const touch = (meta: CloudProjectMeta) =>
     setProjects((list) => [meta, ...list.filter((project) => project.id !== meta.id)]);
@@ -115,14 +151,24 @@ export function useCloud(options: {
    * Merges a newer cloud copy into the open project. True when local changes are left that the
    * cloud does not have yet.
    */
-  const absorb = useCallback((remote: CloudProject): boolean => {
+  const absorb = useCallback((row: CloudProject): boolean => {
     const local = dataRef.current;
-    const { merged, conflicts, pending } = mergeProject(synced.current, local, content(remote));
+    const attached = liveRef.current !== "off";
+    const { text } = splitFiles(local.files);
+    /** With the live document attached only images, title and chat come from the row. */
+    const keepText = (project: ProjectData): ProjectData => ({
+      ...project,
+      files: { ...text, ...splitFiles(project.files).images },
+    });
+    const remote = attached ? { ...row, ...keepText(content(row)) } : row;
+    const base = attached && synced.current ? keepText(synced.current) : synced.current;
+    const { merged, conflicts, pending } = mergeProject(base, local, content(remote));
+    if (attached && ownText.current) pending.files = true;
     // The saved state keeps the merged objects wherever they hold the same content as the cloud,
     // so an unchanged part is never saved back (two browsers would otherwise answer each other forever).
     synced.current = {
       title: remote.title,
-      files: pending.files ? remote.files : merged.files,
+      files: pending.files ? { ...remote.files } : merged.files,
       messages: pending.messages ? remote.messages : merged.messages,
       active: merged.active,
     };
@@ -142,7 +188,7 @@ export function useCloud(options: {
       toast.warning(
         `Gleichzeitig geändert: ${conflicts.join(", ")}. Deine Fassung wurde behalten.`,
       );
-    return pending.files || pending.messages || pending.title;
+    return liveRef.current !== "read" && (pending.files || pending.messages || pending.title);
   }, []);
 
   /** Writes the current state to its cloud project; calls are queued so saves never overlap. */
@@ -150,7 +196,9 @@ export function useCloud(options: {
     queue.current = queue.current.then(async () => {
       const id = idRef.current;
       const current = userRef.current;
-      if (!id || !current || same(synced.current, dataRef.current)) return;
+      if (!id || !current || liveRef.current !== "edit" || same(synced.current, dataRef.current))
+        return;
+      let textIncluded = false;
       try {
         for (let attempt = 0; attempt < 4; attempt++) {
           const snapshot = dataRef.current;
@@ -164,6 +212,8 @@ export function useCloud(options: {
             setStatus("saved");
             return;
           }
+          textIncluded ||= ownText.current;
+          ownText.current = false;
           const meta = await saveProject(id, snapshot, version.current || undefined);
           if (idRef.current !== id) return;
           if (meta) {
@@ -188,10 +238,12 @@ export function useCloud(options: {
             gone(id);
             return;
           }
+          ownText.current ||= textIncluded;
           absorb(remote);
         }
         throw new Error("Speichern in der Cloud fehlgeschlagen. Bitte erneut versuchen.");
       } catch (error) {
+        ownText.current ||= textIncluded;
         setStatus("error");
         toast.error(message(error, "Speichern in der Cloud fehlgeschlagen."));
       }
@@ -240,6 +292,7 @@ export function useCloud(options: {
   }, [absorb, gone, push]);
 
   const flush = useCallback(async () => {
+    await leaveRef.current?.();
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
       timer.current = null;
@@ -258,9 +311,12 @@ export function useCloud(options: {
       setOffer(false);
       setStatus("local");
       setProfile({ display_name: "", avatar_url: null });
+      setStarted(false);
       return;
     }
     let cancelled = false;
+    // Without an answer the work goes on locally instead of waiting forever.
+    const patience = window.setTimeout(() => setStarted(true), 6000);
     void (async () => {
       try {
         const [list, own] = await Promise.all([listProjects(), getProfile(userId)]);
@@ -319,19 +375,23 @@ export function useCloud(options: {
           setStatus("error");
           toast.error(message(error, "Cloud-Projekte konnten nicht geladen werden."));
         }
+      } finally {
+        window.clearTimeout(patience);
+        if (!cancelled) setStarted(true);
       }
     })();
     return () => {
       cancelled = true;
+      window.clearTimeout(patience);
     };
   }, [userId, link, absorb]);
 
-  // Auto-save 1.5 s after the last change.
+  // Auto-save 1.5 s after the last change. Without the live document the change is only noted.
   useEffect(() => {
-    if (!userId || !projectId) return;
+    if (!userId || !projectId || live === "read") return;
     const snapshot = dataRef.current;
     if (same(synced.current, snapshot)) return;
-    setStatus("saving");
+    if (live === "edit") setStatus("saving");
     const saved = loadCloudLink();
     if (saved) {
       const { dirtyParts: _previous, ...rest } = saved;
@@ -345,17 +405,18 @@ export function useCloud(options: {
             : {}),
       });
     }
+    if (live !== "edit") return;
     timer.current = window.setTimeout(() => {
       timer.current = null;
       void push();
-    }, delay);
+    }, SAVE_DELAY);
     return () => {
       if (timer.current !== null) {
         window.clearTimeout(timer.current);
         timer.current = null;
       }
     };
-  }, [data.files, data.title, data.active, data.messages, projectId, userId, push, delay]);
+  }, [data.files, data.title, data.active, data.messages, projectId, userId, push, live]);
 
   // Live updates: every save rings a private channel of the project (no content is sent). The
   // browser then fetches the newer copy itself. Reconnects and returning to the tab check too.
@@ -368,11 +429,23 @@ export function useCloud(options: {
         signalRef.current?.("presence", message["payload"]),
       )
       .on("broadcast", { event: "comment" }, () => signalRef.current?.("comment", null))
+      .on("broadcast", { event: "suggestion" }, () => signalRef.current?.("suggestion", null))
+      .on("broadcast", { event: "update" }, (message) =>
+        signalRef.current?.("update", message["payload"]),
+      )
+      .on("broadcast", { event: "access" }, () => {
+        signalRef.current?.("access", null);
+        checkRemote();
+      })
       .subscribe((state) => {
-        if (state === "SUBSCRIBED") checkRemote();
+        if (state !== "SUBSCRIBED") return;
+        signalRef.current?.("subscribed", null);
+        checkRemote();
       });
     const visible = () => {
-      if (document.visibilityState === "visible") checkRemote();
+      if (document.visibilityState !== "visible") return;
+      signalRef.current?.("visible", null);
+      checkRemote();
     };
     document.addEventListener("visibilitychange", visible);
     return () => {
@@ -430,6 +503,48 @@ export function useCloud(options: {
       projectId &&
       projects.find((project) => project.id === projectId)?.user_id === user.id,
     ),
+    /** The files as they were last saved to the cloud. */
+    savedFiles: () => synced.current?.files ?? null,
+    /** The live document took over the text files; `files` is what the workspace shows now. */
+    attachLive: (files: Record<string, string>, canEdit: boolean) => {
+      const saved = synced.current;
+      if (saved) {
+        const before = splitFiles(saved.files);
+        const now = splitFiles(files);
+        const sameText = JSON.stringify(sorted(before.text)) === JSON.stringify(sorted(now.text));
+        const clean = imageSignature(before.images) === imageSignature(now.images);
+        ownText.current = canEdit && !sameText;
+        if (!canEdit || (sameText && clean)) synced.current = { ...saved, files };
+      }
+      dataRef.current = { ...dataRef.current, files };
+      setLive(canEdit ? "edit" : "read");
+      if (!canEdit) setStatus("saved");
+    },
+    detachLive: useCallback(() => setLive("off"), [setLive]),
+    started,
+    /** Files changed while the cloud project was not reachable yet: note them for the next merge. */
+    noteLocal: (names: string[]) => {
+      const saved = loadCloudLink();
+      if (idRef.current || !saved) return;
+      const known = saved.dirty ? saved.dirtyParts : [];
+      saveCloudLink({
+        ...saved,
+        dirty: true,
+        ...(known ? { dirtyParts: [...new Set([...known, ...names])] } : {}),
+      });
+    },
+    /** The live document changed the texts from `before` to `after`. */
+    noteText: (
+      before: Record<string, string>,
+      after: Record<string, string>,
+      mine: boolean,
+    ) => {
+      if (mine) ownText.current = true;
+      // Whoever typed it also saves it, so what others wrote does not count as unsaved here.
+      else if (!ownText.current && synced.current?.files === before)
+        synced.current = { ...synced.current, files: after };
+      dataRef.current = { ...dataRef.current, files: after };
+    },
     offer,
     busy,
     profile,
@@ -453,7 +568,8 @@ export function useCloud(options: {
     rename: (id: string, title: string) =>
       run(async () => {
         const renamed = await renameProject(id, title);
-        if (renamed && id === idRef.current) {
+        if (!renamed) throw new Error("Du darfst dieses Projekt nicht umbenennen.");
+        if (id === idRef.current) {
           version.current = renamed;
           const saved = loadCloudLink();
           if (saved) saveCloudLink({ ...saved, syncedAt: renamed });
@@ -491,6 +607,7 @@ export function useCloud(options: {
         await flush();
         saveCloudLink(null);
         await supabase.auth.signOut();
+        await clearLiveStores();
         toast.success("Abgemeldet. Das geöffnete Projekt bleibt lokal in diesem Browser.");
       }, "Abmelden fehlgeschlagen."),
   };

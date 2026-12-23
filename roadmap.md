@@ -40,7 +40,7 @@
 - Invitations are not emailed by the app: the owner copies the invitation text or opens it in their own mail program until a sender domain is configured. Live collaboration still needs validation with two accounts.
 - New accounts confirm their email before they are signed in. Password reset is implemented but depends on the deployed Supabase email configuration.
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.
-- The in-editor preview is a browser approximation; real PDF compilation uses an external TeX service. Collaboration syncs the whole project and presence, not individual keystrokes.
+- The in-editor preview is a browser approximation; real PDF compilation uses an external TeX service. Collaboration merges text per character; images, title and chat still sync as a whole.
 - Crossref DOI reachability was checked in a previous pass. This pass tests literature integrations with mocked responses only.
 - The starter paper, authors, study sample and example proposed change are demonstration content.
 
@@ -59,3 +59,12 @@
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
 - [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
 - [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.
+
+## Zusammenarbeit wie Google Docs
+
+- [x] Live-Tippen mit Zeichen-Merge (Yjs), auch nach Arbeit ohne Verbindung; Rückgängig nimmt nur eigene Änderungen zurück.
+- [x] Rollen „Darf bearbeiten“, „Nur kommentieren“, „Nur lesen“, in der Datenbank durchgesetzt.
+- [x] Modus „Vorschlagen“ mit Annehmen und Ablehnen je Änderung.
+- [x] „Kommentar umsetzen“ mit dem eigenen KI-Schlüssel, mit Rückgängig.
+- [ ] Automatische Einladungs-E-Mails: Funktion `send-invite` ist bereitgestellt, wartet auf eine Absender-Domain (Geheimnisse `RESEND_API_KEY` und `INVITE_FROM` in Supabase).
+- [ ] Mit zwei echten Konten in der veröffentlichten App ausprobieren (bisher mit zwei Browsern gegen eine lokale Kopie der Datenbank geprüft).

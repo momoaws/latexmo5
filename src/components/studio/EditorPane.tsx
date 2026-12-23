@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex, latexCompletionSource } from "codemirror-lang-latex";
 import { vscodeDark } from "@uiw/codemirror-theme-vscode";
@@ -39,7 +39,8 @@ import {
   History,
   MessageSquarePlus,
 } from "lucide-react";
-import { remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
+import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
+import type { LiveDoc } from "@/services/live-doc";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -70,7 +71,19 @@ export type EditorProps = {
   onShowInPreview: (line: number) => void;
   /** Cursors of other people and commented lines in this file. */
   marks: RemoteMarks;
-  onCursor: (cursor: { line: number; col: number; toLine: number; toCol: number }) => void;
+  onCursor: (
+    cursor: { line: number; col: number; toLine: number; toCol: number },
+    anchor: number,
+    head: number,
+  ) => void;
+  /**
+   * The shared document this file is edited in; without it the editor works on `content`. With
+   * `original` the document is a private copy and the editor shows how it differs.
+   */
+  live?: { doc: LiveDoc; original?: LiveDoc } | undefined;
+  readOnly: boolean;
+  /** Switch between editing and suggesting, or a note about what this person may do. */
+  modeControl?: React.ReactNode;
   /** Set while a cloud project is open: comments and versions are available. */
   onComment?: ((line: number, quote: string) => void) | undefined;
 };
@@ -149,12 +162,20 @@ const FIGURE_SNIPPET = `\\begin{figure}[htbp]
   \\label{fig:beispiel}
 \\end{figure}`;
 
+const SETUP = { foldGutter: true, highlightActiveLine: true, autocompletion: false };
+/** The shared document brings its own undo, which leaves other people's changes alone. */
+const LIVE_SETUP = { ...SETUP, history: false, historyKeymap: false };
+
 export function EditorPane(p: EditorProps) {
   const view = useRef<View | null>(null);
   const cites = useRef(p.citeOptions);
   cites.current = p.citeOptions;
   const labels = useRef(p.labels);
   labels.current = p.labels;
+
+  const live = useRef(p.live).current;
+  // With a live document the editor and the document update each other directly.
+  const [initial] = useState(() => live?.doc.text(p.file).toString());
 
   const extensions = useMemo(() => {
     const commands = latexCompletionSource(true);
@@ -186,6 +207,7 @@ export function EditorPane(p: EditorProps) {
     };
     return [
       latex({ enableAutocomplete: false, fileName: p.file }),
+      live ? liveText(live.doc, p.file, live.original) : [],
       remoteMarks,
       autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
       keymap.of(completionKeymap),
@@ -206,7 +228,7 @@ export function EditorPane(p: EditorProps) {
         ".cm-selectionBackground": { backgroundColor: "var(--selection) !important" },
       }),
     ];
-  }, [p.file]);
+  }, [p.file, live]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: setRemoteMarks.of(p.marks) });
@@ -215,29 +237,33 @@ export function EditorPane(p: EditorProps) {
   const run = (action: (view: View) => void) => () => {
     if (view.current) action(view.current);
   };
+  const edit = (action: (view: View) => void) =>
+    run((v) => {
+      if (!v.state.readOnly) action(v);
+    });
   const format: Array<{ label: string; icon: React.ReactNode; run: () => void; gap?: boolean }> = [
-    { label: "Fett", icon: <Bold size={13} />, run: run((v) => insert(v, "\\textbf{", "}", "Text")) },
+    { label: "Fett", icon: <Bold size={13} />, run: edit((v) => insert(v, "\\textbf{", "}", "Text")) },
     {
       label: "Kursiv",
       icon: <Italic size={13} />,
-      run: run((v) => insert(v, "\\textit{", "}", "Text")),
+      run: edit((v) => insert(v, "\\textit{", "}", "Text")),
     },
     {
       label: "Abschnitt",
       icon: <Heading2 size={13} />,
-      run: run((v) => insert(v, "\\section{", "}", "Überschrift")),
+      run: edit((v) => insert(v, "\\section{", "}", "Überschrift")),
       gap: true,
     },
-    { label: "Mathe", icon: <Sigma size={13} />, run: run((v) => insert(v, "$", "$", "x")) },
+    { label: "Mathe", icon: <Sigma size={13} />, run: edit((v) => insert(v, "$", "$", "x")) },
     {
       label: "Gleichung",
       icon: <SquareFunction size={13} />,
-      run: run((v) => insertBlock(v, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b")),
+      run: edit((v) => insertBlock(v, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b")),
     },
     {
       label: "Aufzählung",
       icon: <List size={13} />,
-      run: run((v) =>
+      run: edit((v) =>
         insertBlock(v, "\\begin{itemize}\n  \\item Punkt\n  \\item Punkt\n\\end{itemize}", "Punkt"),
       ),
       gap: true,
@@ -245,23 +271,23 @@ export function EditorPane(p: EditorProps) {
     {
       label: "Tabelle",
       icon: <Table size={13} />,
-      run: run((v) => insertBlock(v, TABLE_SNIPPET, "Beschreibung der Tabelle")),
+      run: edit((v) => insertBlock(v, TABLE_SNIPPET, "Beschreibung der Tabelle")),
     },
     {
       label: "Abbildung",
       icon: <Image size={13} />,
-      run: run((v) => insertBlock(v, FIGURE_SNIPPET, "dateiname")),
+      run: edit((v) => insertBlock(v, FIGURE_SNIPPET, "dateiname")),
     },
     {
       label: "Zitat",
       icon: <Quote size={13} />,
-      run: run((v) => insert(v, "\\cite{", "}", "")),
+      run: edit((v) => insert(v, "\\cite{", "}", "")),
       gap: true,
     },
     {
       label: "Kommentar umschalten",
       icon: <Percent size={13} />,
-      run: run((v) => void toggleComment(v)),
+      run: edit((v) => void toggleComment(v)),
     },
   ];
 
@@ -371,6 +397,7 @@ export function EditorPane(p: EditorProps) {
               className="icon-button"
               aria-label={item.label}
               title={item.label === "Kommentar umschalten" ? "Kommentar umschalten (⌘/ · Strg+/)" : item.label}
+              disabled={p.readOnly}
               onMouseDown={(e) => e.preventDefault()}
               onClick={item.run}
             >
@@ -379,6 +406,7 @@ export function EditorPane(p: EditorProps) {
           </span>
         ))}
         <span className="status-spacer" />
+        {p.modeControl}
         <button
           className="sync-button"
           title="Cursor-Position in der Vorschau zeigen"
@@ -393,13 +421,15 @@ export function EditorPane(p: EditorProps) {
       </div>
       <div className="editor-content">
         <CodeMirror
-          value={p.content}
+          value={initial ?? p.content}
+          readOnly={p.readOnly}
           theme={vscodeDark}
           extensions={extensions}
           height="100%"
-          onChange={p.onChange}
+          {...(live ? {} : { onChange: p.onChange })}
           onCreateEditor={(created) => {
             view.current = created;
+            if (live) catchUp(created, live.doc, p.file);
             created.dispatch({ effects: setRemoteMarks.of(p.marks) });
             p.onView(created);
           }}
@@ -412,15 +442,19 @@ export function EditorPane(p: EditorProps) {
               const range = update.state.selection.main;
               const from = update.state.doc.lineAt(range.anchor);
               const to = update.state.doc.lineAt(range.head);
-              p.onCursor({
-                line: from.number,
-                col: range.anchor - from.from,
-                toLine: to.number,
-                toCol: range.head - to.from,
-              });
+              p.onCursor(
+                {
+                  line: from.number,
+                  col: range.anchor - from.from,
+                  toLine: to.number,
+                  toCol: range.head - to.from,
+                },
+                range.anchor,
+                range.head,
+              );
             }
           }}
-          basicSetup={{ foldGutter: true, highlightActiveLine: true, autocompletion: false }}
+          basicSetup={live ? LIVE_SETUP : SETUP}
           aria-label="LaTeX-Quelltext"
         />
       </div>

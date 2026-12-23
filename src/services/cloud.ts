@@ -11,7 +11,13 @@ export type ProjectData = {
 };
 export type CloudProjectMeta = { id: string; title: string; updated_at: string; user_id: string };
 export type CloudProject = ProjectData & { id: string; updated_at: string; user_id: string };
-export type ProjectShare = { id: string; email: string; created_at: string };
+export type ShareRole = "editor" | "commenter" | "viewer";
+export type ProjectShare = { id: string; email: string; role: ShareRole; created_at: string };
+
+const toShare = (row: { id: string; email: string; role: string; created_at: string }): ProjectShare => ({
+  ...row,
+  role: row.role === "commenter" || row.role === "viewer" ? row.role : "editor",
+});
 export type Profile = { display_name: string; avatar_url: string | null };
 /** Which cloud project this browser's local copy belongs to, and whether it has unsaved edits. */
 export type CloudLink = {
@@ -153,23 +159,44 @@ export function inviteEmail(
 export async function listShares(projectId: string): Promise<ProjectShare[]> {
   const { data, error } = await supabase
     .from("project_shares")
-    .select("id, email, created_at")
+    .select("id, email, role, created_at")
     .eq("project_id", projectId)
     .order("created_at")
     .order("id");
   if (error) throw fail("Einladungen laden", error);
-  return data;
+  return data.map(toShare);
 }
 
-export async function addShare(projectId: string, email: string): Promise<ProjectShare> {
+export async function addShare(
+  projectId: string,
+  email: string,
+  role: ShareRole = "editor",
+): Promise<ProjectShare> {
   const { data, error } = await supabase
     .from("project_shares")
-    .insert({ project_id: projectId, email })
-    .select("id, email, created_at")
+    .insert({ project_id: projectId, email, role })
+    .select("id, email, role, created_at")
     .single();
   if (error?.code === "23505") throw new Error("Diese Person ist bereits eingeladen.");
   if (error) throw fail("Einladen", error);
-  return data;
+  return toShare(data);
+}
+
+export async function changeShareRole(id: string, role: ShareRole): Promise<void> {
+  const { error } = await supabase.from("project_shares").update({ role }).eq("id", id);
+  if (error) throw fail("Zugriff ändern", error);
+}
+
+/**
+ * Asks the server to email the invitation. "off" while no sender domain is set up: then the
+ * invitation has to be copied or sent from the person's own mail program.
+ */
+export async function sendInvite(shareId: string): Promise<"sent" | "off" | "limit"> {
+  const { data, error } = await supabase.functions.invoke<{ status?: string }>("send-invite", {
+    body: { share_id: shareId },
+  });
+  if (error) throw fail("Einladungs-E-Mail", error);
+  return data?.status === "sent" ? "sent" : data?.status === "limit" ? "limit" : "off";
 }
 
 export async function removeShare(id: string): Promise<void> {

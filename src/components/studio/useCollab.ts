@@ -8,12 +8,19 @@ import {
   resolveComment,
   type ProjectComment,
 } from "@/services/comments";
+import {
+  addSuggestions,
+  decideSuggestion,
+  listSuggestions,
+  withdrawSuggestion,
+  type Suggestion,
+} from "@/services/suggestions";
 import { prunePeers, updatePeers, type Cursor, type Peer } from "@/services/presence";
 import { autoVersionDue, latestAutoVersion, saveVersion } from "@/services/versions";
 
-export type CollabSignal = (event: "presence" | "comment", payload: unknown) => void;
+export type CollabSignal = (event: "presence" | "comment" | "suggestion", payload: unknown) => void;
 
-const CURSOR_PAUSE = 700;
+const CURSOR_PAUSE = 300;
 const HEARTBEAT = 20_000;
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 
@@ -28,10 +35,13 @@ export function useCollab(options: {
   projectId: string | null;
   title: string;
   files: Record<string, string>;
+  /** Only people who may edit save automatic versions. */
+  canEdit: boolean;
 }) {
-  const { projectId, title, files } = options;
+  const { projectId, title, files, canEdit } = options;
   const [peers, setPeers] = useState<Peer[]>([]);
   const [comments, setComments] = useState<ProjectComment[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
   const client = useRef("");
   if (!client.current) client.current = crypto.randomUUID();
@@ -66,7 +76,8 @@ export function useCollab(options: {
         previous.line === next.line &&
         previous.col === next.col &&
         previous.toLine === next.toLine &&
-        previous.toCol === next.toCol
+        previous.toCol === next.toCol &&
+        JSON.stringify(previous.anchor) === JSON.stringify(next.anchor)
       )
         return;
       cursor.current = next;
@@ -91,11 +102,26 @@ export function useCollab(options: {
     }
   }, []);
 
+  const reloadSuggestions = useCallback(async () => {
+    const id = idRef.current;
+    if (!id) return;
+    try {
+      const list = await listSuggestions(id);
+      if (idRef.current === id) setSuggestions(list);
+    } catch (error) {
+      toast.error(message(error, "Vorschläge konnten nicht geladen werden."));
+    }
+  }, []);
+
   /** Receives what the project's live channel reports. */
   const signal: CollabSignal = useCallback(
     (event, payload) => {
       if (event === "comment") {
         void reloadComments();
+        return;
+      }
+      if (event === "suggestion") {
+        void reloadSuggestions();
         return;
       }
       const result = updatePeers(peersRef.current, payload, client.current, Date.now());
@@ -105,15 +131,17 @@ export function useCollab(options: {
       }
       if (result.hello) say();
     },
-    [reloadComments, say],
+    [reloadComments, reloadSuggestions, say],
   );
 
   // Arriving, staying and leaving.
   useEffect(() => {
     setPeers([]);
     setComments([]);
+    setSuggestions([]);
     if (!projectId) return;
     void reloadComments();
+    void reloadSuggestions();
     // A moment later, so this tab already listens when the others answer.
     const hello = window.setTimeout(() => say({ hello: true }), 1500);
     const beat = window.setInterval(() => {
@@ -135,7 +163,7 @@ export function useCollab(options: {
       }
       leave();
     };
-  }, [projectId, reloadComments, say]);
+  }, [projectId, reloadComments, reloadSuggestions, say]);
 
   // Automatic versions: while the project changes, at most one every 10 minutes.
   const lastAuto = useRef<string | null | undefined>(undefined);
@@ -159,7 +187,7 @@ export function useCollab(options: {
     };
   }, [projectId]);
   useEffect(() => {
-    if (!projectId || files === baseline.current) return;
+    if (!projectId || !canEdit || files === baseline.current) return;
     const timer = window.setTimeout(() => {
       const latest = lastAuto.current;
       if (latest === undefined || !autoVersionDue(latest, Date.now())) return;
@@ -169,7 +197,7 @@ export function useCollab(options: {
       });
     }, 8000);
     return () => window.clearTimeout(timer);
-  }, [files, projectId]);
+  }, [files, projectId, canEdit]);
 
   const act = async (action: () => Promise<void>, fallback: string): Promise<boolean> => {
     try {
@@ -182,9 +210,36 @@ export function useCollab(options: {
     }
   };
 
+  const suggest = async <T,>(action: () => Promise<T>, fallback: string): Promise<T | null> => {
+    try {
+      const result = await action();
+      await reloadSuggestions();
+      return result;
+    } catch (error) {
+      toast.error(message(error, fallback));
+      return null;
+    }
+  };
+
   return {
     peers,
     comments,
+    suggestions,
+    /** True when the suggestions reached the others. */
+    suggest: async (list: Parameters<typeof addSuggestions>[1]) => {
+      const id = idRef.current;
+      if (!id) return false;
+      const done = await suggest(async () => {
+        await addSuggestions(id, list);
+        return true;
+      }, "Vorschlagen fehlgeschlagen.");
+      return done === true;
+    },
+    /** True when this person decided; false when someone else was faster. */
+    decide: (id: string, status: "accepted" | "rejected") =>
+      suggest(() => decideSuggestion(id, status), "Vorschlag konnte nicht bearbeitet werden."),
+    withdraw: (id: string) =>
+      suggest(() => withdrawSuggestion(id), "Vorschlag konnte nicht zurückgezogen werden."),
     signal,
     announce,
     comment: (input: Parameters<typeof addComment>[1]) => {
