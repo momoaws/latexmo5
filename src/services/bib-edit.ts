@@ -62,14 +62,20 @@ const firstAuthor = (entry: BibEntry): string => {
   return ascii(last ?? "").replace(/[^a-z]/g, "");
 };
 
+const FILLERS = new Set(
+  "the and for with from der die das und des den dem von zur zum für ein eine".split(" "),
+);
+
 /**
  * Whether two entries with one DOI can be one work: a chapter is often filed under the DOI of its
  * book, and then the titles have next to nothing in common. A left-out subtitle is fine.
  */
 function titlesAgree(a: BibEntry, b: BibEntry): boolean {
-  const first = words(a.fields["title"] ?? "");
-  const second = words(b.fields["title"] ?? "");
-  if (!first.size || !second.size) return true;
+  const telling = (entry: BibEntry) =>
+    new Set([...words(entry.fields["title"] ?? "")].filter((word) => !FILLERS.has(word)));
+  const first = telling(a);
+  const second = telling(b);
+  if (!first.size || !second.size) return a.type === b.type;
   const shared = [...first].filter((word) => second.has(word)).length;
   return shared / Math.min(first.size, second.size) >= 0.5;
 }
