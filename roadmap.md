@@ -36,7 +36,7 @@
 
 ## Boundaries
 
-- AI answers only with the visitor's own provider key; there is no built-in AI. The unused `ai_usage` table and `claim_ai_request` function are still in the database.
+- AI answers only with the visitor's own provider key; there is no built-in AI. The leftover `ai_usage` table and `claim_ai_request` function do not exist in the current Supabase project; only the former Lovable Cloud database still has them (and the drizzle history, which stays unchanged).
 - Invitations are not emailed by the app: the owner copies the invitation text or opens it in their own mail program until a sender domain is configured. Live collaboration still needs validation with two accounts.
 - New accounts confirm their email before they are signed in. Password reset is implemented but depends on the deployed Supabase email configuration.
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.
@@ -59,3 +59,14 @@
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
 - [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
 - [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.
+
+## Aufräumen & Vertrauen
+
+- [x] Tageslimit der früheren eingebauten KI: in der neuen Datenbank nicht vorhanden, Typen im Code bereinigt.
+- [ ] Tageslimit-Tabelle in der alten Lovable-Cloud-Datenbank löschen (erst nach dem Veröffentlichen, über Lovable).
+- [x] Restliche englische Texte übersetzt, auch Suchfeld des Editors, Fehlerseite und Verbindungsfehler.
+- [x] Offline: App startet ohne Verbindung, große Bilder bleiben lokal erhalten, Änderungen ohne Verbindung werden später zusammengeführt statt überschrieben, die Cloud wird von selbst erneut versucht.
+- [x] Suche im Text aller Dateien (Strg+Umschalt+F).
+- [x] Seite „Wohin gehen meine Daten?“ unter /datenschutz.
+- [ ] EU-Compiler: sobald er belegt ist, `PDF_SERVICE.location` auf "eu" setzen; Seite und Einwilligung werben dann damit.
+- [ ] Rechtliche Datenschutzerklärung und Impressum (brauchen Angaben des Betreibers).

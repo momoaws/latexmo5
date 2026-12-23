@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { readableError } from "@/lib/readable-error";
 import {
   createProject,
   deleteProject,
@@ -25,6 +26,10 @@ import { loadCloudLink, saveCloudLink } from "@/services/workspace-storage";
 
 export type CloudStatus = "local" | "saving" | "saved" | "error";
 const SAVE_DELAY = 1500;
+/** Pauses before the next try while the cloud cannot be reached, in seconds. */
+const RETRY_PAUSES = [5, 15, 30, 60];
+const UNSAVED =
+  "Deine letzten Änderungen sind noch nicht in der Cloud. Bitte warte, bis die Verbindung wieder steht, oder sichere das Projekt vorher als ZIP.";
 const GONE =
   "Dieses Cloud-Projekt wurde gelöscht oder ist nicht mehr für dich freigegeben. Dein Stand bleibt lokal erhalten.";
 const content = (project: CloudProject): ProjectData => ({
@@ -42,7 +47,7 @@ const same = (a: ProjectData | null, b: ProjectData) =>
   a.active === b.active;
 
 const message = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message : fallback;
+  readableError(error, fallback);
 
 /**
  * Keeps the open project in sync with the signed-in user's cloud projects. Guests never touch it:
@@ -62,8 +67,12 @@ export function useCloud(options: {
   onSignal?: (event: "presence" | "comment", payload: unknown) => void;
   /** Save sooner (other people are in the project, so text and cursors should match). */
   fast?: boolean;
+  /** False while the local copy is still being read; nothing is compared or synced until then. */
+  ready?: boolean;
 }) {
-  const { user, data, apply } = options;
+  const { data, apply } = options;
+  const localReady = options.ready !== false;
+  const user = localReady ? options.user : null;
   const signalRef = useRef(options.onSignal);
   signalRef.current = options.onSignal;
   const delay = options.fast ? 400 : SAVE_DELAY;
@@ -86,6 +95,23 @@ export function useCloud(options: {
   const version = useRef("");
   const timer = useRef<number | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  /** Failed attempts in a row; each one schedules the next try. */
+  const [failures, setFailures] = useState(0);
+  const failing = useRef(false);
+  const [startAttempt, setStartAttempt] = useState(0);
+  const startFailed = useRef(false);
+
+  const succeeded = useCallback(() => {
+    failing.current = false;
+    setFailures(0);
+  }, []);
+  /** Reports the first failure of a streak; while offline the header already says so. */
+  const failed = useCallback((error: unknown, fallback: string) => {
+    setStatus("error");
+    if (!failing.current && navigator.onLine) toast.error(message(error, fallback));
+    failing.current = true;
+    setFailures((count) => count + 1);
+  }, []);
 
   const link = useCallback((id: string | null, syncedAt = "", dirty = false) => {
     idRef.current = id;
@@ -150,7 +176,14 @@ export function useCloud(options: {
     queue.current = queue.current.then(async () => {
       const id = idRef.current;
       const current = userRef.current;
-      if (!id || !current || same(synced.current, dataRef.current)) return;
+      if (!id || !current) return;
+      if (same(synced.current, dataRef.current)) {
+        if (failing.current) {
+          succeeded();
+          setStatus("saved");
+        }
+        return;
+      }
       try {
         for (let attempt = 0; attempt < 4; attempt++) {
           const snapshot = dataRef.current;
@@ -170,6 +203,7 @@ export function useCloud(options: {
             synced.current = snapshot;
             version.current = meta.updated_at;
             touch(meta);
+            succeeded();
             const clean = same(snapshot, dataRef.current);
             saveCloudLink({
               userId: current.id,
@@ -192,12 +226,11 @@ export function useCloud(options: {
         }
         throw new Error("Speichern in der Cloud fehlgeschlagen. Bitte erneut versuchen.");
       } catch (error) {
-        setStatus("error");
-        toast.error(message(error, "Speichern in der Cloud fehlgeschlagen."));
+        failed(error, "Speichern in der Cloud fehlgeschlagen.");
       }
     });
     return queue.current;
-  }, [absorb, gone]);
+  }, [absorb, gone, succeeded, failed]);
 
   /** Looks whether someone else saved the open project and merges their changes in. */
   const checkRemote = useCallback(() => {
@@ -261,10 +294,12 @@ export function useCloud(options: {
       return;
     }
     let cancelled = false;
+    startFailed.current = false;
     void (async () => {
       try {
         const [list, own] = await Promise.all([listProjects(), getProfile(userId)]);
         if (cancelled) return;
+        succeeded();
         setProjects(list);
         setProfile(own);
         const saved = loadCloudLink();
@@ -316,15 +351,67 @@ export function useCloud(options: {
         setProjectId(saved.projectId);
       } catch (error) {
         if (!cancelled) {
-          setStatus("error");
-          toast.error(message(error, "Cloud-Projekte konnten nicht geladen werden."));
+          startFailed.current = true;
+          failed(error, "Cloud-Projekte konnten nicht geladen werden.");
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [userId, link, absorb]);
+  }, [userId, link, absorb, startAttempt, succeeded, failed]);
+
+  // Edits made before the cloud project is connected (offline start, expired sign-in) are noted in
+  // the link, so the next connection merges them instead of replacing them with the cloud copy.
+  const baseline = useRef<ProjectData | null>(null);
+  useEffect(() => {
+    if (!localReady || projectId) {
+      baseline.current = null;
+      return;
+    }
+    const saved = loadCloudLink();
+    if (!saved || !baseline.current) {
+      baseline.current = dataRef.current;
+      return;
+    }
+    const parts = changedParts(baseline.current, dataRef.current);
+    if (!parts.length || (saved.dirty && !saved.dirtyParts)) return;
+    saveCloudLink({
+      ...saved,
+      dirty: true,
+      dirtyParts: [...new Set([...(saved.dirtyParts ?? []), ...parts])],
+    });
+  }, [data.files, data.title, data.messages, projectId, localReady]);
+
+  // Tries again after a pause and as soon as the browser is back online.
+  useEffect(() => {
+    if (!userId) return;
+    const retry = () => {
+      if (startFailed.current) setStartAttempt((count) => count + 1);
+      else {
+        void push();
+        checkRemote();
+      }
+    };
+    window.addEventListener("online", retry);
+    const pause = failures ? RETRY_PAUSES[Math.min(failures, RETRY_PAUSES.length) - 1] : undefined;
+    const waiting = pause ? window.setTimeout(retry, pause * 1000) : undefined;
+    return () => {
+      window.removeEventListener("online", retry);
+      window.clearTimeout(waiting);
+    };
+  }, [userId, failures, push, checkRemote]);
+
+  /** Whether the open cloud project has edits the cloud does not have yet. */
+  const unsaved = () =>
+    idRef.current && userRef.current
+      ? !same(synced.current, dataRef.current)
+      : Boolean(userRef.current || !navigator.onLine) && loadCloudLink()?.dirty === true;
+  /** Saves pending edits before another project takes the place of the open one. */
+  const settle = async () => {
+    await flush();
+    if (unsaved()) throw new Error(UNSAVED);
+  };
 
   // Auto-save 1.5 s after the last change.
   useEffect(() => {
@@ -394,7 +481,7 @@ export function useCloud(options: {
 
   const open = (id: string) =>
     run(async () => {
-      await flush();
+      await settle();
       const project = await loadProject(id);
       if (!project) {
         setProjects((list) => list.filter((item) => item.id !== id));
@@ -410,7 +497,8 @@ export function useCloud(options: {
 
   const adopt = (project: ProjectData, replace: boolean) =>
     run(async () => {
-      await flush();
+      if (replace) await settle();
+      else await flush();
       const meta = await createProject(project);
       synced.current = project;
       if (replace) applyRef.current(project);
@@ -445,10 +533,19 @@ export function useCloud(options: {
     saveCurrentSoon: async () => setOffer(true),
     open,
     dismissOffer: () => setOffer(false),
-    /** Stops syncing the open project (after saving pending edits); its content stays local. */
-    detach: async () => {
-      await flush();
+    /**
+     * Stops syncing the open project so another one can take its place. False, with a notice, when
+     * edits could not be saved to the cloud: replacing the project now would lose them.
+     */
+    detach: async (): Promise<boolean> => {
+      try {
+        await settle();
+      } catch (error) {
+        toast.error(message(error, UNSAVED));
+        return false;
+      }
       link(null);
+      return true;
     },
     rename: (id: string, title: string) =>
       run(async () => {

@@ -256,7 +256,7 @@ export function PreviewPane({
         <span />
         <button onClick={onCheck}>
           <ScanLine size={14} />
-          Layout-Check
+          Layout prüfen
         </button>
         <span />
         <button aria-label="Vorherige Seite" disabled={page <= 1} onClick={() => goToPage(page - 1)}>

@@ -50,7 +50,7 @@ const steps = [
   },
   {
     title: "Weiterschreiben",
-    text: "Dein Projekt öffnet sich mit Editor, Vorschau und KI-Review – ohne Konto.",
+    text: "Dein Projekt öffnet sich mit Editor, Vorschau und KI-Unterstützung – ohne Konto.",
   },
 ];
 
@@ -203,6 +203,9 @@ function MovePage() {
             </ul>
           </div>
         </section>
+        <p className="privacy-foot">
+          <Link to="/datenschutz">Wohin gehen meine Daten?</Link>
+        </p>
       </main>
     </div>
   );

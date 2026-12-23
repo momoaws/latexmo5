@@ -32,6 +32,8 @@ import { people, peerInitials } from "@/services/presence";
 import { PdfDialogs, type PdfState } from "./PdfDialogs";
 import { PdfError, compilePdf, hasPdfConsent, savePdfConsent } from "@/services/pdf";
 import { useAuth } from "@/hooks/use-auth";
+import { useOnline } from "@/hooks/use-online";
+import { readableError } from "@/lib/readable-error";
 import type { ProjectData } from "@/services/cloud";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
 import { parseBib } from "@/services/bibliography";
@@ -65,14 +67,18 @@ import {
   skippedNotice,
 } from "@/services/migrate";
 import {
+  WORKSPACE_STORAGE_KEY,
+  assetsElsewhere,
   clearWorkspace,
+  distrustCloudLink,
   loadAiConfig,
   loadLayout,
+  loadStoredAssets,
   loadWorkspace,
-  saveAssets,
   saveAiConfig,
   saveLayout,
   saveWorkspace,
+  storeAssets,
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
@@ -108,6 +114,7 @@ export default function Workspace() {
   const [files, setFiles] = useState<Record<string, string>>(
     () => saved?.files ?? { ...starterFiles },
   );
+  const [restoring, setRestoring] = useState(() => !handedOver && assetsElsewhere());
   const [active, setActive] = useState(saved?.active ?? "main.tex");
   const [title, setTitle] = useState(saved?.title ?? DEFAULT_TITLE);
   const [sidebarTab, setSidebarTab] = useState("Dateien");
@@ -157,6 +164,7 @@ export default function Workspace() {
   const apiKey = ai.keys[provider] ?? "";
   const model = ai.models[provider] ?? "";
   const [accountDialog, setAccountDialog] = useState<AccountDialog>(null);
+  const [searchRequest, setSearchRequest] = useState(0);
   const [literatureQuery, setLiteratureQuery] = useState("");
   const [compact, setCompact] = useState(false);
   const editor = useRef<EditorView | null>(null);
@@ -201,13 +209,47 @@ export default function Workspace() {
   // Persist uploaded images separately, only when one is added, replaced or removed
   const images = imageSignature(files);
   useEffect(() => {
-    const ok = saveAssets(filesRef.current);
-    if (!ok && storageOk.current.images)
+    if (restoring) return;
+    void storeAssets(filesRef.current).then((ok) => {
+      if (!ok && storageOk.current.images)
+        toast.warning(
+          "Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren.",
+        );
+      storageOk.current.images = ok;
+    });
+  }, [images, restoring]);
+
+  // Large images live in IndexedDB, which can only be read after the start. Until they are back,
+  // nothing is saved or synced, so the project never counts as "without images".
+  useEffect(() => {
+    if (!restoring) return;
+    let cancelled = false;
+    void loadStoredAssets().then((stored) => {
+      if (cancelled) return;
+      if (stored) setFiles((current) => ({ ...stored, ...current }));
+      else {
+        distrustCloudLink();
+        toast.warning("Die Bilder dieses Projekts waren nicht mehr im Browser gespeichert.");
+      }
+      setRestoring(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [restoring]);
+
+  // Two tabs share one local copy: the one edited last would silently replace the other's text.
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== WORKSPACE_STORAGE_KEY || !event.newValue) return;
       toast.warning(
-        "Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren.",
+        "Das Studio ist in einem zweiten Tab geöffnet. Lokal bleibt nur der Stand, der zuletzt bearbeitet wurde. Bitte nur in einem Tab schreiben.",
+        { id: "second-tab", duration: 12_000 },
       );
-    storageOk.current.images = ok;
-  }, [images]);
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
 
   // Auto-compile live preview on edit (debounced 400ms)
   useEffect(() => {
@@ -251,6 +293,7 @@ export default function Workspace() {
     [build],
   );
   const { user, ready: authReady } = useAuth();
+  const online = useOnline();
   const projectData = useMemo(
     () => ({ title, files, active, messages }),
     [title, files, active, messages],
@@ -265,6 +308,7 @@ export default function Workspace() {
     apply: applyProject,
     onSignal: (event, payload) => collabSignal.current(event, payload),
     fast: othersHere,
+    ready: !restoring,
   });
   const collab = useCollab({ projectId: cloud.projectId, title, files });
   collabSignal.current = collab.signal;
@@ -328,6 +372,12 @@ export default function Workspace() {
         e.preventDefault();
         compile();
         toast.success("Browser-Vorschau aktualisiert");
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSidebarTab("Dateien");
+        setSidebar(true);
+        setMobileTab("Dateien");
+        setSearchRequest((count) => count + 1);
       }
     };
     window.addEventListener("keydown", keydown);
@@ -583,7 +633,7 @@ export default function Workspace() {
       if (latest) show();
       if (error instanceof Error && error.name === "AbortError") toast.info("Antwort gestoppt");
       else {
-        const message = error instanceof Error ? error.message : "KI-Anfrage fehlgeschlagen.";
+        const message = readableError(error, "KI-Anfrage fehlgeschlagen.");
         toast.error(message);
         setMessages((prev) =>
           prev.map((m, index) =>
@@ -781,6 +831,8 @@ export default function Workspace() {
       onDeleteImage={deleteImage}
       messages={messages}
       literatureQuery={literatureQuery}
+      searchRequest={searchRequest}
+      inCloud={Boolean(cloud.projectId)}
     />
   );
 
@@ -849,7 +901,12 @@ export default function Workspace() {
         </div>
         <div className="header-actions">
           <span className="session-note" role="status">
-            {cloud.status === "saving" ? (
+            {!online ? (
+              <>
+                <CloudOff size={13} />
+                Offline · lokal gespeichert
+              </>
+            ) : cloud.status === "saving" ? (
               <>
                 <LoaderCircle size={13} className="animate-spin" />
                 Speichert…
@@ -894,7 +951,7 @@ export default function Workspace() {
           )}
           <button className="privacy-button" onClick={() => setDialog("settings")}>
             <ShieldCheck size={13} />
-            <span>Put API Key</span>
+            <span>API-Schlüssel</span>
             <span className={apiKey ? "online-dot" : "offline-dot"} />
           </button>
           <button className="header-share" onClick={() => setDialog("share")}>
@@ -1019,14 +1076,15 @@ export default function Workspace() {
             toast.info("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen.");
           } else
             void send(
-              `Konvertiere die Präambel von main.tex für ${format}. Gib eine reviewbare diff-json Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,
+              `Konvertiere die Präambel von main.tex für ${format}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,
               null,
             );
         }}
         onLiterature={openLiterature}
         onTemplate={(template) => {
           // A template opens as its own project instead of overwriting the open cloud project.
-          void cloud.detach().then(() => {
+          void cloud.detach().then((free) => {
+            if (!free) return;
             applyProject({
               title: template.title,
               files: { ...template.files },
@@ -1040,7 +1098,8 @@ export default function Workspace() {
         }}
         onReset={() => {
           // A reset never overwrites a cloud project: it is detached first and stays in the cloud.
-          void cloud.detach().then(() => {
+          void cloud.detach().then((free) => {
+            if (!free) return;
             clearWorkspace();
             applyProject({
               title: DEFAULT_TITLE,
@@ -1086,7 +1145,7 @@ export default function Workspace() {
           void readExport(uploads)
             .then(async (next) => {
               // An import opens as its own project instead of overwriting the open cloud project.
-              await cloud.detach();
+              if (!(await cloud.detach())) return;
               applyProject({
                 title: next.title,
                 files: next.files,

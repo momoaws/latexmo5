@@ -1,0 +1,136 @@
+import { PROVIDERS, PROVIDER_IDS, type ProviderId } from "./ai";
+import { PDF_SERVICE } from "./pdf";
+
+/**
+ * Who receives data from this app: the single source for the privacy page. A new outside service
+ * must be added here; src/test/privacy.test.ts fails for any address the code uses but this list
+ * does not name. State only what a source backs, and say "ungeprüft" where there is none.
+ */
+export type Recipient = {
+  name: string;
+  /** Addresses the app contacts for this. */
+  hosts: string[];
+  when: string;
+  what: string;
+  place: { kind: "eu" | "outside" | "unverified"; label: string };
+  note?: string;
+  source?: string;
+};
+
+/** When the statements about the providers below were last compared with their sources. */
+export const PRIVACY_CHECKED = "23. Dezember 2026";
+
+const AI: Record<ProviderId, Pick<Recipient, "place" | "note"> & { source: string }> = {
+  groq: {
+    place: { kind: "outside", label: "USA" },
+    note: "Speichert Anfragen laut Anbieter im Normalfall nicht. Bei Störungen oder Missbrauchsverdacht bleiben Protokolle bis zu 30 Tage in den USA.",
+    source: "https://console.groq.com/docs/your-data",
+  },
+  cerebras: {
+    place: { kind: "outside", label: "USA und weitere Länder" },
+    note: "Bewahrt Anfragen und Antworten laut Anbieter nicht auf.",
+    source: "https://www.cerebras.ai/privacy-policy",
+  },
+  gemini: {
+    place: { kind: "outside", label: "weltweit" },
+    note: "Protokolliert Anfragen laut Google für begrenzte Zeit, um Missbrauch zu erkennen. Verarbeitung ist in jedem Land mit Google-Standort möglich.",
+    source: "https://ai.google.dev/gemini-api/terms",
+  },
+  openrouter: {
+    place: { kind: "outside", label: "wechselnd" },
+    note: "Reicht Anfragen an wechselnde Anbieter weiter. Einzelne dürfen damit trainieren; das lässt sich im OpenRouter-Konto ausschließen.",
+    source: "https://openrouter.ai/docs/guides/privacy/provider-logging",
+  },
+  mistral: {
+    place: { kind: "unverified", label: "nicht festgelegt" },
+    note: "Französischer Anbieter. Für den hier genutzten Zugang sagt Mistral keinen festen Verarbeitungsort zu. Die Nutzung zum Training lässt sich im Mistral-Konto abschalten.",
+    source: "https://docs.mistral.ai/studio/regional-inference",
+  },
+  deepseek: {
+    place: { kind: "outside", label: "China" },
+    note: "Verarbeitet und speichert Daten laut eigener Erklärung in China und nutzt sie auch zum Training, sofern man nicht widerspricht.",
+    source: "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+  },
+};
+
+export const AI_RECIPIENTS: Recipient[] = PROVIDER_IDS.map((id) => ({
+  name: PROVIDERS[id].label,
+  hosts: [new URL(PROVIDERS[id].base ?? "https://generativelanguage.googleapis.com").hostname],
+  when: "Wenn du mit deinem Schlüssel dieses Anbieters eine Frage stellst",
+  what: "Deine Frage, der jüngste Gesprächsverlauf, die Projektdateien im Kontext, angehängte Bilder und dein API-Schlüssel",
+  ...AI[id],
+}));
+
+/** True once the real PDF is typeset in the EU: then the page leads with it. */
+export const PDF_IN_EU = PDF_SERVICE.location === "eu";
+
+export const PDF_RECIPIENT: Recipient = {
+  name: PDF_SERVICE.name,
+  hosts: [new URL(PDF_SERVICE.url).hostname],
+  when: "Wenn du ein echtes PDF erstellst, nach deiner einmaligen Zustimmung",
+  what: "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind Chat, Konto und Schlüssel",
+  place: PDF_IN_EU ? { kind: "eu", label: "EU" } : { kind: "unverified", label: "ungeprüft" },
+  ...(PDF_IN_EU
+    ? {}
+    : {
+        note: "Externer Dienst. Wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht belegt. Vertrauliche Arbeiten besser nicht damit übersetzen; „Vorschau drucken“ bleibt im Browser.",
+      }),
+};
+
+export const CLOUD_RECIPIENT: Recipient = {
+  name: "Supabase (Konto und Cloud)",
+  hosts: ["supabase.co"],
+  when: "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist",
+  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, Kommentare, Versionen und eingeladene Adressen",
+  place: { kind: "eu", label: "Irland (EU)" },
+  note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen.",
+  source: "https://supabase.com/privacy",
+};
+
+export const LITERATURE_RECIPIENTS: Recipient[] = [
+  {
+    name: "Crossref",
+    hosts: ["api.crossref.org"],
+    when: "Bei Literatursuche und Quellenprüfung",
+    what: "Suchbegriffe; bei der Prüfung Titel, Erstautor und DOI deiner Quellen",
+    place: { kind: "unverified", label: "ungeprüft" },
+  },
+  {
+    name: "PubMed",
+    hosts: ["eutils.ncbi.nlm.nih.gov"],
+    when: "Bei der Literatursuche in PubMed",
+    what: "Suchbegriffe",
+    place: { kind: "outside", label: "USA" },
+  },
+  {
+    name: "arXiv",
+    hosts: ["export.arxiv.org"],
+    when: "Bei der Suche in arXiv und der Quellenprüfung",
+    what: "Suchbegriffe, Titel oder arXiv-Nummer. Die Anfrage läuft über den Server der App, arXiv sieht deine IP-Adresse nicht",
+    place: { kind: "unverified", label: "ungeprüft" },
+  },
+  {
+    name: "Zotero",
+    hosts: ["api.zotero.org"],
+    when: "Wenn du deine Zotero-Bibliothek verbindest",
+    what: "Deine Zotero-Benutzer-ID und dein Zotero-Schlüssel",
+    place: { kind: "unverified", label: "ungeprüft" },
+  },
+];
+
+export const HOSTING_RECIPIENT: Recipient = {
+  name: "Lovable (Auslieferung der App)",
+  hosts: ["lovable.app"],
+  when: "Beim Öffnen der App",
+  what: "Technische Zugriffsdaten wie IP-Adresse und Browser, wie bei jeder Website. Keine Projektinhalte",
+  place: { kind: "unverified", label: "ungeprüft" },
+  source: "https://lovable.dev/privacy",
+};
+
+export const RECIPIENTS: Recipient[] = [
+  HOSTING_RECIPIENT,
+  CLOUD_RECIPIENT,
+  PDF_RECIPIENT,
+  ...AI_RECIPIENTS,
+  ...LITERATURE_RECIPIENTS,
+];

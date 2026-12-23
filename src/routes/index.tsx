@@ -8,7 +8,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Ein fokussierter LaTeX-Arbeitsbereich mit KI-Review, Literaturprüfung und einer klaren akademischen Vorschau.",
+          "Ein fokussierter LaTeX-Arbeitsbereich mit KI-Gutachten, Literaturprüfung und einer klaren akademischen Vorschau.",
       },
       { property: "og:title", content: "LaTeX AI Studio — Gemeinsam weiterdenken" },
       {

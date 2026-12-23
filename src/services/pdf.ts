@@ -1,11 +1,16 @@
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import { findMainFile } from "./migrate";
 
-/** The outside service that turns the project into a real PDF. Visitors agree before first use. */
-export const PDF_SERVICE = {
+/**
+ * The outside service that turns the project into a real PDF. Visitors agree before first use.
+ * Set `location` to "eu" only with proof that the service processes and stores data in the EU:
+ * the consent dialog and the privacy page (/datenschutz) then promise it to visitors.
+ */
+export const PDF_SERVICE: { name: string; url: string; location: "eu" | "unverified" } = {
   name: "latex.ytotech.com",
   url: "https://latex.ytotech.com/builds/sync",
-} as const;
+  location: "unverified",
+};
 const CONSENT_KEY = "latex-studio-pdf-consent";
 
 export type PdfCompiler = "pdflatex" | "xelatex" | "lualatex";

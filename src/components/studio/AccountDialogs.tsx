@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -444,7 +445,7 @@ function ShareForm(p: {
       .catch((e: unknown) => {
         if (cancelled) return;
         setShares([]);
-        setError(e instanceof Error ? e.message : "Einladungen konnten nicht geladen werden.");
+        setError(readableError(e, "Einladungen konnten nicht geladen werden."));
       });
     return () => {
       cancelled = true;
@@ -503,7 +504,7 @@ function ShareForm(p: {
       setEmail("");
       toast.success("Eingeladen. Schicke der Person jetzt die Einladung.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Einladen fehlgeschlagen.");
+      setError(readableError(e, "Einladen fehlgeschlagen."));
     } finally {
       setWorking(false);
     }
@@ -586,7 +587,7 @@ function ShareForm(p: {
                         setShares((list) => (list ?? []).filter((s) => s.id !== share.id)),
                       )
                       .catch((e: unknown) =>
-                        setError(e instanceof Error ? e.message : "Entfernen fehlgeschlagen."),
+                        setError(readableError(e, "Entfernen fehlgeschlagen.")),
                       )
                   }
                 >

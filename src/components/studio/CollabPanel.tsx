@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, CornerDownRight, History, LoaderCircle, MessageSquare, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
+import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { locateComment, threads, type ProjectComment } from "@/services/comments";
@@ -211,7 +212,7 @@ function Versions(p: {
       .then(setList)
       .catch((error: unknown) => {
         setList([]);
-        toast.error(error instanceof Error ? error.message : "Versionen konnten nicht geladen werden.");
+        toast.error(readableError(error, "Versionen konnten nicht geladen werden."));
       });
   useEffect(() => {
     setSelected(null);
@@ -223,7 +224,7 @@ function Versions(p: {
     try {
       await action();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Das hat nicht geklappt.");
+      toast.error(readableError(error, "Das hat nicht geklappt."));
     } finally {
       setBusy(false);
     }
