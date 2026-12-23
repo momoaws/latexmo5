@@ -37,8 +37,10 @@ import type { Json } from "@/integrations/supabase/types";
 import { saveLiveMarker } from "@/services/live-store";
 import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
 import { people, peerInitials, type Peer } from "@/services/presence";
-import { PdfDialogs, type PdfState } from "./PdfDialogs";
-import { PdfError, compilePdf, hasPdfConsent, savePdfConsent } from "@/services/pdf";
+import { PdfConsentDialog } from "./PdfDialogs";
+import { currentLine, useRealPdf } from "./useRealPdf";
+import type { ErrorMark } from "./error-marks";
+import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
 import { useOnline } from "@/hooks/use-online";
 import { readableError } from "@/lib/readable-error";
@@ -294,6 +296,7 @@ export default function Workspace() {
   // only merges in what other people saved: the answer in progress, the open file and the
   // selection stay as they are.
   const stopLive = useRef<() => void>(() => undefined);
+  const resetPdf = useRef<() => void>(() => undefined);
   const applyProject = useCallback(
     (project: ProjectData, soft = false) => {
       if (soft) {
@@ -307,6 +310,7 @@ export default function Workspace() {
       }
       stopLive.current();
       abort.current?.abort();
+      resetPdf.current();
       filesRef.current = project.files;
       setFiles(project.files);
       setActive(project.active);
@@ -394,6 +398,16 @@ export default function Workspace() {
     () => (draftDoc ? { ...files, ...draft.texts } : files),
     [draftDoc, draft.texts, files],
   );
+  /** The files that edits are based on: the project, or the private copy in suggest mode. */
+  const working = () => (draftDoc ? { ...filesRef.current, ...draftDoc.files() } : filesRef.current);
+
+  // Real PDF: typeset by an outside LaTeX service, after the visitor agreed once.
+  const workingRef = useRef(working);
+  workingRef.current = working;
+  const pdf = useRealPdf(workingRef, shown);
+  const { compile: compilePdf } = pdf;
+  resetPdf.current = pdf.reset;
+
   const [linked] = useState(() => loadCloudLink() !== null);
   const starting = linked && !cloud.started && (!authReady || user !== null);
   const locked =
@@ -495,12 +509,14 @@ export default function Workspace() {
     };
   }, []);
 
+  const pdfMode = pdf.mode;
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         compile();
-        toast.success("Browser-Vorschau aktualisiert");
+        if (pdfMode === "pdf") void compilePdf();
+        else toast.success("Browser-Vorschau aktualisiert");
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setSidebarTab("Dateien");
@@ -511,25 +527,11 @@ export default function Workspace() {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [compile]);
+  }, [compile, compilePdf, pdfMode]);
 
-  // Real PDF: the project is typeset by an outside LaTeX service, after the visitor agreed once.
-  const [pdf, setPdf] = useState<PdfState>({ step: "idle" });
-  const makePdf = async () => {
-    setPdf({ step: "working" });
-    try {
-      const blob = await compilePdf(filesRef.current);
-      const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
-      await deliverFile(blob, `${name}.pdf`);
-      setPdf({ step: "idle" });
-      toast.success("PDF erstellt");
-    } catch (error) {
-      setPdf({
-        step: "failed",
-        message: error instanceof Error ? error.message : "Das PDF konnte nicht erstellt werden.",
-        log: error instanceof PdfError ? error.log : "",
-      });
-    }
+  const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
+    const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
+    await deliverFile(new Blob([data], { type: "application/pdf" }), `${name}.pdf`);
   };
 
   const outline = useMemo(() => parseOutline(files), [files]);
@@ -551,9 +553,6 @@ export default function Workspace() {
   const filesBeside = compact && roomy;
   const view = filesBeside && mobileTab === "Dateien" ? "Editor & KI" : mobileTab;
   const editorVisible = !compact || view === "Editor & KI";
-
-  /** The files that edits are based on: the project, or the private copy in suggest mode. */
-  const working = () => (draftDoc ? { ...filesRef.current, ...draftDoc.files() } : filesRef.current);
 
   /** Every change that does not come from typing goes through here. False when it is not allowed. */
   const updateFiles = (next: Record<string, string>): boolean => {
@@ -744,9 +743,9 @@ export default function Workspace() {
 
   /**
    * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
-   * and looks up every source the answer brings in.
+   * and looks up every source the answer brings in. Returns how many edits went into the files.
    */
-  const finish = (history: Message[], content: string) => {
+  const finish = (history: Message[], content: string): number => {
     const { diffs, sources, text } = parseAssistant(content);
     const before = working();
     const plan = planChanges(before, diffs);
@@ -769,7 +768,8 @@ export default function Workspace() {
       [...diffs.map((diff) => ({ file: diff.file, text: diff.replacement })), { file: "", text }],
       sources,
     ).slice(0, 12);
-    if (!claims.length) return;
+    const count = placed ? plan.hunks.length : 0;
+    if (!claims.length) return count;
     setChecking(true);
     void Promise.all(claims.map((claim) => verifySource(claim)))
       .then((checks) => {
@@ -783,6 +783,7 @@ export default function Workspace() {
           );
       })
       .finally(() => setChecking(false));
+    return count;
   };
 
   // The answer arrives long after the question: by then the project may be in another mode.
@@ -850,7 +851,7 @@ export default function Workspace() {
     toast.success("LaTeX-Code eingefügt");
   };
 
-  const contextFor = (question: string, budget: number) => {
+  const contextFor = (question: string, budget: number, extra: string[]) => {
     const view = editor.current;
     const line =
       view && editorVisible && active.endsWith(".tex")
@@ -861,7 +862,7 @@ export default function Workspace() {
       ...(line ? { line } : {}),
       question,
       budget,
-      pinned: prefs.autoContext ? pinned : context,
+      pinned: [...(prefs.autoContext ? pinned : context), ...extra],
       only: !prefs.autoContext,
     });
   };
@@ -874,11 +875,16 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  const send = async (text: string, image: ImageInput | null) => {
-    if (busy) return;
+  /** Asks the AI; `extra` files join the chosen context. Returns how many edits were applied. */
+  const send = async (
+    text: string,
+    image: ImageInput | null,
+    extra: string[] = [],
+  ): Promise<number> => {
+    if (busy) return 0;
     if (!apiKey || !model) {
       setDialog("settings");
-      return;
+      return 0;
     }
     const history: Message[] = [...messages, { role: "user", content: text }];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
@@ -909,10 +915,10 @@ export default function Workspace() {
       const asked = history.filter((m) => m.role === "user").slice(-2);
       const question = asked.map((m) => m.content).join("\n");
       await streamWithContext({ ...request, provider, apiKey, model }, (budget) =>
-        contextFor(question, budget),
+        contextFor(question, budget, extra),
       );
       if (frame) window.cancelAnimationFrame(frame);
-      finishRef.current(history, latest);
+      return finishRef.current(history, latest);
     } catch (error) {
       if (frame) window.cancelAnimationFrame(frame);
       if (latest) show();
@@ -932,7 +938,44 @@ export default function Workspace() {
       setBusy(false);
       abort.current = null;
     }
+    return 0;
   };
+
+  /** Lets the AI repair errors of the real LaTeX run, then typesets again to check the result. */
+  const fixProblems = async (problems: LatexProblem[]) => {
+    const now = working();
+    const placed = problems.map((problem) => {
+      const line = currentLine(problem, now[problem.file]);
+      return line === undefined ? problem : { ...problem, line };
+    });
+    const applied = await send(
+      repairPrompt(placed, now),
+      null,
+      placed.map((problem) => problem.file),
+    );
+    if (applied) void compilePdf();
+  };
+  // The marks in the editor outlive a render, so their buttons always call the newest version.
+  const fixRef = useRef(fixProblems);
+  fixRef.current = fixProblems;
+  const pdfProblems = pdf.report?.problems;
+  const errorMarks = useMemo<ErrorMark[]>(
+    () =>
+      (pdfProblems ?? []).flatMap((problem) => {
+        const line = problem.file === active ? currentLine(problem, activeText) : undefined;
+        return line === undefined
+          ? []
+          : [
+              {
+                line,
+                message: problem.message,
+                severity: problem.severity,
+                ...(canRepair(problem) ? { onFix: () => void fixRef.current([problem]) } : {}),
+              },
+            ];
+      }),
+    [pdfProblems, active, activeText],
+  );
 
   const exportZip = async () => {
     try {
@@ -1110,10 +1153,12 @@ export default function Workspace() {
       citeOptions={citeOptions}
       labels={labels}
       onShowInPreview={(line) => {
-        setPreviewFocus({ file: active, line, nonce: Date.now() });
+        if (pdf.mode === "draft") setPreviewFocus({ file: active, line, nonce: Date.now() });
+        else if (!pdf.reveal(active, line)) toast.info("Diese Stelle steht nicht im PDF.");
         if (compact) setMobileTab("Vorschau");
       }}
       marks={marks}
+      errors={errorMarks}
       onCursor={(cursor, anchor, head) => {
         const place = (at: number) => editorDoc?.anchor(active, at, at).from as Json;
         collab.announce({
@@ -1198,14 +1243,41 @@ export default function Workspace() {
       focus={previewFocus}
       onCompile={() => {
         compile();
-        toast.success("Browser-Vorschau aktualisiert");
+        if (pdf.mode === "pdf") void compilePdf();
+        else toast.success("Browser-Vorschau aktualisiert");
       }}
       onCheck={() => {
         compile();
         setDialog("layout");
       }}
-      pdfBusy={pdf.step === "working"}
-      onPdf={() => (hasPdfConsent() ? void makePdf() : setPdf({ step: "ask" }))}
+      onPdf={() => {
+        if (pdf.current && pdf.built) void savePdf(pdf.built.data);
+        else void compilePdf((built) => void savePdf(built.data));
+      }}
+      pdf={{
+        mode: pdf.mode,
+        onMode: pdf.show,
+        data: pdf.built?.data ?? null,
+        synced: Boolean(pdf.built?.sync),
+        current: pdf.current,
+        busy: pdf.busy,
+        report: pdf.report,
+        focus: pdf.focus,
+        onPick: (at) => {
+          const location = pdf.locate(at);
+          if (location) jumpTo(location);
+          else if (pdf.built?.sync)
+            toast.info("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis.");
+        },
+        onJump: (problem) =>
+          jumpTo({
+            file: problem.file,
+            line: currentLine(problem, shown[problem.file]) ?? problem.line ?? 1,
+          }),
+        onFix: (problems) => void fixProblems(problems),
+        fixing: busy,
+        onStop: () => abort.current?.abort(),
+      }}
     />
   );
 
@@ -1556,17 +1628,14 @@ export default function Workspace() {
           );
         }}
       />
-      <PdfDialogs
-        state={pdf}
-        onClose={() => setPdf({ step: "idle" })}
+      <PdfConsentDialog
+        open={pdf.asking}
+        onClose={pdf.decline}
         onPrint={() => {
-          setPdf({ step: "idle" });
+          pdf.decline();
           window.print();
         }}
-        onAgree={() => {
-          savePdfConsent();
-          void makePdf();
-        }}
+        onAgree={pdf.agree}
       />
       <input
         type="file"

@@ -47,6 +47,7 @@ import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
 import type { LiteratureResult } from "@/services/citations";
+import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -77,6 +78,8 @@ export type EditorProps = {
   onShowInPreview: (line: number) => void;
   /** Cursors of other people and commented lines in this file. */
   marks: RemoteMarks;
+  /** Errors of the last real LaTeX run in this file. */
+  errors: ErrorMark[];
   onCursor: (
     cursor: { line: number; col: number; toLine: number; toCol: number },
     anchor: number,
@@ -258,6 +261,7 @@ export function EditorPane(p: EditorProps) {
       live ? liveText(live.doc, p.file, live.original) : [],
       remoteMarks,
       citeMarks,
+      errorMarks,
       autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
       keymap.of(completionKeymap),
       Prec.high(keymap.of([
@@ -292,6 +296,9 @@ export function EditorPane(p: EditorProps) {
   useEffect(() => {
     view.current?.dispatch({ effects: setRemoteMarks.of(p.marks) });
   }, [p.marks]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: setErrorMarks.of(p.errors) });
+  }, [p.errors]);
 
   // Only a new set of keys redraws the marks, not every change to the bibliography's text.
   const keyList = p.citeOptions.map((option) => option.key).join("\n");
@@ -515,7 +522,7 @@ export function EditorPane(p: EditorProps) {
             view.current = created;
             if (live) catchUp(created, live.doc, p.file);
             setCreated(created);
-            created.dispatch({ effects: setRemoteMarks.of(p.marks) });
+            created.dispatch({ effects: [setRemoteMarks.of(p.marks), setErrorMarks.of(p.errors)] });
             p.onView(created);
           }}
           onUpdate={(update) => {

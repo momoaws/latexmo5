@@ -57,6 +57,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@/lib/arxiv.functions", replacement: path.join(here, "shims/arxiv.ts") },
+      { find: "@/lib/pdfjs", replacement: path.join(here, "shims/pdfjs.ts") },
       { find: "@/services/project", replacement: path.join(here, "shims/project.ts") },
       { find: "@", replacement: path.join(root, "src") },
     ],
