@@ -1,4 +1,4 @@
-import { BUILTIN, isProvider, type AiChoice, type ProviderId } from "./ai";
+import { PROVIDER_IDS, isProvider, type ProviderId } from "./ai";
 import { isImageDataUrl, isImageFile, splitFiles } from "./assets";
 import type { CloudLink } from "./cloud";
 import type { Message } from "./gemini";
@@ -142,8 +142,8 @@ export function saveLayout(layout: SavedLayout): void {
 }
 
 export type AiConfig = {
-  /** "builtin" is the AI that needs no key; every other value is a provider with the visitor's key. */
-  provider: AiChoice;
+  /** The provider in use; it answers only once the visitor has put in a key for it. */
+  provider: ProviderId;
   keys: Partial<Record<ProviderId, string>>;
   models: Partial<Record<ProviderId, string>>;
 };
@@ -169,13 +169,16 @@ export function loadAiConfig(): AiConfig {
           models: { gemini: parsed["model"] },
         };
       const provider = parsed["provider"];
-      if (isProvider(provider) || provider === BUILTIN)
-        return { provider, keys: strings(parsed["keys"]), models: strings(parsed["models"]) };
+      const keys = strings(parsed["keys"]);
+      const models = strings(parsed["models"]);
+      if (isProvider(provider)) return { provider, keys, models };
+      // Saved while a key-less AI existed: fall back to a provider that already has a key.
+      return { provider: PROVIDER_IDS.find((id) => keys[id]) ?? "groq", keys, models };
     }
   } catch {
     /* Without storage the key is simply asked for again. */
   }
-  return { provider: BUILTIN, keys: {}, models: {} };
+  return { provider: "groq", keys: {}, models: {} };
 }
 
 export function saveAiConfig(config: AiConfig): void {

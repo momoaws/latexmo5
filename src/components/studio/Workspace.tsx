@@ -54,7 +54,7 @@ import {
   type ProposedDiff,
   type ImageInput,
 } from "@/services/gemini";
-import { BUILTIN, PROVIDERS, streamBuiltin, streamChat } from "@/services/ai";
+import { PROVIDERS, streamChat } from "@/services/ai";
 import { supabase } from "@/integrations/supabase/client";
 import { mergeBib, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
@@ -112,6 +112,8 @@ export default function Workspace() {
   const [title, setTitle] = useState(saved?.title ?? DEFAULT_TITLE);
   const [sidebarTab, setSidebarTab] = useState("Dateien");
   const [mobileTab, setMobileTab] = useState("Editor & KI");
+  // Between phone and desktop width the file list sits beside the editor instead of behind a tab.
+  const [roomy, setRoomy] = useState(false);
   const [sidebar, setSidebar] = useState(savedLayout.sidebar);
   const [dock, setDock] = useState<"bottom" | "right">(savedLayout.dock);
   const [swapped, setSwapped] = useState(savedLayout.swapped);
@@ -150,12 +152,10 @@ export default function Workspace() {
   const [mode, setMode] = useState(saved?.mode ?? DEFAULT_MODE);
   const [messages, setMessages] = useState<Message[]>(saved?.messages ?? []);
   const [busy, setBusy] = useState(false);
-  const [builtinRequestsLeft, setBuiltinRequestsLeft] = useState<number | null>(null);
   const [ai, setAi] = useState(loadAiConfig);
-  const builtin = ai.provider === BUILTIN;
-  const provider = ai.provider === BUILTIN ? null : ai.provider;
-  const apiKey = provider ? (ai.keys[provider] ?? "") : "";
-  const model = provider ? (ai.models[provider] ?? "") : "";
+  const provider = ai.provider;
+  const apiKey = ai.keys[provider] ?? "";
+  const model = ai.models[provider] ?? "";
   const [accountDialog, setAccountDialog] = useState<AccountDialog>(null);
   const [literatureQuery, setLiteratureQuery] = useState("");
   const [compact, setCompact] = useState(false);
@@ -308,10 +308,18 @@ export default function Workspace() {
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 899px)");
-    const sync = () => setCompact(media.matches);
+    const room = window.matchMedia("(min-width: 640px)");
+    const sync = () => {
+      setCompact(media.matches);
+      setRoomy(room.matches);
+    };
     sync();
     media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
+    room.addEventListener("change", sync);
+    return () => {
+      media.removeEventListener("change", sync);
+      room.removeEventListener("change", sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -361,7 +369,9 @@ export default function Workspace() {
       })),
     [bibText],
   );
-  const editorVisible = !compact || mobileTab === "Editor & KI";
+  const filesBeside = compact && roomy;
+  const view = filesBeside && mobileTab === "Dateien" ? "Editor & KI" : mobileTab;
+  const editorVisible = !compact || view === "Editor & KI";
 
   const updateFiles = (next: Record<string, string>) => {
     setFiles(next);
@@ -529,18 +539,7 @@ export default function Workspace() {
 
   const send = async (text: string, image: ImageInput | null) => {
     if (busy) return;
-    let token = "";
-    if (builtin) {
-      token = (await supabase.auth.getSession()).data.session?.access_token ?? "";
-      if (!token) {
-        setAccountDialog("auth");
-        toast.info(
-          "Die eingebaute KI ist mit einem kostenlosen Konto sofort nutzbar. Alternativ verbindest du in den Einstellungen einen eigenen Schlüssel.",
-          { duration: 9000 },
-        );
-        return;
-      }
-    } else if (!provider || !apiKey || !model) {
+    if (!apiKey || !model) {
       setDialog("settings");
       return;
     }
@@ -575,13 +574,7 @@ export default function Workspace() {
           if (!frame) frame = window.requestAnimationFrame(show);
         },
       };
-      if (provider) await streamChat({ ...request, provider, apiKey, model });
-      else
-        await streamBuiltin({
-          ...request,
-          token,
-          onRequestsLeft: setBuiltinRequestsLeft,
-        });
+      await streamChat({ ...request, provider, apiKey, model });
       if (frame) window.cancelAnimationFrame(frame);
       show();
       applyAll(parseAssistant(latest).diffs);
@@ -709,7 +702,7 @@ export default function Workspace() {
       onRevert={revert}
       onCrossref={openLiterature}
       onCollapse={() => setChatOpen(false)}
-      apiReady={builtin || Boolean(apiKey && model)}
+      apiReady={Boolean(apiKey && model)}
       onSettings={() => setDialog("settings")}
       selection={chatSelection}
     />
@@ -901,8 +894,8 @@ export default function Workspace() {
           )}
           <button className="privacy-button" onClick={() => setDialog("settings")}>
             <ShieldCheck size={13} />
-            <span>{builtin ? "KI eingebaut" : "Eigene KI"}</span>
-            <span className={(builtin ? user : apiKey) ? "online-dot" : "offline-dot"} />
+            <span>Put API Key</span>
+            <span className={apiKey ? "online-dot" : "offline-dot"} />
           </button>
           <button className="header-share" onClick={() => setDialog("share")}>
             Exportieren
@@ -918,10 +911,10 @@ export default function Workspace() {
         </div>
       </header>
       <nav className="mobile-tabs" aria-label="Arbeitsbereich">
-        {["Dateien", "Editor & KI", "Vorschau"].map((tab) => (
+        {(filesBeside ? ["Editor & KI", "Vorschau"] : ["Dateien", "Editor & KI", "Vorschau"]).map((tab) => (
           <button
             key={tab}
-            className={mobileTab === tab ? "active" : ""}
+            className={view === tab ? "active" : ""}
             onClick={() => setMobileTab(tab)}
           >
             {tab === "Dateien" ? (
@@ -956,18 +949,19 @@ export default function Workspace() {
             </ResizablePanelGroup>
           </div>
         ) : (
-          <div className="mobile-workspace">
+          <div className={filesBeside && sidebar ? "mobile-workspace with-files" : "mobile-workspace"}>
+            {filesBeside && sidebar && <div className="beside-files">{sidebarPane}</div>}
             <div
               className="mobile-files"
-              style={{ display: mobileTab === "Dateien" ? "block" : "none" }}
+              style={{ display: view === "Dateien" ? "block" : "none" }}
             >
-              {mobileTab === "Dateien" && sidebarPane}
+              {view === "Dateien" && sidebarPane}
             </div>
             <div
               className="mobile-editor"
-              style={{ display: mobileTab === "Editor & KI" ? "flex" : "none" }}
+              style={{ display: view === "Editor & KI" ? "flex" : "none" }}
             >
-              {mobileTab === "Editor & KI" && (
+              {view === "Editor & KI" && (
                 <>
                   <div className="mobile-code">{editorPane}</div>
                   {chatOpen ? (
@@ -983,9 +977,9 @@ export default function Workspace() {
             </div>
             <div
               className="mobile-preview"
-              style={{ display: mobileTab === "Vorschau" ? "block" : "none" }}
+              style={{ display: view === "Vorschau" ? "block" : "none" }}
             >
-              {mobileTab === "Vorschau" && previewPane}
+              {view === "Vorschau" && previewPane}
             </div>
           </div>
         )}
@@ -996,8 +990,6 @@ export default function Workspace() {
         files={files}
         document={compiled}
         ai={ai}
-        builtinRequestsLeft={builtinRequestsLeft}
-        onBuiltinRequestsLeft={setBuiltinRequestsLeft}
         onConfig={(next) => {
           setAi(next);
           saveAiConfig(next);
@@ -1022,9 +1014,9 @@ export default function Workspace() {
         onExport={() => void exportZip()}
         onConference={(format) => {
           setDialog(null);
-          if (!builtin && !apiKey) {
+          if (!apiKey) {
             setDialog("settings");
-            toast.info("Verbinde eine KI, um einen Formatvorschlag zu erstellen.");
+            toast.info("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen.");
           } else
             void send(
               `Konvertiere die Präambel von main.tex für ${format}. Gib eine reviewbare diff-json Änderung zurück. Erhalte den Inhalt und alle Zitationen.`,

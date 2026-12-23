@@ -345,7 +345,7 @@ export function ChatPane(p: {
           </div>
         </div>
         <div className="chat-disclaimer">
-          {uploadError || "Du entscheidest. KI-Änderungen werden niemals automatisch übernommen."}
+          {uploadError || "Änderungen setzt die KI direkt ein – mit „Rückgängig“ nimmst du sie zurück."}
         </div>
         <input
           type="file"

@@ -8,6 +8,24 @@ export type ProposedDiff = {
 export type Message = { role: "user" | "assistant"; content: string };
 export type ImageInput = { mimeType: string; data: string };
 
+const DIFF_KEYS = ["file", "title", "original", "replacement", "reason"];
+
+/** The end of the JSON object starting at `start`, or -1 while it is still incomplete. */
+function objectEnd(text: string, start: number): number {
+  let depth = 0;
+  let quoted = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
 export function parseAssistant(text: string): {
   text: string;
   suggestions: string[];
@@ -15,28 +33,47 @@ export function parseAssistant(text: string): {
 } {
   const suggestions: string[] = [];
   const diffs: ProposedDiff[] = [];
-  const cleaned = text.replace(
-    /```(suggestions-json|diff-json)\s*([\s\S]*?)```/g,
-    (_, type: string, value: string) => {
-      try {
-        const data: unknown = JSON.parse(value);
-        if (type === "suggestions-json" && Array.isArray(data))
-          suggestions.push(...data.filter((v): v is string => typeof v === "string").slice(0, 3));
-        if (type === "diff-json" && typeof data === "object" && data !== null) {
-          const d = data as Record<string, unknown>;
-          if (
-            ["file", "title", "original", "replacement", "reason"].every(
-              (k) => typeof d[k] === "string",
-            )
-          )
-            diffs.push(d as unknown as ProposedDiff);
-        }
-      } catch {
-        /* Malformed model output is not an actionable edit. */
+  /** Keeps an edit or a list of follow-up questions; false for anything else. */
+  const take = (value: string): boolean => {
+    try {
+      const data: unknown = JSON.parse(value);
+      const list = Array.isArray(data)
+        ? data
+        : typeof data === "object" && data !== null
+          ? (data as Record<string, unknown>)["suggestions"]
+          : null;
+      if (Array.isArray(list)) {
+        suggestions.push(...list.filter((v): v is string => typeof v === "string").slice(0, 3));
+        return true;
       }
-      return "";
-    },
+      if (typeof data === "object" && data !== null) {
+        const d = data as Record<string, unknown>;
+        if (DIFF_KEYS.every((k) => typeof d[k] === "string")) {
+          diffs.push(d as unknown as ProposedDiff);
+          return true;
+        }
+      }
+    } catch {
+      /* Malformed model output is not an actionable edit. */
+    }
+    return false;
+  };
+  let cleaned = text.replace(
+    /```(suggestions-json|diff-json|json)?\s*([\s\S]*?)```/g,
+    (block, type: string | undefined, value: string) =>
+      take(value) || type === "suggestions-json" || type === "diff-json" ? "" : block,
   );
+  // Some models leave out the fence and write the edit as plain JSON in the answer.
+  let from = 0;
+  while ((from = cleaned.search(/\{\s*"(?:file|suggestions)"/)) >= 0) {
+    const end = objectEnd(cleaned, from);
+    // Still streaming, or not an edit after all: hide the raw JSON rather than show it.
+    if (end < 0 || !take(cleaned.slice(from, end))) {
+      cleaned = cleaned.slice(0, from);
+      break;
+    }
+    cleaned = cleaned.slice(0, from) + cleaned.slice(end);
+  }
   return {
     text: cleaned.replace(/```(?:diff-json|suggestions-json)[\s\S]*$/, "").trim(),
     suggestions,

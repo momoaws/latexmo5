@@ -1836,6 +1836,16 @@ button:not([class]) {
   .mobile-files {
     overflow: hidden;
   }
+  .mobile-workspace.with-files {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .beside-files {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+  }
   .mobile-editor {
     flex-direction: column;
   }

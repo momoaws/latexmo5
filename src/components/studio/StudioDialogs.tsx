@@ -13,7 +13,6 @@ import {
   BookOpen,
   Info,
   RotateCcw,
-  Sparkles,
 } from "lucide-react";
 import {
   Dialog,
@@ -29,12 +28,9 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import {
-  BUILTIN,
-  BUILTIN_DAILY_LIMIT,
   PROVIDERS,
   PROVIDER_IDS,
   fetchModels,
-  type AiChoice,
   type ProviderId,
 } from "@/services/ai";
 import type { AiConfig } from "@/services/workspace-storage";
@@ -42,15 +38,12 @@ import { checkSource, scanCitations, verifyDoi, type SourceCheck } from "@/servi
 import { parseBib } from "@/services/bibliography";
 import { TEMPLATES, type Template } from "@/services/templates";
 import type { CompiledDocument } from "@/services/compiler";
-import { builtinRequestsLeftToday } from "@/services/ai-usage";
 export function StudioDialogs(p: {
   dialog: string | null;
   onClose: () => void;
   files: Record<string, string>;
   document: CompiledDocument;
   ai: AiConfig;
-  builtinRequestsLeft: number | null;
-  onBuiltinRequestsLeft: (left: number | null) => void;
   onConfig: (config: AiConfig) => void;
   onNewFile: (name: string) => void;
   onExport: () => void;
@@ -91,18 +84,16 @@ export function StudioDialogs(p: {
   const chosen = template;
   const done = Object.values(checks).filter((check): check is SourceCheck => check !== "läuft");
   const doubtful = done.filter((check) => check.status === "nicht gefunden" || check.status === "abweichend");
-  const own = (id: AiChoice): ProviderId => (id === BUILTIN ? "groq" : id);
-  const [choice, setChoice] = useState<AiChoice>(p.ai.provider);
-  const provider = own(choice);
+  const [provider, setChoice] = useState<ProviderId>(p.ai.provider);
   const [key, setKey] = useState(p.ai.keys[provider] ?? "");
   const [model, setModel] = useState(p.ai.models[provider] ?? "");
   const current = PROVIDERS[provider];
-  const choose = (id: AiChoice) => {
+  const choose = (id: ProviderId) => {
     setChoice(id);
-    setKey(p.ai.keys[own(id)] ?? "");
-    setModel(p.ai.models[own(id)] ?? "");
+    setKey(p.ai.keys[id] ?? "");
+    setModel(p.ai.models[id] ?? "");
     setModels([]);
-    setConsent(Boolean(p.ai.keys[own(id)]));
+    setConsent(Boolean(p.ai.keys[id]));
     setError("");
   };
   const [models, setModels] = useState<string[]>([]);
@@ -113,47 +104,17 @@ export function StudioDialogs(p: {
   const [format, setFormat] = useState("IEEE");
   const [consent, setConsent] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [quotaStatus, setQuotaStatus] = useState<
-    "idle" | "loading" | "signed-out" | "ready" | "error"
-  >("idle");
-  const [quotaError, setQuotaError] = useState("");
-  const onBuiltinRequestsLeft = p.onBuiltinRequestsLeft;
   useEffect(() => {
     if (p.dialog === "settings") {
       setChoice(p.ai.provider);
-      setKey(p.ai.keys[own(p.ai.provider)] ?? "");
-      setModel(p.ai.models[own(p.ai.provider)] ?? "");
+      setKey(p.ai.keys[p.ai.provider] ?? "");
+      setModel(p.ai.models[p.ai.provider] ?? "");
       setModels([]);
-      setConsent(Boolean(p.ai.keys[own(p.ai.provider)]));
+      setConsent(Boolean(p.ai.keys[p.ai.provider]));
       setError("");
       setConfirmReset(false);
     }
   }, [p.dialog, p.ai]);
-  useEffect(() => {
-    if (p.dialog !== "settings" || choice !== BUILTIN) return;
-    let current = true;
-    setQuotaStatus("loading");
-    setQuotaError("");
-    void builtinRequestsLeftToday()
-      .then((left) => {
-        if (!current) return;
-        onBuiltinRequestsLeft(left);
-        setQuotaStatus(left === null ? "signed-out" : "ready");
-      })
-      .catch((error: unknown) => {
-        if (!current) return;
-        setQuotaError(
-          error instanceof Error ? error.message : "Das KI-Tageskontingent konnte nicht geladen werden.",
-        );
-        setQuotaStatus("error");
-      });
-    return () => {
-      current = false;
-    };
-  }, [p.dialog, choice, onBuiltinRequestsLeft]);
-  useEffect(() => {
-    if (p.builtinRequestsLeft !== null) setQuotaStatus("ready");
-  }, [p.builtinRequestsLeft]);
   const loadModels = async () => {
     setLoading(true);
     setError("");
@@ -183,7 +144,7 @@ export function StudioDialogs(p: {
   };
   const descriptions: Record<string, string> = {
     settings:
-      "Nutze die eingebaute KI oder verbinde deinen eigenen Schlüssel eines KI-Anbieters. Du behältst die Kontrolle über den Kontext.",
+      "Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext.",
     share: "Nimm alle Quellen und Review-Notizen mit — ohne Lock-in.",
     export: "Alle LaTeX-Dateien, Literatur und Review-Notizen als portables ZIP.",
     newfile: "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.",
@@ -223,66 +184,20 @@ export function StudioDialogs(p: {
         {p.dialog === "settings" && (
           <>
             <div className="auth-tabs provider-tabs" role="tablist" aria-label="KI-Anbieter">
-              {([BUILTIN, ...PROVIDER_IDS] as AiChoice[]).map((id) => (
+              {PROVIDER_IDS.map((id) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
-                  aria-selected={choice === id}
-                  className={choice === id ? "active" : ""}
+                  aria-selected={provider === id}
+                  className={provider === id ? "active" : ""}
                   onClick={() => choose(id)}
                 >
-                  {id === BUILTIN ? "Eingebaut" : PROVIDERS[id].label}
-                  {(id === BUILTIN ? p.ai.provider === BUILTIN : p.ai.keys[id]) && (
-                    <span className="online-dot" />
-                  )}
+                  {PROVIDERS[id].label}
+                  {p.ai.keys[id] && <span className="online-dot" />}
                 </button>
               ))}
             </div>
-            {choice === BUILTIN ? (
-              <>
-                <div className="privacy-note">
-                  <Sparkles size={17} />
-                  <div>
-                    <strong>Eingebaute KI · ohne eigenen Schlüssel</strong>
-                    <p>
-                      Sofort nutzbar mit einem kostenlosen Konto, bis zu {BUILTIN_DAILY_LIMIT} Fragen
-                      pro Tag. Wer mehr braucht oder einen bestimmten Anbieter möchte, verbindet in
-                      den anderen Reitern einen eigenen Schlüssel.
-                    </p>
-                    <p aria-live="polite">
-                      {quotaStatus === "loading"
-                        ? "Tageskontingent wird geladen …"
-                        : quotaStatus === "ready" && p.builtinRequestsLeft !== null
-                          ? `Heute noch ${p.builtinRequestsLeft} von ${BUILTIN_DAILY_LIMIT} Fragen verfügbar.`
-                          : quotaStatus === "signed-out"
-                            ? "Melde dich an, um die eingebaute KI und dein Tageskontingent zu nutzen."
-                            : quotaStatus === "error"
-                              ? quotaError
-                              : `Tageslimit: ${BUILTIN_DAILY_LIMIT} Fragen pro Konto.`}
-                    </p>
-                    <p>
-                      Beim Senden gehen die aktivierten Kontextdateien, die Gesprächsnachrichten und
-                      ausdrücklich angehängte Bilder über unseren Server an ein Modell von OpenAI.
-                      EU-Verarbeitung der KI-Anfragen wird hier nicht zugesichert.
-                    </p>
-                  </div>
-                </div>
-                <div className="dialog-actions">
-                  <button
-                    className="primary-button"
-                    onClick={() => {
-                      p.onConfig({ ...p.ai, provider: BUILTIN });
-                      p.onClose();
-                    }}
-                  >
-                    <Check size={14} />
-                    Eingebaute KI nutzen
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
             <p className="field-hint">
               {current.note} Die Modelle sind schnellste zuerst sortiert.{" "}
               <a href={current.keyUrl} target="_blank" rel="noreferrer">
@@ -381,7 +296,7 @@ export function StudioDialogs(p: {
                   delete keys[provider];
                   delete models[provider];
                   const left = PROVIDER_IDS.find((id) => keys[id]);
-                  p.onConfig({ provider: left ?? BUILTIN, keys, models });
+                  p.onConfig({ provider: left ?? provider, keys, models });
                   p.onClose();
                 }}
               >
@@ -403,8 +318,6 @@ export function StudioDialogs(p: {
                 Verbindung nutzen
               </button>
             </div>
-              </>
-            )}
             <div className="reset-section">
               <div>
                 <strong>Geöffnetes Projekt zurücksetzen</strong>

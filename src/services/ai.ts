@@ -66,23 +66,6 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
   },
 };
 
-/** The AI that works without a key of one's own: answered by the app for signed-in people. */
-export const BUILTIN = "builtin";
-export type AiChoice = ProviderId | typeof BUILTIN;
-export const BUILTIN_DAILY_LIMIT = 40;
-
-/**
- * Why the built-in AI refuses, from what the database answered when counting the question:
- * -1 = this person's day is used up, -2 = all accounts together reached the day's ceiling.
- */
-export function builtinRefusal(left: number): string | null {
-  if (left === -2)
-    return "Die eingebaute KI hat ihr heutiges Gesamtkontingent für alle Konten erreicht. Morgen geht es weiter – oder du verbindest in den Einstellungen einen eigenen Schlüssel.";
-  if (left < 0)
-    return "Dein Tageskontingent der eingebauten KI ist aufgebraucht. Morgen geht es weiter – oder du verbindest in den Einstellungen einen eigenen Schlüssel.";
-  return null;
-}
-
 export const isProvider = (value: unknown): value is ProviderId =>
   typeof value === "string" && value in PROVIDERS;
 
@@ -205,49 +188,3 @@ export async function streamChat(options: ChatOptions): Promise<void> {
     );
 }
 
-/**
- * Streams an answer from the built-in AI. `token` is the signed-in person's session; the server
- * counts the question against their daily allowance.
- */
-export async function streamBuiltin(
-  options: Omit<ChatOptions, "provider" | "apiKey" | "model"> & {
-    token: string;
-    onRequestsLeft?: (left: number) => void;
-  },
-): Promise<void> {
-  const response = await fetch("/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.token}` },
-    body: JSON.stringify({
-      mode: options.mode,
-      messages: options.messages.slice(-8),
-      files: options.files,
-      image: options.image,
-    }),
-    signal: options.signal,
-  });
-  if (!response.ok || !response.body) {
-    const problem = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    throw new Error(
-      typeof problem?.message === "string"
-        ? problem.message
-        : `Die eingebaute KI ist gerade nicht erreichbar (${response.status}).`,
-    );
-  }
-  const quota = response.headers.get("x-ai-requests-left");
-  if (quota !== null) {
-    const left = Number(quota);
-    if (Number.isInteger(left) && left >= 0 && left <= BUILTIN_DAILY_LIMIT)
-      options.onRequestsLeft?.(left);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let full = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    full += decoder.decode(value, { stream: !done });
-    if (full) options.onToken(full);
-    if (done) break;
-  }
-  if (!full) throw new Error("Die eingebaute KI hat keinen Text zurückgegeben. Bitte die Anfrage neu formulieren.");
-}

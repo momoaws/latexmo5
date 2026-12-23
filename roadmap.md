@@ -29,14 +29,14 @@
 
 - [x] 1. Umzug in einem Klick: Prism- oder Overleaf-Export hochladen wird sofort ein Projekt; Seite „Prism schließt – hier weiterschreiben“ unter /umzug (PDF-/EPS-Abbildungen werden noch nicht übernommen; ein echter Prism-Export lag nicht zum Testen vor).
 - [x] 2. Echtes PDF: „PDF herunterladen“ übersetzt das Projekt mit echtem LaTeX über den externen Dienst latex.ytotech.com (Einwilligung vor dem ersten Mal). Offen: Die Vorschau im Editor ist weiterhin die Browser-Annäherung; PDF-/EPS-Abbildungen fehlen; Datenschutz/Standort des Dienstes ungeprüft.
-- [x] 3. Eingebaute KI ohne eigenen Schlüssel (Konto nötig, 40 Fragen pro Person und Tag); eigener Schlüssel bleibt als Option. Gateway-Aufrufe wurden nicht live getestet, um keine Anbieter-Credits zu verbrauchen.
+- [x] 3. KI nur mit eigenem API-Schlüssel (Knopf „Put API Key“); die eingebaute KI wurde auf Wunsch des Nutzers entfernt.
 - [x] 4. Zusammenarbeit wie Google Docs: Anwesenheit und Live-Cursor, Kommentare, Versionsverlauf mit Wiederherstellen und Passwort vergessen sind implementiert. Ein Test mit zwei echten Konten steht aus; automatische Einladungs-E-Mails benötigen eine eingerichtete Absender-Domain.
 - [x] 5. Literatur: Zotero-Import, arXiv- und PubMed-Suche neben Crossref sowie Prüfung jeder Quelle gegen Crossref und arXiv sind implementiert und lokal getestet. Live-Dienste wurden in diesem Durchgang nicht aufgerufen.
 - [x] 6. Vorlagen für deutsche Hochschulen (Bachelor, Master, Dissertation, Hausarbeit, Exposé) und eine überwiegend deutsche Oberfläche sind implementiert. Eine EU-Datenverarbeitung wird nicht zugesichert, solange die Dienststandorte ungeprüft sind.
 
 ## Boundaries
 
-- The built-in AI requires a signed-in account and allows at most 40 requests per person per day; its live gateway was not called during local validation.
+- AI answers only with the visitor's own provider key; there is no built-in AI. The unused `ai_usage` table and `claim_ai_request` function are still in the database.
 - Invitations are not emailed by the app: the owner copies the invitation text or opens it in their own mail program until a sender domain is configured. Live collaboration still needs validation with two accounts.
 - New accounts confirm their email before they are signed in. Password reset is implemented but depends on the deployed Supabase email configuration.
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.
@@ -46,17 +46,17 @@
 
 ## Import aus momoaws/molatex4 (dieses Projekt)
 
-- [x] Code, Datenstruktur, Zugriffsregeln, E-Mail-Anmeldung und eingebaute KI übernommen; Tests und Start der App geprüft.
-- [ ] Angemeldete Abläufe (Cloud-Speichern, Teilen, Kommentare, Versionen, eingebaute KI) mit einem bestätigten Konto ausprobieren.
+- [x] Code, Datenstruktur, Zugriffsregeln, E-Mail-Anmeldung übernommen; Tests und Start der App geprüft.
+- [ ] Angemeldete Abläufe (Cloud-Speichern, Teilen, Kommentare, Versionen) mit einem bestätigten Konto ausprobieren.
 - [ ] Bestehende Konten und Cloud-Projekte aus der früheren App übernehmen (wartet auf einen Export vom Nutzer).
 
 ## Abschlussrunde (sparsam)
 
 - [x] PDF-/EPS-Abbildungen kommen beim Umzug und ZIP-Import mit und gehen in das echte PDF; die Vorschau zeigt einen Hinweis statt der Abbildung.
-- [x] Eingebaute KI: Obergrenze von 300 Fragen pro Tag für alle Konten zusammen, zusätzlich zu 40 pro Person.
-- [ ] Live-Antwort der eingebauten KI testen (wartet auf KI-Guthaben im Workspace; bewusst nicht ausgelöst).
 - [x] Zwei-Konten-Test der Zusammenarbeit über die Datenschnittstelle (Einladen, Bearbeiten, Kommentare, Versionen, Zugriffsgrenzen) und Live-Test von Crossref, PubMed, arXiv und Quellenprüfung.
 - [ ] Live-Anzeige von Cursor und Speicherhinweisen in zwei geöffneten Browsern beobachten; Zotero mit eigenem Schlüssel; echter Prism-Export (wartet auf eine Datei vom Nutzer).
 - [x] Vorlagen für TU München, LMU München, RWTH Aachen, HU Berlin und Universität Heidelberg (inoffiziell: nur Hochschulname auf dem Titelblatt, keine geprüften Formatvorgaben).
 - [ ] EU-Datenstandort und Datenschutz des LaTeX-Dienstes belegen (ungeprüft).
 - [ ] Automatisches Einsetzen live mit Groq testen – wartet darauf, dass der Nutzer den Groq-Schlüssel in den App-Einstellungen einträgt (der gespeicherte Schlüssel ist in der Testumgebung nicht lesbar).
+- [x] KI setzt verlangte Änderungen selbst ein; mit Groq live geprüft („mach eine section mit titel 1“ → `\section{1}` in main.tex), auch wenn das Modell die Änderung ohne Markierung schreibt.
+- [x] Dateiliste steht ab 640 px Breite links neben dem Editor statt hinter einem Reiter.

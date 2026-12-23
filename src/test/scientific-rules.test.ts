@@ -80,6 +80,16 @@ describe("Scientific document rules", () => {
     expect(parsed.suggestions).toHaveLength(2);
     expect(parseAssistant('```diff-json\n{"file": "main.tex"}\n```').diffs).toEqual([]);
   });
+  it("reads an edit a model wrote as plain JSON without the fence", () => {
+    const parsed = parseAssistant(
+      `Erledigt.\n${JSON.stringify({ ...diff, original: "", replacement: "\\section{1}\n\n" })}\n{ "suggestions": ["Inhalt ergänzen"] }`,
+    );
+    expect(parsed.text).toBe("Erledigt.");
+    expect(parsed.diffs).toHaveLength(1);
+    expect(parsed.diffs[0]?.replacement).toBe("\\section{1}\n\n");
+    expect(parsed.suggestions).toEqual(["Inhalt ergänzen"]);
+    expect(parseAssistant('Moment\n{"file": "main.tex", "repl').text).toBe("Moment");
+  });
   it("detects unclosed environments for the layout check", () => {
     expect(checkLayout("\\begin{document}\n\\begin{equation}x=1\\end{document}")).not.toHaveLength(
       0,
