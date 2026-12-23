@@ -17,6 +17,8 @@
 .test-bar nav {
   display: flex;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .test-bar button {
   min-height: 32px;
