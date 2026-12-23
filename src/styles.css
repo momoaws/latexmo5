@@ -523,6 +523,7 @@ button:not([class]) {
   margin: 6px 4px 0;
 }
 .sidebar-bottom {
+  white-space: nowrap;
   height: 39px;
   min-height: 39px;
   display: flex;
@@ -3476,13 +3477,101 @@ dl.paper-list dd {
   margin-left: auto;
   font-size: 10px;
 }
+.privacy-link + .privacy-link {
+  margin-left: 0;
+}
 .privacy-link:hover {
   color: var(--foreground);
 }
 .privacy-note a,
-[role="dialog"] p a[href="/datenschutz"] {
+[role="dialog"] p a[href="/datenschutz"],
+.legal-list a,
+.privacy-page section > p a {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* Impressum and privacy policy (components/Legal.tsx) */
+.legal-address {
+  margin: 0 0 12px;
+  font-style: normal;
+  line-height: 1.65;
+}
+.legal-gap {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}
+.legal-draft {
+  margin: 24px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.legal-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  max-width: 68ch;
+  list-style: disc;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+}
+.legal-list li + li {
+  margin-top: 6px;
+}
+.legal-list strong,
+.privacy-page section > p strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.legal-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal-links {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-top: auto;
+  padding: 18px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.legal-links a:hover {
+  color: var(--foreground);
+}
+.delete-facts {
+  margin: 0 0 14px;
+  padding-left: 16px;
+  list-style: disc;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.delete-facts li + li {
+  margin-top: 5px;
+}
+.delete-wipe {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.delete-wipe input {
+  margin-top: 3px;
+}
+.delete-wipe ~ .secondary-button {
+  margin-top: 8px;
 }
 
 /* Guide to a free AI key and the notice about the outside PDF service */

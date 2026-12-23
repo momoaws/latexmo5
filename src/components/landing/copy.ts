@@ -7,7 +7,7 @@ import type { Language } from "@/lib/i18n";
 type Copy = {
   title: string;
   description: string;
-  nav: { move: string; privacy: string; open: string };
+  nav: { move: string; privacy: string; imprint: string; open: string };
   hero: { title: string; lead: string; open: string; resume: string; move: string; note: string };
   shot: string;
   cite: {
@@ -39,7 +39,7 @@ export const COPY: Record<Language, Copy> = {
     title: "LaTeX-Editor mit KI und Quellenprüfung | LaTeX AI Studio",
     description:
       "Abschlussarbeiten und Paper im Browser schreiben: Vorschau beim Tippen, KI-Änderungen zum Prüfen, neue Quellen werden in Crossref, arXiv und PubMed nachgeschlagen. Ohne Konto.",
-    nav: { move: "Umzug", privacy: "Datenschutz", open: "Studio öffnen" },
+    nav: { move: "Umzug", privacy: "Datenschutz", imprint: "Impressum", open: "Studio öffnen" },
     hero: {
       title: "Schreib in LaTeX.\nErfundene Quellen fallen auf.",
       lead: "Ein Editor für Abschlussarbeiten und Paper. Die Vorschau läuft beim Tippen mit, und jede Quelle, die die KI neu einbringt, wird in Crossref, arXiv und PubMed nachgeschlagen.",
@@ -133,7 +133,12 @@ export const COPY: Record<Language, Copy> = {
     title: "LaTeX editor with AI and source checking | LaTeX AI Studio",
     description:
       "Write theses and papers in the browser: a preview as you type, AI edits you review, and new sources looked up in Crossref, arXiv and PubMed. No account needed.",
-    nav: { move: "Move a project", privacy: "Privacy", open: "Open the studio" },
+    nav: {
+      move: "Move a project",
+      privacy: "Privacy",
+      imprint: "Legal notice",
+      open: "Open the studio",
+    },
     hero: {
       title: "Write in LaTeX.\nMade-up sources get caught.",
       lead: "An editor for theses and papers. The preview keeps up as you type, and every new source the AI brings in is looked up in Crossref, arXiv and PubMed.",

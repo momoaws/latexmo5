@@ -12,7 +12,6 @@ import {
   Plus,
   Search,
   Settings2,
-  ShieldCheck,
   ArrowUpRight,
   LoaderCircle,
   CornerDownRight,
@@ -451,8 +450,10 @@ export function Sidebar(p: {
           <span className="online-dot" />
           {p.inCloud ? "Cloud-Projekt" : "Lokales Projekt"}
         </span>
+        <Link to="/impressum" className="privacy-link">
+          Impressum
+        </Link>
         <Link to="/datenschutz" className="privacy-link">
-          <ShieldCheck size={13} />
           Datenschutz
         </Link>
       </div>
