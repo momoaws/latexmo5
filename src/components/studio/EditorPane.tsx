@@ -36,6 +36,7 @@ import {
   Quote,
   Percent,
   LocateFixed,
+  GitBranch,
   GraduationCap,
   History,
   MessageSquarePlus,
@@ -48,6 +49,8 @@ import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
 import type { LiteratureResult } from "@/services/citations";
 import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
+import { spellCheck } from "./spell-marks";
+import { SpellMenu, useSpellCheck } from "./SpellMenu";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -95,7 +98,7 @@ export type EditorProps = {
   modeControl?: React.ReactNode;
   /** Set while a cloud project is open: comments and versions are available. */
   onComment?: ((line: number, quote: string) => void) | undefined;
-  /** The project, for AI actions at the text; `files[file]` can be a keystroke behind the editor. */
+  /** The project, for AI actions at the text and the language of the document; `files[file]` can be a keystroke behind the editor. */
   files: Record<string, string>;
   aiReady: boolean;
   onAsk: Ask;
@@ -224,6 +227,8 @@ export function EditorPane(p: EditorProps) {
   labels.current = p.labels;
 
   const live = useRef(p.live).current;
+  const spell = useSpellCheck(created, p.file, p.files, p.readOnly);
+  const { handlers: spellHandlers } = spell;
   // With a live document the editor and the document update each other directly.
   const [initial] = useState(() => live?.doc.text(p.file).toString());
 
@@ -262,6 +267,7 @@ export function EditorPane(p: EditorProps) {
       remoteMarks,
       citeMarks,
       errorMarks,
+      p.file.endsWith(".tex") ? spellCheck(spellHandlers) : [],
       autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
       keymap.of(completionKeymap),
       Prec.high(keymap.of([
@@ -291,7 +297,7 @@ export function EditorPane(p: EditorProps) {
         ".cm-selectionBackground": { backgroundColor: "var(--selection) !important" },
       }),
     ];
-  }, [p.file, live]);
+  }, [p.file, live, spellHandlers]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: setRemoteMarks.of(p.marks) });
@@ -473,6 +479,10 @@ export function EditorPane(p: EditorProps) {
                 </>
               )}
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => p.onTool("git")}>
+                <GitBranch />
+                Mit GitHub oder GitLab abgleichen
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("export")}>
                 <Download />
                 Exportieren: Abgabe, arXiv, Word
@@ -569,6 +579,7 @@ export function EditorPane(p: EditorProps) {
         <span>LaTeX</span>
         <span>UTF-8</span>
         <span className="status-spacer" />
+        {spell.active && <SpellMenu spell={spell} view={created} />}
         <span>{p.content.split("\n").length} Zeilen</span>
         <span>{p.content.trim().split(/\s+/).length} Wörter</span>
       </div>

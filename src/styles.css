@@ -3998,3 +3998,77 @@ dl.paper-list dd {
 .bib-check .auth-tabs {
   grid-template-columns: repeat(3, 1fr);
 }
+.spell-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+.spell-button[data-found="true"] {
+  color: var(--foreground);
+}
+.spell-note {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.spell-note a {
+  text-decoration: underline;
+}
+.cm-misspelled {
+  text-decoration: underline wavy var(--destructive);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+.cm-editor .cm-tooltip.cm-spell-menu {
+  display: grid;
+  min-width: 190px;
+  max-width: 300px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.cm-spell-list {
+  display: grid;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+.cm-spell-list:not(:has(button)) {
+  padding: 6px 8px;
+}
+.cm-spell-choice {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+}
+.cm-spell-choice:hover,
+.cm-spell-choice:focus-visible {
+  background: var(--accent);
+  outline-offset: -2px;
+}
+.cm-spell-choice.learn {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 5px 5px;
+  color: var(--muted-foreground);
+}
+@media (pointer: coarse) {
+  .cm-spell-choice {
+    padding: 10px;
+  }
+}

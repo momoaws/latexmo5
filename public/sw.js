@@ -64,7 +64,7 @@ async function load(path) {
 
 /** Paths of built files that a page, script or stylesheet mentions. */
 const mentioned = (text) =>
-  [...text.matchAll(/(?:assets\/|\.\/)([\w.~-]+\.(?:js|css|woff2))(?![\w.])/g)].map(
+  [...text.matchAll(/(?:assets\/|\.\/)([\w.~-]+\.(?:js|css|woff2|wasm))(?![\w.])/g)].map(
     (match) => `/assets/${match[1]}`,
   );
 
