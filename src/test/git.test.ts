@@ -150,6 +150,32 @@ describe.each(["github", "gitlab"] as const)("sync with %s", (host) => {
     expect(git.files()["main.tex"]).toBe(app.project.files["main.tex"]);
   });
 
+  it("shows the newer comparison when an older one ends later", async () => {
+    git.push({ "main.tex": TEX });
+    await setup(host, {}).open();
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await git.fetch(input, init); // the state before the push below
+      if (!held) {
+        held = true;
+        await slow;
+      }
+      return answer;
+    });
+    const app = setup(host, { "main.tex": TEX }); // compares on its own when it opens
+    git.push({ "main.tex": TEX.replace("Zwei", "Neu") });
+    await app.refresh();
+    const incoming = [{ file: "main.tex", kind: "changed" }];
+    expect(app.git().plan?.incoming).toEqual(incoming);
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(app.git().plan?.incoming).toEqual(incoming);
+  });
+
   it("passes deletions on, but asks when the other side changed the file", async () => {
     git.push({ "main.tex": TEX, "a.tex": "a", "b.tex": "b", "c.tex": "c" });
     await setup(host, {}).open();

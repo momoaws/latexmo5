@@ -52,6 +52,8 @@ export function useGit(project: GitProject, open: boolean) {
   const [error, setError] = useState("");
   const [commit, setCommit] = useState("");
   const cache = useRef<BlobCache>(new Map());
+  /** Counts comparisons: one that started earlier but ends later must not replace a newer one. */
+  const latest = useRef(0);
   const current = useRef(project);
   current.current = project;
   const keyRef = useRef(key);
@@ -80,7 +82,12 @@ export function useGit(project: GitProject, open: boolean) {
   }, []);
 
   const refresh = useCallback(
-    (to: GitLink) => run(async () => setPlan(await compare(to))),
+    (to: GitLink) =>
+      run(async () => {
+        const turn = ++latest.current;
+        const next = await compare(to);
+        if (turn === latest.current) setPlan(next);
+      }),
     [run, compare],
   );
 
@@ -126,6 +133,7 @@ export function useGit(project: GitProject, open: boolean) {
   const sync = (options: { push: boolean; message: string }, done: (sent: number, received: number) => void) =>
     run(async () => {
       if (!link) return;
+      latest.current++;
       const project = keyRef.current;
       const remote = openRemote(link, loadGitToken(link.server));
       let from = link;
