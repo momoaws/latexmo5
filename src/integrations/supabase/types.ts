@@ -370,6 +370,7 @@ export type Database = {
         Args: { p_project: string; p_state: string; p_upto: number }
         Returns: undefined
       }
+      delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       editable_project_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]

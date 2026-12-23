@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { readableError } from "@/lib/readable-error";
 import {
+  confirmPassword,
   createProject,
+  deleteAccount,
   deleteProject,
   getProfile,
   getProjectVersion,
@@ -681,6 +683,38 @@ export function useCloud(options: {
         setProfile({ ...next, display_name: next.display_name.trim().slice(0, 80) });
         toast.success("Profil gespeichert");
       }, "Profil konnte nicht gespeichert werden."),
+    /**
+     * Deletes the account after checking the password. Rejects with a readable message, so the
+     * dialog can show it; the open project stays in this browser.
+     */
+    deleteAccount: async (password: string): Promise<void> => {
+      const current = userRef.current;
+      if (!current?.email) throw new Error("Bitte melde dich neu an.");
+      setBusy(true);
+      try {
+        await confirmPassword(current.email, password);
+        // What was typed last in somebody else's project still belongs there.
+        await flush().catch(() => undefined);
+        const id = idRef.current;
+        const before = { synced: synced.current, version: version.current };
+        // Disconnected first, so the deletion is not reported as a project that disappeared.
+        link(null);
+        try {
+          await deleteAccount();
+        } catch (error) {
+          if (id) {
+            link(id, before.version, true);
+            synced.current = before.synced;
+          }
+          throw error;
+        }
+        // The account no longer exists, so only this browser has to forget it.
+        await supabase.auth.signOut({ scope: "local" });
+        await clearLiveStores();
+      } finally {
+        setBusy(false);
+      }
+    },
     signOut: () =>
       run(async () => {
         await flush();

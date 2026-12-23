@@ -214,6 +214,7 @@ export function LandingPage({ language }: { language: Language }) {
         <nav>
           <Link to="/umzug">{copy.nav.move}</Link>
           <Link to="/datenschutz">{copy.nav.privacy}</Link>
+          <Link to="/impressum">{copy.nav.imprint}</Link>
         </nav>
       </footer>
     </div>

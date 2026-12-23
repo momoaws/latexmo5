@@ -114,6 +114,7 @@ import {
   WORKSPACE_STORAGE_KEY,
   assetsElsewhere,
   clearWorkspace,
+  clearBrowserData,
   distrustCloudLink,
   loadCloudLink,
   loadAiConfig,
@@ -1819,6 +1820,17 @@ export default function Workspace() {
           void cloud.rename(id, next);
         }}
         onDeleteProject={(id) => void cloud.remove(id)}
+        onDeleteAccount={async (password, wipe) => {
+          await cloud.deleteAccount(password);
+          setAccountDialog(null);
+          if (!wipe) {
+            toast.success("Dein Konto ist gelöscht. Das geöffnete Projekt bleibt in diesem Browser.");
+            return;
+          }
+          await clearBrowserData();
+          // Starts afresh, so nothing still in memory is saved back.
+          window.location.replace(window.location.pathname);
+        }}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
       />
       <GitDialog
