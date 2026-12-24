@@ -1,4 +1,4 @@
-import { startLanguage, t } from "@/lib/i18n";
+import { startLanguage, t, useLanguage } from "@/lib/i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 const Workspace = lazy(() => import("@/components/studio/Workspace"));
@@ -30,6 +30,11 @@ function Studio() {
     startLanguage(true);
     setReady(true);
   }, []);
+  const language = useLanguage();
+  // The server names the tab in German.
+  useEffect(() => {
+    if (ready) document.title = t("Arbeitsbereich | LaTeX AI Studio");
+  }, [ready, language]);
   const waiting = (
     <div className="studio-loading-screen">
       LaTeX AI Studio<span>{t("Arbeitsbereich wird vorbereitet …")}</span>

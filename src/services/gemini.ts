@@ -409,12 +409,24 @@ const MODES: Record<string, string> = {
 };
 
 /**
+ * The language of everything the visitor reads. Stands at both ends of the system prompt: the rules
+ * are German and so may be the document, and models drift into the language around them.
+ */
+export const answerLanguage = (): string =>
+  language() === "en"
+    ? `Write everything the user reads in English: your answer, every "title" and "reason" in diff-json and every question in suggestions-json. This also holds when the message, earlier answers or the document are in German or another language. Only answer in another language when the user expressly asks for one. Text that goes into the document keeps the language of the document.`
+    : `Schreibe alles, was der Nutzer liest, auf Deutsch: deine Antwort, jeden "title" und "reason" in diff-json und jede Frage in suggestions-json. Das gilt auch, wenn Nachricht, frühere Antworten oder Dokument auf Englisch oder in einer anderen Sprache sind. Antworte nur dann in einer anderen Sprache, wenn der Nutzer sie ausdrücklich verlangt. Text für das Dokument behält die Sprache des Dokuments.`;
+
+/**
  * Rules first, project last: providers reuse the beginning two requests have in common, which
  * starts the answer sooner and on Groq does not count against the limit per minute. So nothing
  * that changes from one question to the next may stand before the mode.
  */
 export function systemPrompt(mode: string, files: Record<string, string>, context?: string): string {
-  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Antworte auf ${language() === "en" ? "Englisch" : "Deutsch"}. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen.
+  return `Du bist ein scharfer, konstruktiver wissenschaftlicher Mentor. Führe natürliche Gespräche; nicht jede Antwort benötigt Codeänderungen.
+
+# Antwortsprache
+${answerLanguage()}
 
 # Regeln
 - Erledige jeden Wunsch der Nachricht. Komm sofort zur Sache, ohne die Frage zu wiederholen.
@@ -432,7 +444,7 @@ Zitiere bevorzugt Schlüssel aus der .bib-Datei. Zitierst du eine andere, dir si
 # Schluss
 Beende die Antwort mit einem eingezäunten suggestions-json Block mit 2–3 konkreten Folgefragen als JSON-Array. So sieht ein eingezäunter Block aus:
 \`\`\`suggestions-json
-["Frage 1?", "Frage 2?"]
+${language() === "en" ? `["Question 1?", "Question 2?"]` : `["Frage 1?", "Frage 2?"]`}
 \`\`\`
 
 # Modus: ${mode}
@@ -447,7 +459,8 @@ ${context ?? Object.entries(files)
     .join("\n")}
 
 # Ende der Kontextdateien
-Antworte nach den Regeln oben: verlangte Änderungen als diff-json Block, am Schluss der suggestions-json Block.`;
+Antworte nach den Regeln oben: verlangte Änderungen als diff-json Block, am Schluss der suggestions-json Block.
+${answerLanguage()}`;
 }
 
 /** Reads a server-sent event stream and hands over every complete event. */
