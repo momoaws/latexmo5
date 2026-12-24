@@ -2239,13 +2239,20 @@ button:not([class]) {
 .format-toolbar {
   display: flex;
   align-items: center;
-  gap: 1px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 2px 1px;
   min-height: 30px;
-  height: 30px;
-  padding: 0 10px 0 12px;
+  padding: 3px 10px 3px 12px;
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+/* On a phone the text needs the height; the tools scroll sideways there. */
+@media (max-width: 760px) {
+  .format-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
 }
 .format-item {
   display: flex;
@@ -2613,6 +2620,7 @@ dl.paper-list dd {
 }
 .paper-table td {
   padding: 3px 10px;
+  height: 1.9em;
   vertical-align: top;
 }
 .paper-table tr.rule-above-heavy td {
@@ -4610,4 +4618,306 @@ dl.paper-list dd {
   .git-conflict > div {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---- Colours, boxes and package commands in the preview ---- */
+.paper-colorbox,
+.paper-frame {
+  padding: 0.12em 0.25em;
+}
+.paper-frame {
+  border: 0.75px solid currentColor;
+}
+.paper-highlight {
+  background: yellow;
+  color: inherit;
+}
+.paper-uppercase {
+  text-transform: uppercase;
+}
+.paper-todo {
+  padding: 1px 6px;
+  border: 1px solid orange;
+  border-radius: 4px;
+  background: color-mix(in srgb, orange 25%, transparent);
+  font-size: 0.8em;
+}
+.paper-remark {
+  float: right;
+  color: var(--paper-muted);
+}
+.paper-quantity {
+  white-space: nowrap;
+}
+.paper-box {
+  margin: 12px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--paper-ink);
+  border-radius: 3px;
+}
+.paper-box > :last-child {
+  margin-bottom: 0;
+}
+.paper-part {
+  display: inline-block;
+  margin: 0 1%;
+  max-width: 98%;
+  vertical-align: bottom;
+}
+.paper-float .paper-part-caption {
+  margin: 5px 0;
+  font-size: 0.86em;
+}
+.paper-algorithm {
+  padding: 5px 0;
+  border-top: 1.5px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  text-align: left;
+}
+.paper-algorithm figcaption {
+  margin: 0 0 5px;
+  padding-bottom: 4px;
+  border-bottom: 0.75px solid currentColor;
+}
+.paper-body .paper-step {
+  margin: 0;
+  text-align: left;
+}
+
+/* ---- Editor tools: colours, tables, symbols, settings ---- */
+.heading-select {
+  flex-shrink: 0;
+  height: 22px;
+  max-width: 118px;
+  margin-right: 5px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 11px;
+}
+.editor-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: var(--radix-popover-content-available-height);
+  padding: 12px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.editor-popover h4 {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+.editor-popover p {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--secondary);
+}
+.segmented button {
+  flex: 1;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted-foreground);
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--background);
+  color: var(--foreground);
+}
+.color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 24px);
+  gap: 5px;
+}
+.color-grid button {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.color-grid button:hover,
+.color-grid button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 1px;
+}
+.color-new {
+  display: flex;
+  gap: 6px;
+}
+.color-new input,
+.color-new button,
+.setting-row select {
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+}
+.color-new input[type="color"] {
+  flex: 0 0 30px;
+  width: 30px;
+  padding: 2px;
+}
+.color-new input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 0 7px;
+}
+.color-new button {
+  padding: 0 9px;
+}
+.color-new button:disabled {
+  opacity: 0.5;
+}
+.table-size {
+  display: grid;
+  grid-template-columns: repeat(8, 17px);
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+}
+.table-size span {
+  height: 17px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.table-size .on {
+  border-color: var(--compile);
+  background: color-mix(in srgb, var(--compile) 30%, transparent);
+}
+.setting-row,
+.shortcut-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.setting-row select {
+  width: 110px;
+  padding: 0 5px;
+}
+.setting-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shortcut-list {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+}
+.shortcut-list dd {
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.symbol-palette {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+}
+.symbol-palette header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.symbol-palette header > button {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.symbol-palette header > button[aria-pressed="true"] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.symbol-palette label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 110px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+}
+.symbol-palette input {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--foreground);
+  font-size: 11px;
+}
+.symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
+  align-content: start;
+  gap: 2px;
+  height: 128px;
+  padding: 2px 10px 8px;
+  overflow-y: auto;
+}
+.symbol-grid button {
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-family: KaTeX_Main, KaTeX_AMS, "Times New Roman", serif;
+  font-size: 16px;
+}
+.symbol-grid button:hover,
+.symbol-grid button:focus-visible {
+  background: var(--secondary);
+}
+.symbol-grid p {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.cm-tooltip.cm-math-preview {
+  max-width: min(560px, 90vw);
+  padding: 7px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 14px;
+}
+.cm-math-preview .katex-display {
+  margin: 0;
+}
+.cm-color-sample {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  vertical-align: -1px;
 }

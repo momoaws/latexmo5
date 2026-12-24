@@ -82,7 +82,15 @@ type Format = {
   caps?: boolean;
   raise?: "superscript" | "subscript";
   link?: boolean;
+  strike?: boolean;
+  /** Text colour and shading as RRGGBB. */
+  color?: string;
+  fill?: string;
 };
+
+/** A colour the preview wrote into a style attribute, as Word wants it. */
+const cssColor = (element: Element, property: "color" | "background-color"): string | undefined =>
+  new RegExp(`(?:^|;)\\s*${property}:#([0-9A-F]{6})`).exec(element.getAttribute("style") ?? "")?.[1];
 
 class Writer {
   links: string[] = [];
@@ -103,7 +111,10 @@ class Writer {
       format.bold && "<w:b/>",
       format.italic && "<w:i/>",
       format.caps && "<w:smallCaps/>",
+      format.strike && "<w:strike/>",
+      format.color && `<w:color w:val="${format.color}"/>`,
       format.underline && '<w:u w:val="single"/>',
+      format.fill && `<w:shd w:val="clear" w:color="auto" w:fill="${format.fill}"/>`,
       format.raise && `<w:vertAlign w:val="${format.raise}"/>`,
     ].filter(Boolean);
     return `<w:r>${props.length ? `<w:rPr>${props.join("")}</w:rPr>` : ""}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
@@ -139,6 +150,10 @@ class Writer {
         return inner({ italic: !format.italic });
       case "u":
         return inner({ underline: true });
+      case "s":
+        return inner({ strike: true });
+      case "mark":
+        return inner({ fill: "FFFF00" });
       case "code":
         return inner({ code: true });
       case "sup":
@@ -155,8 +170,15 @@ class Writer {
         this.links.push(href);
         return `<w:hyperlink r:id="link${this.links.length}">${inner({ link: true })}</w:hyperlink>`;
       }
-      default:
-        return inner(element.classList.contains("paper-smallcaps") ? { caps: true } : {});
+      default: {
+        const color = cssColor(element, "color");
+        const fill = cssColor(element, "background-color");
+        return inner({
+          ...(element.classList.contains("paper-smallcaps") ? { caps: true } : {}),
+          ...(color ? { color } : {}),
+          ...(fill ? { fill } : {}),
+        });
+      }
     }
   }
 
@@ -281,7 +303,8 @@ class Writer {
             const align =
               /text-align:\s*(\w+)/.exec(cell.getAttribute("style") ?? "")?.[1] ?? "left";
             const n = span(cell);
-            return `<w:tc><w:tcPr><w:tcW w:w="${column * n}" w:type="dxa"/>${n > 1 ? `<w:gridSpan w:val="${n}"/>` : ""}${borders ? `<w:tcBorders>${borders}</w:tcBorders>` : ""}</w:tcPr>${this.paragraph([...cell.childNodes].map((child) => this.inline(child)).join(""), "TableText", `<w:jc w:val="${align}"/>`)}</w:tc>`;
+            const fill = cssColor(cell, "background-color");
+            return `<w:tc><w:tcPr><w:tcW w:w="${column * n}" w:type="dxa"/>${n > 1 ? `<w:gridSpan w:val="${n}"/>` : ""}${borders ? `<w:tcBorders>${borders}</w:tcBorders>` : ""}${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ""}</w:tcPr>${this.paragraph([...cell.childNodes].map((child) => this.inline(child)).join(""), "TableText", `<w:jc w:val="${align}"/>`)}</w:tc>`;
           })
           .join("");
         return `<w:tr>${cells}</w:tr>`;

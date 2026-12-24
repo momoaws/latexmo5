@@ -114,6 +114,12 @@ export function cleanEdit(answer: string, before: string): string {
 }
 
 const NEEDS: Array<[RegExp, string]> = [
+  [
+    /\\(?:textcolor|color|colorbox|fcolorbox|definecolor|colorlet|providecolor|pagecolor)(?![a-zA-Z])/,
+    "xcolor",
+  ],
+  [/\\(?:rowcolor|cellcolor|columncolor|arrayrulecolor)(?![a-zA-Z])/, "colortbl"],
+  [/\\href(?![a-zA-Z])/, "hyperref"],
   [/\\begin\{axis\}|\\addplot|\\pgfplotsset/, "pgfplots"],
   [/\\begin\{tikzpicture\}|\\tikz\b/, "tikz"],
   [/\\(?:toprule|midrule|bottomrule|cmidrule)\b/, "booktabs"],
@@ -127,6 +133,7 @@ const NEEDS: Array<[RegExp, string]> = [
   [/\\math(?:bb|frak)\b|\\(?:lesssim|gtrsim|nexists|varnothing)\b/, "amssymb"],
 ];
 const IMPLIED: Record<string, string[]> = {
+  xcolor: ["tikz", "pgfplots", "tcolorbox"],
   tikz: ["pgfplots", "tikz-cd", "circuitikz"],
   amsmath: ["mathtools"],
   amssymb: ["unicode-math"],
@@ -139,6 +146,8 @@ const IMPLIED: Record<string, string[]> = {
 export function preparePreamble(
   files: Record<string, string>,
   latex: string,
+  /** Settings that belong after the packages, such as \definecolor. */
+  settings: string[] = [],
 ): { snippet: string; file: string; at: number; insert: string } {
   const file = findMainFile(files);
   const source = files[file] ?? "";
@@ -153,6 +162,8 @@ export function preparePreamble(
       ...everything.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g),
     ].flatMap((m) => (m[1] ?? "").split(",").map((name) => name.trim())),
   );
+  // With its option "table", xcolor loads colortbl itself.
+  if (/\[[^\]]*\btable\b[^\]]*\]\s*\{xcolor\}/.test(everything)) loaded.add("colortbl");
   const libraries = new Set<string>();
   const collect = (text: string) =>
     [...text.matchAll(/\\usetikzlibrary\s*\{([^}]+)\}/g)].flatMap((m) =>
@@ -171,7 +182,7 @@ export function preparePreamble(
     .trim();
   const packages: string[] = [];
   for (const name of [
-    ...NEEDS.filter(([sign]) => sign.test(snippet)).map(([, name]) => name),
+    ...NEEDS.filter(([sign]) => sign.test([snippet, ...settings].join("\n"))).map(([, name]) => name),
     ...asked,
   ])
     if (
@@ -184,6 +195,7 @@ export function preparePreamble(
   const lines = [
     ...packages.map((name) => `\\usepackage{${name}}`),
     ...(libraries.size ? [`\\usetikzlibrary{${[...libraries].join(",")}}`] : []),
+    ...settings,
   ];
   const begin = source.search(/^[ \t]*\\begin\{document\}/m);
   if (!lines.length || begin < 0) return { snippet, file, at: 0, insert: "" };

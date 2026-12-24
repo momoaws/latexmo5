@@ -1,16 +1,13 @@
 import { t, useLanguage } from "@/lib/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
-import { latex, latexCompletionSource } from "codemirror-lang-latex";
+import { latex } from "codemirror-lang-latex";
 import { vscodeDark, vscodeLight } from "@uiw/codemirror-theme-vscode";
 import { useTheme } from "@/lib/theme";
-import {
-  autocompletion,
-  completionKeymap,
-  type CompletionContext,
-  type CompletionResult,
-} from "@codemirror/autocomplete";
-import { EditorState, Prec } from "@codemirror/state";
+import { autocompletion, completionKeymap, startCompletion } from "@codemirror/autocomplete";
+import { deleteLine } from "@codemirror/commands";
+import { gotoLine, openSearchPanel } from "@codemirror/search";
+import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { EDITOR_PHRASES } from "./editor-phrases";
 import { EditorView, keymap } from "@codemirror/view";
 import type { EditorView as View } from "@codemirror/view";
@@ -29,11 +26,16 @@ import {
   Check,
   Bold,
   Italic,
-  Heading2,
+  Omega,
+  Redo2,
+  Undo2,
+  Search,
+  Link,
+  ListOrdered,
+  Tag,
   Sigma,
   SquareFunction,
   List,
-  Table,
   Image,
   Quote,
   Percent,
@@ -44,6 +46,7 @@ import {
   MessageSquarePlus,
   ScanLine,
 } from "lucide-react";
+import { toast } from "sonner";
 import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
 import type { LiveDoc } from "@/services/live-doc";
 import { citeMarks, setKnownKeys } from "./cite-marks";
@@ -53,6 +56,27 @@ import type { LiteratureResult } from "@/services/citations";
 import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
 import { spellCheck } from "./spell-marks";
 import { SpellMenu, useSpellCheck } from "./SpellMenu";
+import { ColorMenu } from "./ColorMenu";
+import { TableMenu } from "./TableMenu";
+import { SymbolPalette } from "./SymbolPalette";
+import { EditorSettingsMenu } from "./EditorSettingsMenu";
+import { LINE_HEIGHTS, useEditorSettings } from "./editor-settings";
+import { mathPreview } from "./math-preview";
+import { colorSample, completionSource, type CiteOption } from "./latex-complete";
+import {
+  changeCase,
+  headingAt,
+  history,
+  insertBlock,
+  insertLink,
+  insertList,
+  insertSymbol,
+  setHeading,
+  tableSnippet,
+  wrap,
+  type Place,
+} from "./editor-actions";
+import { sourceWords } from "@/services/spell-text";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -62,7 +86,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 
-export type CiteOption = { key: string; detail: string };
+export type { CiteOption };
 export type EditorProps = {
   file: string;
   content: string;
@@ -74,6 +98,7 @@ export type EditorProps = {
   onDock: () => void;
   onSwap: () => void;
   onTool: (tool: string) => void;
+  onCompile: () => void;
   onSendSelection: () => void;
   onSidebar: () => void;
   sidebarHidden: boolean;
@@ -141,39 +166,6 @@ export function acceptLatex(
   view.focus();
 }
 
-/** Wraps the selection, or inserts the snippet with the cursor where `|` stands. */
-function insert(view: View, before: string, after = "", placeholder = ""): void {
-  const range = view.state.selection.main;
-  const selected = view.state.sliceDoc(range.from, range.to) || placeholder;
-  view.dispatch({
-    changes: { from: range.from, to: range.to, insert: `${before}${selected}${after}` },
-    selection: {
-      anchor: range.from + before.length,
-      head: range.from + before.length + selected.length,
-    },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
-  view.focus();
-}
-
-/** Puts a block snippet on its own lines. */
-function insertBlock(view: View, snippet: string, select: string): void {
-  const range = view.state.selection.main;
-  const line = view.state.doc.lineAt(range.from);
-  const lead = line.text.trim() ? "\n" : "";
-  const from = line.text.trim() ? line.to : line.from;
-  const text = `${lead}${snippet}\n`;
-  const start = from + text.indexOf(select);
-  view.dispatch({
-    changes: { from, to: line.to, insert: text },
-    selection: select ? { anchor: start, head: start + select.length } : { anchor: from + text.length },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
-  view.focus();
-}
-
 export function toggleComment(view: View): boolean {
   const { state } = view;
   const range = state.selection.main;
@@ -195,19 +187,6 @@ export function toggleComment(view: View): boolean {
   return true;
 }
 
-const TABLE_SNIPPET = `\\begin{table}[htbp]
-  \\centering
-  \\caption{Beschreibung der Tabelle}
-  \\label{tab:beispiel}
-  \\begin{tabular}{lcr}
-    \\toprule
-    Spalte A & Spalte B & Spalte C \\\\
-    \\midrule
-    Wert 1 & Wert 2 & Wert 3 \\\\
-    Wert 4 & Wert 5 & Wert 6 \\\\
-    \\bottomrule
-  \\end{tabular}
-\\end{table}`;
 const FIGURE_SNIPPET = `\\begin{figure}[htbp]
   \\centering
   \\includegraphics[width=0.8\\textwidth]{dateiname}
@@ -215,20 +194,36 @@ const FIGURE_SNIPPET = `\\begin{figure}[htbp]
   \\label{fig:beispiel}
 \\end{figure}`;
 
-const SETUP = { foldGutter: true, highlightActiveLine: true, autocompletion: false };
-/** The shared document brings its own undo, which leaves other people's changes alone. */
-const LIVE_SETUP = { ...SETUP, history: false, historyKeymap: false };
+const HEADINGS = [
+  ["", "Fließtext"],
+  ["part", "Teil"],
+  ["chapter", "Kapitel"],
+  ["section", "Abschnitt"],
+  ["subsection", "Unterabschnitt"],
+  ["subsubsection", "Unterunterabschnitt"],
+  ["paragraph", "Absatz mit Titel"],
+] as const;
+
+/** Loaded only for those who want it. */
+async function loadKeys(keys: "vim" | "emacs", compile: () => void): Promise<Extension> {
+  if (keys === "emacs") return (await import("@replit/codemirror-emacs")).emacs();
+  const { Vim, vim } = await import("@replit/codemirror-vim");
+  Vim.defineEx("write", "w", compile);
+  return vim({ status: true });
+}
 
 export function EditorPane(p: EditorProps) {
   const view = useRef<View | null>(null);
-  const cites = useRef(p.citeOptions);
-  cites.current = p.citeOptions;
+  /** The latest props, for extensions that outlive a render. */
+  const latest = useRef(p);
+  latest.current = p;
+  const settings = useEditorSettings();
+  const [heading, setHeadingKind] = useState("");
+  const [symbols, setSymbols] = useState(false);
   const theme = useTheme();
   const language = useLanguage();
   const [created, setCreated] = useState<View | null>(null);
   const [shortcut, setShortcut] = useState(0);
-  const labels = useRef(p.labels);
-  labels.current = p.labels;
 
   const live = useRef(p.live).current;
   const spell = useSpellCheck(created, p.file, p.files, p.readOnly);
@@ -237,58 +232,96 @@ export function EditorPane(p: EditorProps) {
   const [initial] = useState(() => live?.doc.text(p.file).toString());
 
   const extensions = useMemo(() => {
-    const commands = latexCompletionSource(true);
-    const complete = (context: CompletionContext): CompletionResult | null => {
-      const cite = context.matchBefore(
-        /\\(?:cite[a-zA-Z]*|parencite|textcite|autocite|footcite|nocite)\*?(?:\[[^\]]*\])*\{[^}]*$/,
-      );
-      const ref = cite
-        ? null
-        : context.matchBefore(/\\(?:ref|eqref|autoref|cref|Cref|pageref)\{[^}]*$/);
-      const found = cite ?? ref;
-      if (found) {
-        const from =
-          found.from + Math.max(found.text.lastIndexOf("{"), found.text.lastIndexOf(",")) + 1;
-        const lead = /^\s*/.exec(context.state.sliceDoc(from, context.pos))?.[0].length ?? 0;
-        return {
-          from: from + lead,
-          options: cite
-            ? cites.current.map((item) => ({
-                label: item.key,
-                detail: item.detail,
-                type: "constant",
-              }))
-            : labels.current.map((label) => ({ label, type: "variable" })),
-          validFor: /^[^,}\s]*$/,
-        };
-      }
-      return commands(context) as CompletionResult | null;
+    const place = (): Place => {
+      const { file, files, onPatch } = latest.current;
+      return { file, files, onPatch };
+    };
+    const complete = completionSource(() => ({
+      cites: latest.current.citeOptions,
+      labels: latest.current.labels,
+      place: place(),
+    }));
+    const edit = (action: (view: View) => void) => (view: View) => {
+      if (!view.state.readOnly) action(view);
+      return true;
     };
     return [
-      latex({ enableAutocomplete: false, fileName: p.file }),
+      latex({
+        enableAutocomplete: false,
+        enableLinting: settings.check,
+        autoCloseBrackets: settings.brackets,
+        fileName: p.file,
+      }),
+      settings.wrap ? EditorView.lineWrapping : [],
+      settings.mathPreview
+        ? mathPreview(() =>
+            Object.entries(latest.current.files)
+              .filter(([name]) => /\.(tex|sty|cls)$/i.test(name))
+              .map(([, text]) => text)
+              .join("\n"),
+          )
+        : [],
       live ? liveText(live.doc, p.file, live.original) : [],
       remoteMarks,
       citeMarks,
       errorMarks,
       p.file.endsWith(".tex") ? spellCheck(spellHandlers) : [],
-      autocompletion({ override: [complete], activateOnTyping: true, icons: true }),
+      autocompletion({
+        override: [complete],
+        activateOnTyping: settings.complete,
+        icons: true,
+        addToOptions: [colorSample],
+      }),
       keymap.of(completionKeymap),
-      Prec.high(keymap.of([
+      Prec.high(
+        keymap.of([
           { key: "Mod-/", run: toggleComment },
           {
-            key: "Mod-k",
+            key: "Mod-Enter",
             preventDefault: true,
             run: () => {
-              setShortcut((n) => n + 1);
+              latest.current.onCompile();
               return true;
             },
           },
-        ])),
+          // Vim and Emacs use these keys themselves.
+          ...(settings.keys === "default"
+            ? [
+                {
+                  key: "Mod-k",
+                  preventDefault: true,
+                  run: () => {
+                    setShortcut((n) => n + 1);
+                    return true;
+                  },
+                },
+                {
+                  key: "Mod-b",
+                  preventDefault: true,
+                  run: edit((view) => wrap(view, place(), "\\textbf{", "}", t("Text"))),
+                },
+                {
+                  key: "Mod-i",
+                  preventDefault: true,
+                  run: edit((view) => wrap(view, place(), "\\textit{", "}", t("Text"))),
+                },
+                { key: "Mod-d", preventDefault: true, run: deleteLine },
+                { key: "Mod-Shift-l", preventDefault: true, run: gotoLine },
+                { key: "Mod-u", preventDefault: true, run: (view: View) => changeCase(view, true) },
+                {
+                  key: "Mod-Shift-u",
+                  preventDefault: true,
+                  run: (view: View) => changeCase(view, false),
+                },
+              ]
+            : []),
+        ]),
+      ),
       EditorView.theme({
-        "&": { backgroundColor: "var(--background)", height: "100%", fontSize: "13px" },
+        "&": { backgroundColor: "var(--background)", height: "100%", fontSize: `${settings.fontSize}px` },
         ".cm-scroller": { fontFamily: "var(--font-code)", overflow: "auto" },
         ".cm-content": { padding: "22px 0" },
-        ".cm-line": { padding: "0 18px 0 12px", lineHeight: "1.85" },
+        ".cm-line": { padding: "0 18px 0 12px", lineHeight: String(LINE_HEIGHTS[settings.lineHeight]) },
         ".cm-gutters": {
           backgroundColor: "var(--background)",
           border: "none",
@@ -300,12 +333,36 @@ export function EditorPane(p: EditorProps) {
         ".cm-selectionBackground": { backgroundColor: "var(--selection) !important" },
       }),
     ];
-  }, [p.file, live, spellHandlers]);
+  }, [p.file, live, spellHandlers, settings]);
+
+  const [keys, setKeys] = useState<Extension>([]);
+  useEffect(() => {
+    if (settings.keys === "default") return setKeys([]);
+    let gone = false;
+    loadKeys(settings.keys, () => latest.current.onCompile())
+      .then((extension) => gone || setKeys(Prec.highest(extension)))
+      .catch(() => gone || toast.error(t("Die Tastenbelegung konnte nicht geladen werden.")));
+    return () => {
+      gone = true;
+    };
+  }, [settings.keys]);
+
+  const setup = useMemo(
+    () => ({
+      foldGutter: true,
+      highlightActiveLine: true,
+      autocompletion: false,
+      closeBrackets: settings.brackets,
+      // The shared document brings its own undo, which leaves other people's changes alone.
+      ...(live ? { history: false, historyKeymap: false } : {}),
+    }),
+    [live, settings.brackets],
+  );
 
   // Its own list, so that changing the language leaves the other extensions as they are.
   const allExtensions = useMemo(
-    () => [extensions, language === "de" ? EditorState.phrases.of(EDITOR_PHRASES) : []],
-    [extensions, language],
+    () => [keys, extensions, language === "de" ? EditorState.phrases.of(EDITOR_PHRASES) : []],
+    [keys, extensions, language],
   );
 
   useEffect(() => {
@@ -328,64 +385,43 @@ export function EditorPane(p: EditorProps) {
     run((v) => {
       if (!v.state.readOnly) action(v);
     });
-  const format: Array<{ label: string; icon: React.ReactNode; run: () => void; gap?: boolean }> = [
-    { label: t("Fett"), icon: <Bold size={13} />, run: edit((v) => insert(v, "\\textbf{", "}", t("Text"))) },
-    {
-      label: t("Kursiv"),
-      icon: <Italic size={13} />,
-      run: edit((v) => insert(v, "\\textit{", "}", t("Text"))),
-    },
-    {
-      label: t("Abschnitt"),
-      icon: <Heading2 size={13} />,
-      run: edit((v) => insert(v, "\\section{", "}", t("Überschrift"))),
-      gap: true,
-    },
-    { label: t("Mathe"), icon: <Sigma size={13} />, run: edit((v) => insert(v, "$", "$", "x")) },
-    {
-      label: t("Gleichung"),
-      icon: <SquareFunction size={13} />,
-      run: edit((v) => insertBlock(v, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b")),
-    },
-    {
-      label: t("Aufzählung"),
-      icon: <List size={13} />,
-      run: edit((v) =>
-        insertBlock(
-          v,
-          `\\begin{itemize}\n  \\item ${t("Punkt")}\n  \\item ${t("Punkt")}\n\\end{itemize}`,
-          t("Punkt"),
-        ),
+  const place: Place = { file: p.file, files: p.files, onPatch: p.onPatch };
+  /** Puts in a command and offers what belongs between its braces. */
+  const ask = (command: string) =>
+    edit((v) => {
+      wrap(v, place, `\\${command}{`, "}");
+      startCompletion(v);
+    });
+  type Button = { label: string; hint?: string; icon: React.ReactNode; run: () => void; gap?: boolean };
+  const button = (item: Button) => (
+    <span key={item.label} className={item.gap ? "format-item gap" : "format-item"}>
+      <button
+        className="icon-button"
+        aria-label={item.label}
+        title={item.hint ? `${item.label} (${item.hint})` : item.label}
+        disabled={p.readOnly}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={item.run}
+      >
+        {item.icon}
+      </button>
+    </span>
+  );
+  const isBook = useMemo(
+    () =>
+      Object.entries(p.files).some(
+        ([name, text]) =>
+          name.endsWith(".tex") &&
+          /\\documentclass\s*(?:\[[^\]]*\])?\s*\{[^}]*(?:report|book|reprt|thesis|memoir)[^}]*\}/i.test(text),
       ),
-      gap: true,
-    },
-    {
-      label: t("Tabelle"),
-      icon: <Table size={13} />,
-      run: edit((v) => insertBlock(v, t(TABLE_SNIPPET), t("Beschreibung der Tabelle"))),
-    },
-    {
-      label: t("Abbildung"),
-      icon: <Image size={13} />,
-      run: edit((v) => insertBlock(v, t(FIGURE_SNIPPET), t("dateiname"))),
-    },
-    {
-      label: t("Bild in LaTeX umwandeln"),
-      icon: <ScanLine size={13} />,
-      run: () => p.onTool("sketch"),
-    },
-    {
-      label: t("Zitat"),
-      icon: <Quote size={13} />,
-      run: edit((v) => insert(v, "\\cite{", "}", "")),
-      gap: true,
-    },
-    {
-      label: t("Kommentar umschalten"),
-      icon: <Percent size={13} />,
-      run: edit((v) => void toggleComment(v)),
-    },
-  ];
+    [p.files],
+  );
+  // What a reader sees, not commands and formulas; counted when there is time for it.
+  const settled = useDeferredValue(p.content);
+  const words = useMemo(
+    () => (p.file.endsWith(".tex") ? sourceWords(settled).length : null),
+    [settled, p.file],
+  );
 
   return (
     <section className="editor-pane" aria-label={t("LaTeX-Editor")}>
@@ -485,20 +521,141 @@ export function EditorPane(p: EditorProps) {
         </div>
       </div>
       <div className="format-toolbar" role="toolbar" aria-label={t("Formatierung")}>
-        {format.map((item) => (
-          <span key={item.label} className={item.gap ? "format-item gap" : "format-item"}>
-            <button
-              className="icon-button"
-              aria-label={item.label}
-              title={item.label === t("Kommentar umschalten") ? t("Kommentar umschalten (⌘/ · Strg+/)") : item.label}
-              disabled={p.readOnly}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={item.run}
-            >
-              {item.icon}
-            </button>
-          </span>
-        ))}
+        {button({
+          label: t("Rückgängig"),
+          hint: t("Strg/⌘ + {0}", "Z"),
+          icon: <Undo2 size={13} />,
+          run: edit((v) => history(v, "undo", Boolean(live))),
+        })}
+        {button({
+          label: t("Wiederholen"),
+          hint: t("Strg/⌘ + {0}", "Y"),
+          icon: <Redo2 size={13} />,
+          run: edit((v) => history(v, "redo", Boolean(live))),
+          gap: true,
+        })}
+        <select
+          className="heading-select"
+          aria-label={t("Art der Überschrift")}
+          value={heading}
+          disabled={p.readOnly}
+          onChange={(event) => {
+            const kind = event.target.value;
+            edit((v) => setHeading(v, place, kind, t("Überschrift")))();
+          }}
+        >
+          {HEADINGS.filter(
+            ([kind]) => isBook || !/^(part|chapter)$/.test(kind) || kind === heading,
+          ).map(([kind, label]) => (
+            <option key={kind} value={kind}>
+              {t(label)}
+            </option>
+          ))}
+        </select>
+        {button({
+          label: t("Fett"),
+          hint: t("Strg/⌘ + {0}", "B"),
+          icon: <Bold size={13} />,
+          run: edit((v) => wrap(v, place, "\\textbf{", "}", t("Text"))),
+        })}
+        {button({
+          label: t("Kursiv"),
+          hint: t("Strg/⌘ + {0}", "I"),
+          icon: <Italic size={13} />,
+          run: edit((v) => wrap(v, place, "\\textit{", "}", t("Text"))),
+        })}
+        <span className="format-item gap">
+          <ColorMenu
+            files={p.files}
+            disabled={p.readOnly}
+            onColor={(command, name, definition) =>
+              edit((v) =>
+                wrap(v, place, `\\${command}{${name}}{`, "}", t("Text"), definition ? [definition] : []),
+              )()
+            }
+          />
+        </span>
+        {button({
+          label: t("Mathe"),
+          icon: <Sigma size={13} />,
+          run: edit((v) => wrap(v, place, "$", "$", "x")),
+        })}
+        {button({
+          label: t("Gleichung"),
+          icon: <SquareFunction size={13} />,
+          run: edit((v) =>
+            insertBlock(v, place, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b"),
+          ),
+        })}
+        {button({
+          label: t("Symbole"),
+          icon: <Omega size={13} />,
+          run: () => setSymbols(!symbols),
+          gap: true,
+        })}
+        {button({
+          label: t("Link"),
+          icon: <Link size={13} />,
+          run: edit((v) => insertLink(v, place, t("Text"))),
+        })}
+        {button({ label: t("Verweis"), icon: <Tag size={13} />, run: ask("ref") })}
+        {button({ label: t("Zitat"), icon: <Quote size={13} />, run: ask("cite"), gap: true })}
+        {button({
+          label: t("Abbildung"),
+          icon: <Image size={13} />,
+          run: edit((v) => insertBlock(v, place, t(FIGURE_SNIPPET), t("dateiname"))),
+        })}
+        {button({
+          label: t("Bild in LaTeX umwandeln"),
+          icon: <ScanLine size={13} />,
+          run: () => p.onTool("sketch"),
+        })}
+        <span className="format-item gap">
+          <TableMenu
+            disabled={p.readOnly}
+            onTable={(rows, columns) =>
+              edit((v) =>
+                insertBlock(
+                  v,
+                  place,
+                  tableSnippet(rows, columns, t("Beschreibung der Tabelle"), t("Spalte")),
+                  t("Beschreibung der Tabelle"),
+                ),
+              )()
+            }
+          />
+        </span>
+        {button({
+          label: t("Aufzählung"),
+          icon: <List size={13} />,
+          run: edit((v) => insertList(v, place, "itemize", t("Punkt"))),
+        })}
+        {button({
+          label: t("Nummerierte Liste"),
+          icon: <ListOrdered size={13} />,
+          run: edit((v) => insertList(v, place, "enumerate", t("Punkt"))),
+          gap: true,
+        })}
+        {button({
+          label: t("Kommentar umschalten"),
+          hint: t("Strg/⌘ + {0}", "/"),
+          icon: <Percent size={13} />,
+          run: edit((v) => void toggleComment(v)),
+        })}
+        <span className="format-item">
+          <button
+            className="icon-button"
+            aria-label={t("Suchen und ersetzen")}
+            title={`${t("Suchen und ersetzen")} (${t("Strg/⌘ + {0}", "F")})`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={run((v) => void openSearchPanel(v))}
+          >
+            <Search size={13} />
+          </button>
+        </span>
+        <span className="format-item">
+          <EditorSettingsMenu />
+        </span>
         <span className="status-spacer" />
         {p.modeControl}
         <button
@@ -534,6 +691,7 @@ export function EditorPane(p: EditorProps) {
               p.onSelection(update.state.sliceDoc(range.from, range.to));
             }
             if (update.selectionSet || update.docChanged) {
+              setHeadingKind(headingAt(update.view));
               const range = update.state.selection.main;
               const from = update.state.doc.lineAt(range.anchor);
               const to = update.state.doc.lineAt(range.head);
@@ -549,7 +707,7 @@ export function EditorPane(p: EditorProps) {
               );
             }
           }}
-          basicSetup={live ? LIVE_SETUP : SETUP}
+          basicSetup={setup}
           aria-label={t("LaTeX-Quelltext")}
         />
         {p.file.endsWith(".tex") && !p.readOnly && (
@@ -568,13 +726,24 @@ export function EditorPane(p: EditorProps) {
           />
         )}
       </div>
+      {symbols && (
+        <SymbolPalette
+          disabled={p.readOnly}
+          onSymbol={(command, pack) => edit((v) => insertSymbol(v, place, command, pack))()}
+          onClose={() => setSymbols(false)}
+        />
+      )}
       <div className="editor-status">
         <span>LaTeX</span>
         <span>UTF-8</span>
         <span className="status-spacer" />
         {spell.active && <SpellMenu spell={spell} view={created} />}
         <span>{t("{0} Zeilen", p.content.split("\n").length)}</span>
-        <span>{t("{0} Wörter", p.content.trim().split(/\s+/).length)}</span>
+        {words !== null && (
+          <span title={t("Wörter im Text, ohne Befehle, Formeln und Kommentare")}>
+            {t("{0} Wörter", words)}
+          </span>
+        )}
       </div>
     </section>
   );
