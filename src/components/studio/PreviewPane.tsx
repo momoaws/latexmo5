@@ -219,6 +219,7 @@ export function PreviewPane({
           </div>
           <button
             className="download-button"
+            aria-label={pdf.busy ? t("PDF wird erstellt …") : t("PDF herunterladen")}
             title={t("Echtes PDF erstellen und herunterladen (über den externen Dienst {0})", PDF_SERVICE.name)}
             disabled={pdf.busy}
             onClick={onPdf}
@@ -228,7 +229,12 @@ export function PreviewPane({
             ) : (
               <FileDown size={13} />
             )}
-            <span>{pdf.busy ? t("PDF wird erstellt …") : t("PDF herunterladen")}</span>
+            <span className="long-label">
+              {pdf.busy ? t("PDF wird erstellt …") : t("PDF herunterladen")}
+            </span>
+            <span className="short-label" aria-hidden="true">
+              Download
+            </span>
           </button>
         </div>
       </div>

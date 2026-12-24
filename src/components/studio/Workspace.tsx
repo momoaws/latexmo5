@@ -673,6 +673,12 @@ export default function Workspace() {
     await deliverFile(new Blob([data], { type: "application/pdf" }), `${name}.pdf`);
   };
 
+  /** Saves the PDF on show, or typesets the project first when there is none or the text changed. */
+  const downloadPdf = () => {
+    if (pdf.current && pdf.built) void savePdf(pdf.built.data);
+    else compilePdf((built) => void savePdf(built.data));
+  };
+
   const example = exampleDiff(files["main.tex"] ?? "");
   const outline = useMemo(() => parseOutline(files), [files]);
   const labels = useMemo(() => collectLabels(files), [files]);
@@ -1398,6 +1404,13 @@ export default function Workspace() {
   );
 
   const exportAs = async (format: ExportFormat) => {
+    if (format === "pdf") {
+      // The question for consent and LaTeX's errors appear outside this dialog.
+      setDialog(null);
+      setMobileTab("Vorschau");
+      downloadPdf();
+      return;
+    }
     const name = title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "projekt";
     try {
       let notes: string[] = [];
@@ -1763,10 +1776,7 @@ export default function Workspace() {
         compile();
         setDialog("layout");
       }}
-      onPdf={() => {
-        if (pdf.current && pdf.built) void savePdf(pdf.built.data);
-        else compilePdf((built) => void savePdf(built.data));
-      }}
+      onPdf={downloadPdf}
       pdf={{
         mode: pdf.mode,
         onMode: pdf.show,

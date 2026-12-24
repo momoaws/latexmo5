@@ -1,11 +1,18 @@
 import { t } from "@/lib/i18n";
 import { useMemo, useState } from "react";
 import { Download, LoaderCircle, ShieldAlert } from "lucide-react";
+import { PDF_SERVICE } from "@/services/pdf";
 import { buildSubmission, type SubmissionKind } from "@/services/submission";
 
-export type ExportFormat = "projekt" | SubmissionKind | "word" | "markdown";
+export type ExportFormat = "pdf" | "projekt" | SubmissionKind | "word" | "markdown";
 
 const FORMATS: Array<{ id: ExportFormat; name: string; badge: string; text: string }> = [
+  {
+    id: "pdf",
+    name: "PDF",
+    badge: ".PDF",
+    text: "Das fertige Dokument, von LaTeX gesetzt, zum Lesen, Drucken und Verschicken.",
+  },
   {
     id: "abgabe",
     name: "Abgabe-ZIP",
@@ -42,7 +49,7 @@ export function ExportPanel(p: {
   files: Record<string, string>;
   onExport: (format: ExportFormat) => Promise<void>;
 }) {
-  const [format, setFormat] = useState<ExportFormat>("abgabe");
+  const [format, setFormat] = useState<ExportFormat>("pdf");
   const [busy, setBusy] = useState(false);
   const check = useMemo(() => {
     if (format !== "abgabe" && format !== "arxiv") return null;
@@ -98,6 +105,11 @@ export function ExportPanel(p: {
           </p>
         </div>
       )}
+      {format === "pdf" && (
+        <p className="field-hint">
+          {t("Dafür gehen alle Projektdateien an den externen Dienst {0}.", PDF_SERVICE.name)}
+        </p>
+      )}
       {(format === "word" || format === "markdown") && (
         <p className="field-hint">
           {t(
@@ -106,7 +118,7 @@ export function ExportPanel(p: {
         </p>
       )}
       <button
-        className="primary-button full-width"
+        className="primary-button full-width export-submit"
         disabled={busy || check?.count === 0}
         onClick={() => {
           setBusy(true);
