@@ -1,5 +1,5 @@
 -- Große Bilder im Dateispeicher und Umbenennen kommentierter Dateien.
--- Noch nicht angewendet; danach im Supabase-Projekt der App als Migration "project_files".
+-- Angewendet im Supabase-Projekt der App als Migration "project_files".
 
 -- Images above 2 MB lie here as <project id>/<SHA-256 of the content>; the project's row only
 -- names them (src/services/cloud-images.ts). Nobody reaches them without access to the project.
