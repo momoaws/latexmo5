@@ -35,6 +35,7 @@ import { readableError } from "@/lib/readable-error";
 import { StudioLogo } from "@/components/StudioLogo";
 import { FileMenu, FileNameField, type FileActions } from "./FileMenu";
 import { PROJECT_FILES, ProjectMenu, type ProjectEntry } from "./ProjectMenu";
+import { ImageViewer } from "./ImageViewer";
 import { LibraryPanel } from "./LibraryPanel";
 import type { LibrarySync } from "./useLibrarySync";
 export function Sidebar(p: {
@@ -97,6 +98,7 @@ export function Sidebar(p: {
   const titleInput = useRef<HTMLInputElement>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [renamingFile, setRenamingFile] = useState<string | null>(null);
   const matches = (name: string) =>
     !searchOpen || name.toLowerCase().includes(filter.trim().toLowerCase());
@@ -187,8 +189,19 @@ export function Sidebar(p: {
           nameField(name)
         ) : (
           <div className="tree-image" key={name}>
-            {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
-            <span title={name}>{name.split("/").pop()}</span>
+            <button
+              className="tree-image-open"
+              aria-label={t("{0} ansehen", name)}
+              title={name}
+              onClick={() => setViewing(name)}
+            >
+              {isPrintOnlyFigure(name) ? (
+                <FileImage size={14} />
+              ) : (
+                <img src={p.files[name]} alt="" />
+              )}
+              <span>{name.split("/").pop()}</span>
+            </button>
             <button
               className="icon-button"
               aria-label={t("{0} in Editor einfügen", name)}
@@ -204,7 +217,7 @@ export function Sidebar(p: {
       {images.length === 0 && !filter && (
         <button
           className="tree-placeholder"
-          title={t("Bild hochladen (PNG, JPG, SVG, WebP)")}
+          title={t("Bild hochladen (PNG, JPG, SVG, WebP, BMP, GIF)")}
           onClick={() => imageInput.current?.click()}
         >
           <FileImage size={14} />
@@ -527,6 +540,14 @@ export function Sidebar(p: {
             ))}
         </div>
       )}
+      <ImageViewer
+        files={p.files}
+        images={images}
+        name={viewing}
+        onName={setViewing}
+        onInsert={p.onInsertImage}
+        onDownload={p.fileActions.download}
+      />
       <div className="sidebar-bottom">
         <span className="local-badge">
           <span className="online-dot" />

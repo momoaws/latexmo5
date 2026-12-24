@@ -51,7 +51,7 @@ export type ProjectEntry = {
 
 /** What "load files" accepts: LaTeX sources, bibliographies, data and figures. */
 export const PROJECT_FILES =
-  ".tex,.ltx,.bib,.cls,.sty,.bst,.tikz,.txt,.csv,.dat,.png,.jpg,.jpeg,.svg,.webp,.pdf,.eps";
+  ".tex,.ltx,.bib,.cls,.sty,.bst,.tikz,.txt,.csv,.dat,.png,.jpg,.jpeg,.svg,.webp,.bmp,.gif,.avif,.pdf,.eps";
 
 /** The three dots beside a project's title. */
 export function ProjectMenu(p: {
