@@ -97,6 +97,16 @@ export async function resolveComment(id: string, resolved: boolean): Promise<voi
   if (error) throw fail(t("Kommentar ändern"), error);
 }
 
+/** The comments of a file follow it to its new name, for everyone in the project. */
+export async function moveFileComments(projectId: string, from: string, to: string): Promise<void> {
+  const { error } = await supabase.rpc("move_file_comments", {
+    p_project: projectId,
+    p_from: from,
+    p_to: to,
+  });
+  if (error) throw fail(t("Kommentare mitnehmen"), error);
+}
+
 export async function deleteComment(id: string): Promise<void> {
   const { error } = await supabase.from("project_comments").delete().eq("id", id);
   if (error) throw fail(t("Kommentar löschen"), error);

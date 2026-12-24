@@ -26,6 +26,7 @@ import { EditorPane, acceptLatex } from "./EditorPane";
 import { PreviewPane, type SourceLocation } from "./PreviewPane";
 import { Sidebar } from "./Sidebar";
 import type { ProjectEntry } from "./ProjectMenu";
+import type { FileActions } from "./FileMenu";
 import { StudioLogo } from "@/components/StudioLogo";
 import { ChatPane } from "./ChatPane";
 import { StudioDialogs } from "./StudioDialogs";
@@ -40,7 +41,7 @@ import { useDraft, useLive } from "./useLive";
 import { ModeControl } from "./ModeControl";
 import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
-import { locateComment, type Thread } from "@/services/comments";
+import { locateComment, moveFileComments, type Thread } from "@/services/comments";
 import { commentRequest } from "@/services/comment-ai";
 import { BRIEF_ROOM, briefFor, withBrief, type Brief } from "@/services/prompt-brief";
 import { LOCAL, hunks as textHunks, normalizeText, type LiveDoc } from "@/services/live-doc";
@@ -58,17 +59,22 @@ import { readableError } from "@/lib/readable-error";
 import { loadProject, type ProjectData } from "@/services/cloud";
 import { readLocalProject } from "@/services/local-projects";
 import { readProjectFiles } from "@/services/load-files";
+import {
+  checkFileName,
+  duplicateFile,
+  removeFile,
+  renameFile,
+  renameInMessages,
+  usersOf,
+} from "@/services/project-files";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
 import { parseBib } from "@/services/bibliography";
 import {
-  MAX_IMAGE_BYTES,
   dataUrlToBlob,
   figureSnippet,
   imageSignature,
   isImageDataUrl,
   isImageFile,
-  readImageFile,
-  safeImageName,
   splitFiles,
 } from "@/services/assets";
 import { exampleDiff, inInterfaceLanguage, starterProject } from "@/services/starter";
@@ -822,30 +828,6 @@ export default function Workspace() {
     }
   };
 
-  const uploadImages = async (list: File[]) => {
-    const added: Record<string, string> = {};
-    for (const file of list) {
-      if (!isImageFile(file.name)) {
-        toast.error(t("{0}: Nur PNG, JPG, SVG, WebP, PDF oder EPS werden unterstützt.", file.name));
-        continue;
-      }
-      if (file.size > MAX_IMAGE_BYTES) {
-        toast.error(t("{0} ist größer als 2 MB. Bitte verkleinern.", file.name));
-        continue;
-      }
-      try {
-        const name = safeImageName(file.name, { ...filesRef.current, ...added });
-        added[name] = await readImageFile(file);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : t("Bild konnte nicht gelesen werden."));
-      }
-    }
-    const names = Object.keys(added);
-    if (!names.length) return;
-    if (!updateFiles({ ...working(), ...added })) return;
-    toast.success(names.length === 1 ? t("{0} hochgeladen", names[0]) : t("{0} Bilder hochgeladen", names.length));
-  };
-
   /** Adds sources and figures from the computer to the open project. */
   const loadFiles = async (list: File[]) => {
     const { added, problems } = await readProjectFiles(list, working());
@@ -871,7 +853,7 @@ export default function Workspace() {
 
   const insertImage = (name: string) => {
     const snippet = figureSnippet(name);
-    const target = active.endsWith(".tex") ? active : "main.tex";
+    const target = active.endsWith(".tex") ? active : findMainFile(working());
     const view = editor.current;
     if (locked) {
       updateFiles(filesRef.current);
@@ -900,10 +882,65 @@ export default function Workspace() {
     toast.success(t("Abbildung mit {0} eingefügt", name));
   };
 
-  const deleteImage = (name: string) => {
-    if (!updateFiles(Object.fromEntries(Object.entries(working()).filter(([n]) => n !== name))))
-      return;
-    toast.success(t("{0} gelöscht", name));
+  /** What can be done with one file of the open project. */
+  const fileActions: FileActions = {
+    rename: (from, typed) => {
+      if (collab.suggestions.some((item) => item.file === from)) {
+        toast.info(t("Zu {0} gibt es offene Vorschläge. Bitte zuerst darüber entscheiden.", from));
+        return false;
+      }
+      try {
+        const { files: next, name, changed } = renameFile(working(), from, typed);
+        if (name === from) return true;
+        if (!updateFiles(next)) return false;
+        if (active === from) setActive(name);
+        const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
+        setContext(renamed);
+        setPinned(renamed);
+        setMessages((all) => renameInMessages(all, from, name));
+        if (cloud.projectId && collab.comments.some((item) => item.file === from))
+          void moveFileComments(cloud.projectId, from, name).catch((error) =>
+            toast.error(readableError(error, t("Die Kommentare blieben beim alten Dateinamen."))),
+          );
+        toast.success(
+          changed === 0
+            ? t("{0} heißt jetzt {1}", from, name)
+            : changed === 1
+              ? t("{0} heißt jetzt {1}. Ein Verweis wurde angepasst.", from, name)
+              : t("{0} heißt jetzt {1}. {2} Verweise wurden angepasst.", from, name, changed),
+        );
+        return true;
+      } catch (error) {
+        toast.error(readableError(error, t("Umbenennen fehlgeschlagen.")));
+        return false;
+      }
+    },
+    duplicate: (from) => {
+      const { files: next, name } = duplicateFile(working(), from);
+      if (!updateFiles(next)) return;
+      if (!isImageFile(name)) onFile(name);
+      toast.success(t("Kopie {0} angelegt", name));
+    },
+    download: (name) => {
+      const content = working()[name] ?? "";
+      const blob = isImageDataUrl(content)
+        ? dataUrlToBlob(content)
+        : new Blob([content], { type: "text/plain;charset=utf-8" });
+      void deliverFile(blob, name.split("/").pop() ?? name).catch((error) =>
+        toast.error(readableError(error, t("Herunterladen fehlgeschlagen."))),
+      );
+    },
+    remove: (name) => {
+      try {
+        const next = removeFile(working(), name);
+        if (!updateFiles(next)) return;
+        if (active === name) setActive(findMainFile(next));
+        toast.success(t("{0} gelöscht", name));
+      } catch (error) {
+        toast.error(readableError(error, t("Löschen fehlgeschlagen.")));
+      }
+    },
+    usersOf: (name) => usersOf(working(), name),
   };
 
   const commit = (next: Record<string, string>): boolean => {
@@ -1411,7 +1448,7 @@ export default function Workspace() {
       ...current,
       "references.bib": `${current["references.bib"] ?? ""}\n\n${entry}`,
     };
-    const target = active.endsWith(".tex") ? active : "main.tex";
+    const target = active.endsWith(".tex") ? active : findMainFile(working());
     const content = next[target] ?? "";
     const position =
       target === active && editor.current
@@ -1910,9 +1947,9 @@ export default function Workspace() {
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
-      onUploadImages={(list) => void uploadImages(list)}
+      onUpload={(list) => void loadFiles(list)}
       onInsertImage={insertImage}
-      onDeleteImage={deleteImage}
+      fileActions={fileActions}
       messages={messages}
       literatureQuery={literatureQuery}
       searchRequest={searchRequest}
@@ -2126,17 +2163,13 @@ export default function Workspace() {
           setAi(next);
           saveAiConfig(next);
         }}
-        onNewFile={(name) => {
-          if (
-            !/^[\p{L}\p{N}_./-]+\.(tex|bib)$/u.test(name) ||
-            name.split("/").some((part) => part === "..") ||
-            name.startsWith("/")
-          ) {
-            toast.error(t("Bitte einen gültigen .tex- oder .bib-Dateinamen verwenden."));
-            return;
-          }
-          if (files[name] !== undefined) {
-            toast.error(t("Diese Datei existiert bereits."));
+        onNewFile={(typed) => {
+          let name: string;
+          try {
+            name = checkFileName(/\.[^./]+$/.test(typed) ? typed : `${typed}.tex`, files);
+            if (isImageFile(name)) throw new Error(t("Bilder bitte hochladen."));
+          } catch (error) {
+            toast.error(readableError(error, t("Bitte einen anderen Dateinamen verwenden.")));
             return;
           }
           if (!updateFiles({ ...files, [name]: "" })) return;
@@ -2151,7 +2184,7 @@ export default function Workspace() {
             toast.info(t("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen."));
           } else
             void send(
-              t("Konvertiere die Präambel von main.tex für {0}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.", format),
+              t("Konvertiere die Präambel von {0} für {1}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.", findMainFile(files), format),
               null,
             ).then(checkAnswer);
         }}
@@ -2366,7 +2399,7 @@ export default function Workspace() {
           jumpTo({ file, line });
         }}
         onRestore={(restored) => {
-          const nextActive = restored[active] !== undefined ? active : "main.tex";
+          const nextActive = restored[active] !== undefined ? active : findMainFile(restored);
           if (!updateFiles(restored)) return;
           if (nextActive !== active) onFile(nextActive);
           setCompiled(build(restored));

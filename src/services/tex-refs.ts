@@ -86,6 +86,17 @@ export function removeComments(source: string): string {
     );
 }
 
+/** The source with every comment blanked out, so that positions in it stay the same. */
+function blankComments(source: string): string {
+  let out = "";
+  scan(
+    source,
+    (part) => (out += part),
+    (part) => (out += " ".repeat(part.length)),
+  );
+  return out;
+}
+
 /** "./a/../b" → "b"; one spelling for umlauts, which macOS stores differently. */
 export function normalizePath(path: string): string {
   const parts: string[] = [];
@@ -169,6 +180,7 @@ const RULES: Rule[] = [
   },
   { pattern: /\\bibliography\s*\{([^{}]*)\}/g, extensions: [".bib"], list: true },
   { pattern: /\\addbibresource\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g, extensions: [".bib"] },
+  { pattern: /\\includeonly\s*\{([^{}]*)\}/g, extensions: [".tex"], list: true },
   { pattern: /\\bibliographystyle\s*\{([^{}]*)\}/g, extensions: [".bst"] },
   {
     pattern: /\\(?:documentclass|LoadClass)(?:WithOptions)?\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g,
@@ -198,28 +210,44 @@ export type Usage = {
   missing: Array<{ path: string; file: string }>;
   /** A path is put together by a macro, so what is used cannot be told for certain. */
   uncertain: boolean;
+  /** For each source, the file whose folder its paths start in: the main file, or one \import names. */
+  anchors: Map<string, string>;
 };
+
+const allFigureFolders = (files: Record<string, string>): string[] =>
+  Object.keys(files)
+    .filter((name) => SOURCE.test(name))
+    .flatMap((name) => graphicsFolders(withoutComments(files[name] ?? "")));
+
+/** The folders a path in `file` may start in. */
+const places = (file: string, anchor: string, main: string): string[] => [
+  ...new Set([folderOf(anchor), folderOf(main), folderOf(file), ""]),
+];
+
+const figurePlaces = (folders: string[], figureFolders: string[]): string[] => [
+  ...folders,
+  ...figureFolders.flatMap((folder) => folders.map((place) => place + folder)),
+];
 
 /** Follows the document from its main file to every file it needs. */
 export function usedFiles(files: Record<string, string>, main: string): Usage {
   const used = new Set<string>([main]);
   const missing: Usage["missing"] = [];
   let uncertain = false;
-  const root = folderOf(main);
-  const figureFolders = Object.keys(files)
-    .filter((name) => SOURCE.test(name))
-    .flatMap((name) => graphicsFolders(withoutComments(files[name] ?? "")));
-  const queue: Array<{ name: string; base: string }> = [{ name: main, base: root }];
-  const add = (name: string, base: string) => {
+  const figureFolders = allFigureFolders(files);
+  const anchors = new Map([[main, main]]);
+  const queue: Array<{ name: string; anchor: string }> = [{ name: main, anchor: main }];
+  const add = (name: string, anchor: string) => {
     if (used.has(name)) return;
     used.add(name);
-    if (SOURCE.test(name)) queue.push({ name, base });
+    if (!SOURCE.test(name)) return;
+    anchors.set(name, anchor);
+    queue.push({ name, anchor });
   };
   for (let item = queue.shift(); item; item = queue.shift()) {
-    const { name, base } = item;
+    const { name, anchor } = item;
     const source = withoutComments(files[name] ?? "");
-    const own = folderOf(name);
-    const folders = [...new Set([base, root, own, ""])];
+    const folders = places(name, anchor, main);
     let rest = source;
     for (let found = findInclusion(rest); found; found = findInclusion(rest)) {
       rest = rest.slice(found.index + found.length);
@@ -229,7 +257,7 @@ export function usedFiles(files: Record<string, string>, main: string): Usage {
       }
       if (!found.path) continue;
       const target = resolveFile(files, `${found.folder}${found.path}`, TEX_EXTENSIONS, folders);
-      if (target) add(target, found.folder ? folderOf(target) : base);
+      if (target) add(target, found.folder ? target : anchor);
       else missing.push({ path: `${found.folder}${found.path}`, file: name });
     }
     for (const rule of RULES)
@@ -242,11 +270,9 @@ export function usedFiles(files: Record<string, string>, main: string): Usage {
             uncertain = true;
             continue;
           }
-          const places = rule.figure
-            ? [...folders, ...figureFolders.flatMap((folder) => folders.map((f) => f + folder))]
-            : folders;
+          const places = rule.figure ? figurePlaces(folders, figureFolders) : folders;
           const target = resolveFile(files, wanted, rule.extensions, places);
-          if (target) add(target, base);
+          if (target) add(target, anchor);
           // Classes, packages and styles normally come with LaTeX, so only content counts as missing.
           else if (rule.figure || rule.extensions[0] === ".bib")
             missing.push({ path: wanted, file: name });
@@ -257,5 +283,152 @@ export function usedFiles(files: Record<string, string>, main: string): Usage {
   // A finished bibliography belongs to the document even though nothing names it.
   const bbl = main.replace(/\.[^./]+$/, ".bbl");
   if (files[bbl] !== undefined && ![...used].some((name) => /\.bib$/i.test(name))) used.add(bbl);
-  return { used, missing, uncertain };
+  return { used, missing, uncertain, anchors };
+}
+
+/** A path written in a source that leads to a project file. */
+type Reference = {
+  file: string;
+  /** Where the path stands in the source; with \import, both arguments. */
+  from: number;
+  to: number;
+  path: string;
+  imported: boolean;
+  target: string;
+  extensions: readonly string[];
+  figure: boolean;
+};
+
+function references(files: Record<string, string>, main: string): Reference[] {
+  const { anchors } = usedFiles(files, main);
+  const figureFolders = allFigureFolders(files);
+  return Object.keys(files)
+    .filter((name) => SOURCE.test(name))
+    .flatMap((file) => {
+      const source = blankComments(files[file] ?? "");
+      const folders = places(file, anchors.get(file) ?? main, main);
+      const found: Reference[] = [];
+      const note = (
+        from: number,
+        written: string,
+        path: string,
+        rule: Omit<Rule, "pattern">,
+        imported = false,
+      ) => {
+        if (!path || /[\\#]/.test(path)) return;
+        const figure = rule.figure ?? false;
+        const target = resolveFile(
+          files,
+          path,
+          rule.extensions,
+          figure ? figurePlaces(folders, figureFolders) : folders,
+        );
+        if (target)
+          found.push({
+            file,
+            from,
+            to: from + written.length,
+            path,
+            imported,
+            target,
+            extensions: rule.extensions,
+            figure,
+          });
+      };
+      let start = 0;
+      for (let next = findInclusion(source); next; next = findInclusion(source.slice(start))) {
+        const at = start + next.index;
+        start = at + next.length;
+        const command = source.slice(at, start);
+        if (/^\\[a-z]*(?:import|from)\b/.test(command)) {
+          const open = command.indexOf("{");
+          note(
+            at + open,
+            command.slice(open),
+            next.folder + next.path,
+            { extensions: TEX_EXTENSIONS },
+            true,
+          );
+        } else {
+          const offset = command.lastIndexOf(next.path);
+          note(at + offset, next.path, next.path, { extensions: TEX_EXTENSIONS });
+        }
+      }
+      for (const rule of RULES)
+        for (const match of source.matchAll(rule.pattern)) {
+          const raw = match[1] ?? "";
+          // Every rule ends with the path and its closing brace.
+          let at = match.index + match[0].length - 1 - raw.length;
+          for (const part of rule.list ? raw.split(",") : [raw]) {
+            const path = part.trim();
+            note(at + part.indexOf(path), path, path, rule);
+            at += part.length + 1;
+          }
+        }
+      return found;
+    });
+}
+
+/** The way from a folder to a file, as LaTeX wants it: "../bilder/a.png". */
+function relativePath(folder: string, name: string): string {
+  const from = folder.split("/").filter(Boolean);
+  const to = name.split("/");
+  let shared = 0;
+  while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared++;
+  return [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
+}
+
+const extensionOf = (name: string) => /\.[^./]+$/.exec(name)?.[0] ?? "";
+
+/** The sources that name a file, each once. */
+export function filesNaming(files: Record<string, string>, main: string, name: string): string[] {
+  return [
+    ...new Set(references(files, main).flatMap((ref) => (ref.target === name ? [ref.file] : []))),
+  ];
+}
+
+/**
+ * Gives a file another name or folder and corrects every path that would no longer lead to its
+ * file. A path keeps the way it was written (without extension, short through \graphicspath)
+ * whenever that still works.
+ */
+export function moveFile(
+  files: Record<string, string>,
+  main: string,
+  from: string,
+  to: string,
+): { files: Record<string, string>; changed: number } {
+  const renamed = (name: string) => (name === from ? to : name);
+  const next = Object.fromEntries(
+    Object.entries(files).map(([name, content]) => [renamed(name), content]),
+  );
+  const { anchors } = usedFiles(files, main);
+  const figureFolders = allFigureFolders(files);
+  let changed = 0;
+  // From the end of each file to its start, so earlier positions stay right.
+  for (const ref of references(files, main).sort((a, b) => b.from - a.from)) {
+    const target = renamed(ref.target);
+    const base = renamed(anchors.get(ref.file) ?? main);
+    const folders = places(renamed(ref.file), base, renamed(main));
+    const where = ref.figure ? figurePlaces(folders, figureFolders) : folders;
+    const leads = (path: string) => resolveFile(next, path, ref.extensions, where) === target;
+    if (leads(ref.path)) continue;
+    const extension = extensionOf(target);
+    const short =
+      ref.extensions.includes(extension) &&
+      !ref.path.toLowerCase().endsWith(extensionOf(ref.target).toLowerCase());
+    const written = folderOf(ref.path) + target.slice(folderOf(target).length);
+    const full = relativePath(folderOf(base), target);
+    const path = [written, full, target]
+      .flatMap((name) => (short ? [name.slice(0, -extension.length), name] : [name]))
+      .find(leads);
+    if (!path) continue;
+    const source = next[renamed(ref.file)] ?? "";
+    const text = ref.imported
+      ? `{${folderOf(path) || "./"}}{${path.slice(folderOf(path).length)}}`
+      : path;
+    next[renamed(ref.file)] = source.slice(0, ref.from) + text + source.slice(ref.to);
+    changed++;
+  }
+  return { files: next, changed };
 }

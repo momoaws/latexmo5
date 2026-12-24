@@ -1,6 +1,6 @@
 import { WORKSPACE_STORAGE_KEY } from "@/lib/storage-keys";
 import { PROVIDER_IDS, isProvider, type ProviderId } from "./ai";
-import { isImageDataUrl, isImageFile, splitFiles } from "./assets";
+import { IMAGE_REFERENCE, isImageDataUrl, isImageFile, splitFiles } from "./assets";
 import { readImages, removeImages, writeImages } from "./asset-store";
 import { clearLocalProjects } from "./local-projects";
 import type { CloudLink } from "./cloud";
@@ -76,7 +76,8 @@ function toImages(value: unknown): Record<string, string> {
   const images: Record<string, string> = {};
   if (isRecord(value))
     for (const [name, data] of Object.entries(value))
-      if (isImageFile(name) && typeof data === "string" && isImageDataUrl(data)) images[name] = data;
+      if (isImageFile(name) && typeof data === "string" && (isImageDataUrl(data) || IMAGE_REFERENCE.test(data)))
+        images[name] = data;
   return images;
 }
 

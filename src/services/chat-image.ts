@@ -1,5 +1,5 @@
 import { t } from "@/lib/i18n";
-import { MAX_IMAGE_BYTES, dataUrlBase64, figureSnippet, safeImageName } from "./assets";
+import { dataUrlBase64, figureSnippet, safeImageName } from "./assets";
 import { hunksBetween, planChanges, type Hunk } from "./changes";
 import type { ImageInput, ProposedDiff } from "./gemini";
 import { preparePreamble } from "./inline-actions";
@@ -17,6 +17,8 @@ export type ChatImage = {
 export type ImageWish = "insert" | "convert" | "open";
 
 export const MAX_CHAT_IMAGE_BYTES = 25 * 1024 * 1024;
+/** Up to this size an attached image stays as it is; larger ones are redrawn. */
+const MAX_KEPT_BYTES = 2 * 1024 * 1024;
 /** Longest edge in the project: 300 dpi across the text width of an A4 page and more. */
 const FILE_EDGE = 2400;
 /** Longest edge for the model, which has to read small print in a photo. */
@@ -203,7 +205,7 @@ export async function readChatImage(file: File): Promise<ChatImage> {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let url = "";
-    if (file.size <= MAX_IMAGE_BYTES && file.type !== "image/webp" && !hasCameraData(bytes)) {
+    if (file.size <= MAX_KEPT_BYTES && file.type !== "image/webp" && !hasCameraData(bytes)) {
       let binary = "";
       for (let at = 0; at < bytes.length; at += 0x8000)
         binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
@@ -211,14 +213,14 @@ export async function readChatImage(file: File): Promise<ChatImage> {
     }
     // Screenshots and drawings stay sharp as PNG; photos become too large that way.
     if (!url && file.type !== "image/jpeg") url = draw(FILE_EDGE, "image/png");
-    if (!url || bytesOf(url) > MAX_IMAGE_BYTES)
+    if (!url || bytesOf(url) > MAX_KEPT_BYTES)
       for (const [edge, quality] of [
         [FILE_EDGE, 0.9],
         [FILE_EDGE, 0.75],
         [MODEL_EDGE, 0.75],
       ] as const) {
         url = draw(edge, "image/jpeg", quality);
-        if (bytesOf(url) <= MAX_IMAGE_BYTES) break;
+        if (bytesOf(url) <= MAX_KEPT_BYTES) break;
       }
     const base = file.name.replace(/\.[^.]*$/, "") || "bild";
     return {

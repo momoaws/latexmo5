@@ -2,7 +2,10 @@ import { t } from "@/lib/i18n";
 import type { AuthError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { splitFiles } from "./assets";
+import { deleteLargeImages, hasLargeImages, loadLargeImages, storeLargeImages } from "./cloud-images";
 import type { Message } from "./gemini";
+import { findMainFile } from "./migrate";
 
 export type ProjectData = {
   title: string;
@@ -70,16 +73,15 @@ export async function loadProject(id: string): Promise<CloudProject | null> {
   const { data, error } = await supabase.from("projects").select("*").eq("id", id).maybeSingle();
   if (error) throw fail(t("Projekt laden"), error);
   if (!data) return null;
-  const files = toFiles(data.files);
+  const files = await loadLargeImages(id, toFiles(data.files));
   if (!Object.keys(files).length) files["main.tex"] = "";
-  const fallback = files["main.tex"] !== undefined ? "main.tex" : (Object.keys(files)[0] ?? "main.tex");
   return {
     id: data.id,
     title: data.title,
     updated_at: data.updated_at,
     user_id: data.user_id,
     files,
-    active: files[data.active_file] !== undefined ? data.active_file : fallback,
+    active: files[data.active_file] !== undefined ? data.active_file : findMainFile(files),
     messages: toMessages(data.messages),
   };
 }
@@ -92,9 +94,21 @@ const row = (project: ProjectData) => ({
 });
 
 export async function createProject(project: ProjectData): Promise<CloudProjectMeta> {
-  const { data, error } = await supabase.from("projects").insert(row(project)).select(META).single();
+  const large = hasLargeImages(project.files);
+  // The storage takes images only for a project that exists, so they follow in a second step.
+  const first = large ? { ...project, files: splitFiles(project.files).text } : project;
+  const { data, error } = await supabase.from("projects").insert(row(first)).select(META).single();
   if (error) throw fail(t("Projekt anlegen"), error);
-  return data;
+  if (!large) return data;
+  try {
+    const complete = await saveProject(data.id, project);
+    if (!complete) throw new Error(t("Projekt konnte nicht angelegt werden."));
+    return complete;
+  } catch (problem) {
+    // Never leave a project behind that lacks its images.
+    await deleteProject(data.id).catch(() => undefined);
+    throw problem;
+  }
 }
 
 /**
@@ -107,7 +121,8 @@ export async function saveProject(
   project: ProjectData,
   expected?: string,
 ): Promise<CloudProjectMeta | null> {
-  let query = supabase.from("projects").update(row(project)).eq("id", id);
+  const files = await storeLargeImages(id, project.files);
+  let query = supabase.from("projects").update(row({ ...project, files })).eq("id", id);
   if (expected) query = query.eq("updated_at", expected);
   const { data, error } = await query.select(META).maybeSingle();
   if (error) throw fail(t("Speichern in der Cloud"), error);
@@ -138,6 +153,7 @@ export async function renameProject(id: string, title: string): Promise<string |
 }
 
 export async function deleteProject(id: string): Promise<void> {
+  await deleteLargeImages(id);
   const { error } = await supabase.from("projects").delete().eq("id", id);
   if (error) throw fail(t("Löschen"), error);
 }
@@ -246,7 +262,10 @@ export async function confirmPassword(email: string, password: string): Promise<
  * Deletes the signed-in account with its profile, projects and invitations. What the person wrote
  * in other people's projects stays there without their name (docs/datenbank/0006).
  */
-export async function deleteAccount(): Promise<void> {
+export async function deleteAccount(userId: string): Promise<void> {
+  // Afterwards nobody would be allowed to remove the images of the own projects any more.
+  for (const project of await listProjects())
+    if (project.user_id === userId) await deleteLargeImages(project.id);
   const { error } = await supabase.rpc("delete_my_account");
   if (error) throw fail(t("Konto löschen"), error);
 }

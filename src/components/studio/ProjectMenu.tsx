@@ -46,7 +46,7 @@ export type ProjectEntry = {
 };
 
 /** What "load files" accepts: LaTeX sources, bibliographies, data and figures. */
-const FILES =
+export const PROJECT_FILES =
   ".tex,.ltx,.bib,.cls,.sty,.bst,.tikz,.txt,.csv,.dat,.png,.jpg,.jpeg,.svg,.webp,.pdf,.eps";
 
 /** The three dots beside a project's title. */
@@ -132,7 +132,7 @@ export function ProjectMenu(p: {
       <input
         ref={input}
         type="file"
-        accept={FILES}
+        accept={PROJECT_FILES}
         multiple
         className="hidden"
         aria-label={t("Dateien für {0} auswählen", project.title)}

@@ -3,6 +3,9 @@ import { MAX_IMAGE_BYTES, isImageFile, readImageFile, safeImageName } from "./as
 import { TEXT_FILE, readSource } from "./migrate";
 import { blankProject } from "./starter";
 
+/** Text is saved with every pause in typing, so it has to stay small. */
+const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+
 /** A name that is still free: "kapitel.tex", then "kapitel-2.tex". */
 function freeName(wanted: string, existing: Record<string, string>): string {
   const name = wanted.replace(/[^\p{L}\p{N}_.-]+/gu, "-");
@@ -30,8 +33,9 @@ export async function readProjectFiles(
       problems.push(t("{0}: Dieses Dateiformat wird nicht unterstützt.", file.name));
       continue;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      problems.push(t("{0} ist größer als 2 MB. Bitte verkleinern.", file.name));
+    const limit = image ? MAX_IMAGE_BYTES : MAX_TEXT_BYTES;
+    if (file.size > limit) {
+      problems.push(t("{0} ist größer als {1} MB. Bitte verkleinern.", file.name, limit / 1024 / 1024));
       continue;
     }
     try {

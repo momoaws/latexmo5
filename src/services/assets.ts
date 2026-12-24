@@ -1,8 +1,17 @@
 import { t } from "@/lib/i18n";
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "svg", "webp"] as const;
 export const IMAGE_ACCEPT = IMAGE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
-/** Images live next to the sources as data URLs, so one image stays small enough to save locally. */
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+/**
+ * One image of a project. The PDF service was tested with 25 MB, and the cloud's file storage
+ * (docs/datenbank/0007) refuses more.
+ */
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Stands for a large image in a cloud project's row (see cloud-images.ts). It only appears in an
+ * open project when the image is gone from the storage; it is then kept, so saving loses nothing.
+ */
+export const IMAGE_REFERENCE = /^stored-image:([0-9a-f]{64}):([a-z0-9.+/-]+)$/;
 
 const MIME: Record<string, string> = {
   png: "image/png",
