@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { MAX_IMAGE_BYTES, isImageFile, readImageFile, safeImageName } from "./assets";
-import { TEXT_FILE, decodeSource } from "./migrate";
+import { TEXT_FILE, readSource } from "./migrate";
 import { blankProject } from "./starter";
 
 /** A name that is still free: "kapitel.tex", then "kapitel-2.tex". */
@@ -40,7 +40,7 @@ export async function readProjectFiles(
         added[safeImageName(file.name, taken)] = await readImageFile(file);
         continue;
       }
-      const text = decodeSource(new Uint8Array(await file.arrayBuffer()));
+      const text = readSource(new Uint8Array(await file.arrayBuffer()));
       const there = existing[file.name];
       const replaceable =
         added[file.name] === undefined &&

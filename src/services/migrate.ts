@@ -49,6 +49,9 @@ export function decodeSource(bytes: Uint8Array): string {
   }
 }
 
+/** A source for the editor, which counts every line break as one character; Windows files use two. */
+export const readSource = (bytes: Uint8Array): string => decodeSource(bytes).replace(/\r\n?/g, "\n");
+
 function unsafe(name: string): boolean {
   return (
     name.startsWith("__MACOSX/") ||
@@ -134,7 +137,7 @@ async function collect(entries: Entry[], fallbackTitle: string): Promise<Importe
     if (!name) continue;
     if (isImageFile(name))
       keep(name, `data:${imageMime(name)};base64,${toBase64(await entry.bytes())}`);
-    else if (TEXT_FILE.test(name)) keep(name, decodeSource(await entry.bytes()));
+    else if (TEXT_FILE.test(name)) keep(name, readSource(await entry.bytes()));
     else others.push({ name, entry });
   }
   if (!Object.keys(files).some(isTex))
@@ -150,11 +153,11 @@ async function collect(entries: Entry[], fallbackTitle: string): Promise<Importe
     const named = sources.includes(name.split("/").pop() ?? name);
     // A finished bibliography is a build leftover, unless it is the only one there is.
     if (/\.bbl$/i.test(name)) {
-      if (!hasBib || named) keep(name, decodeSource(await entry.bytes()));
+      if (!hasBib || named) keep(name, readSource(await entry.bytes()));
       continue;
     }
     const bytes = named ? await entry.bytes() : null;
-    if (bytes && looksLikeText(bytes)) keep(name, decodeSource(bytes));
+    if (bytes && looksLikeText(bytes)) keep(name, readSource(bytes));
     else skipped.push(name);
   }
   // The PDF made from the document is a result, not a figure.
@@ -244,7 +247,7 @@ async function projectFolders(entries: Entry[]): Promise<Array<{ folder: string;
     if (!isTex(name)) continue;
     const folder = name.split("/")[0] ?? "";
     const own = sources.get(folder) ?? {};
-    own[name.slice(folder.length + 1)] = decodeSource(await entry.bytes());
+    own[name.slice(folder.length + 1)] = readSource(await entry.bytes());
     sources.set(folder, own);
   }
   const folders = new Set(entries.map((entry) => rename(entry.name).split("/")[0] ?? ""));

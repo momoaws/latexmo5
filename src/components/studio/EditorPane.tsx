@@ -397,7 +397,12 @@ export function EditorPane(p: EditorProps) {
         )}
         <div className="file-tab">
           <FileCode2 size={13} />
-          <span>{p.file.split("/").pop()}</span>
+          <span title={p.file}>
+            {/* Two files of the same name can only be told apart by their folder. */}
+            {Object.keys(p.files).some((name) => name !== p.file && name.split("/").pop() === p.file.split("/").pop())
+              ? p.file
+              : p.file.split("/").pop()}
+          </span>
           {p.dirty ? (
             <span className="unsaved-dot" title={t("Noch nicht kompiliert")} />
           ) : (

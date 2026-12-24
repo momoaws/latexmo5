@@ -1019,6 +1019,12 @@ export const en: Record<string, string> = {
   "Der Vorschlag enthält keine Änderung.": "The suggestion contains no change.",
   "Die Originalstelle hat sich geändert. Bitte einen neuen Vorschlag anfordern.":
     "The original passage has changed. Please ask for a new suggestion.",
+  "Die Datei {0} gibt es in diesem Projekt nicht.": "There is no file {0} in this project.",
+  "Mit aktuellem Text neu anfragen": "Ask again with the current text",
+  "Nicht eingesetzt.": "Not applied.",
+  "Deine Änderung „{0}“ an {1} passte nicht zum aktuellen Text. Bitte setze sie noch einmal um, auf Grundlage der Datei, wie sie jetzt ist.":
+    "Your change “{0}” to {1} did not match the current text. Please make it again, based on the file as it is now.",
+  "{0}: {1}, Zeile {2}": "{0}: {1}, line {2}",
   "Die Originalstelle ist nicht eindeutig. Bitte einen präziseren Vorschlag anfordern.":
     "The original passage is ambiguous. Please ask for a more precise suggestion.",
   "Die Stelle wurde inzwischen bearbeitet und lässt sich nicht zurücknehmen.":
