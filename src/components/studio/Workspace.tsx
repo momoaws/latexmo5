@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ArrowUpRight,
   MessageSquare,
+  MessagesSquare,
   History,
   PencilLine,
 } from "lucide-react";
@@ -38,6 +39,8 @@ import { useLocalProjects } from "./useLocalProjects";
 import { useCloud } from "./useCloud";
 import { useLibrarySync } from "./useLibrarySync";
 import { mainBib } from "@/services/bib-edit";
+import { useTeamChat } from "./useTeamChat";
+import { TeamChat } from "./TeamChat";
 import { useCollab, type CollabSignal } from "./useCollab";
 import { useDraft, useLive } from "./useLive";
 import { ModeControl } from "./ModeControl";
@@ -449,6 +452,7 @@ export default function Workspace() {
   // Presence, comments and versions of the open cloud project. The live channel belongs to
   // useCloud, which hands over what it hears.
   const collabSignal = useRef<CollabSignal>(() => undefined);
+  const chatSignal = useRef<() => Promise<void>>(async () => undefined);
   const liveRef = useRef<Pick<ReturnType<typeof useLive>, "signal" | "flush"> | null>(null);
   const keepLocal = useRef<() => Promise<void>>(async () => undefined);
   const cloud = useCloud({
@@ -458,7 +462,12 @@ export default function Workspace() {
     onSignal: (event, payload) => {
       if (event === "presence" || event === "comment" || event === "suggestion")
         collabSignal.current(event, payload);
-      else liveRef.current?.signal(event, payload);
+      else if (event === "chat") void chatSignal.current();
+      else {
+        // Messages may have been missed while the connection or the tab was asleep.
+        if (event === "subscribed" || event === "visible") void chatSignal.current();
+        liveRef.current?.signal(event, payload);
+      }
     },
     keepLocal: () => keepLocal.current(),
     beforeLeave: async () => liveRef.current?.flush(),
@@ -597,6 +606,13 @@ export default function Workspace() {
     canEdit: live.state === "live" && live.canEdit,
   });
   collabSignal.current = collab.signal;
+  const [teamChatOpen, setTeamChatOpen] = useState(false);
+  const teamChat = useTeamChat({
+    projectId: cloud.projectId,
+    userId: user?.id ?? "",
+    open: teamChatOpen && !home,
+  });
+  chatSignal.current = teamChat.signal;
   const here = useMemo(() => people(collab.peers), [collab.peers]);
   const [collabView, setCollabView] = useState<CollabView>(null);
   const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
@@ -2154,6 +2170,9 @@ export default function Workspace() {
           { group: t("Projekt"), label: t("Kommentare"), run: () => setCollabView("comments") },
         ]
       : []),
+    ...(teamChat.available
+      ? [{ group: t("Projekt"), label: t("Team-Chat"), run: () => setTeamChatOpen(true) }]
+      : []),
     { group: t("Projekt"), label: t("Wörter zählen"), run: () => setDialog("words") },
     { group: t("Projekt"), label: t("Browser-Vorschau drucken"), run: () => window.print() },
     { group: t("Bearbeiten"), label: t("Suchen und ersetzen"), keys: "F", run: inEditor(openSearchPanel) },
@@ -2290,6 +2309,24 @@ export default function Workspace() {
                   ))}
                   {here.length > 4 && <span className="peer-dot more">+{here.length - 4}</span>}
                 </span>
+              )}
+              {teamChat.available && (
+                <button
+                  className="privacy-button collab-button team-chat-button"
+                  title={t("Team-Chat")}
+                  aria-label={
+                    teamChat.unread
+                      ? t("Team-Chat, neue Nachrichten: {0}", teamChat.unread)
+                      : t("Team-Chat")
+                  }
+                  aria-expanded={teamChatOpen}
+                  onClick={() => setTeamChatOpen(!teamChatOpen)}
+                >
+                  <MessagesSquare size={13} />
+                  {teamChat.unread > 0 && (
+                    <span className="unread">{teamChat.unread > 99 ? "99+" : teamChat.unread}</span>
+                  )}
+                </button>
               )}
               <button className="privacy-button collab-button" title={t("Kommentare")} aria-label={t("Kommentare")} onClick={() => setCollabView("comments")}>
                 <MessageSquare size={13} />
@@ -2644,6 +2681,16 @@ export default function Workspace() {
         onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
         onInsert={insertLatex}
       />
+      {teamChatOpen && teamChat.available && !home && cloud.projectId && (
+        <TeamChat
+          key={cloud.projectId}
+          chat={teamChat}
+          userId={user?.id ?? ""}
+          owner={cloud.owner}
+          onShare={() => setAccountDialog("share")}
+          onClose={() => setTeamChatOpen(false)}
+        />
+      )}
       <CollabPanel
         view={collabView}
         onClose={() => {
