@@ -1,5 +1,5 @@
 -- Kostenlose KI-Anfragen: Tagesgrenze je Person und für alle zusammen.
--- Noch nicht angewendet. Vorgesehen als Migration "free_ai".
+-- Angewendet im Supabase-Projekt der App als Migration "free_ai".
 
 -- How many free requests a person made on a day. No content, and gone after 40 days.
 CREATE TABLE public.free_ai_use (
