@@ -185,6 +185,45 @@ export type Database = {
           },
         ]
       }
+      project_messages: {
+        Row: {
+          author_id: string
+          author_name: string
+          body: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          project_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string
+          author_name?: string
+          body: string
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          project_id: string
+        }
+        Update: {
+          author_id?: string
+          author_name?: string
+          body?: string
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_messages_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_suggestions: {
         Row: {
           anchor: NonNullable<Json>

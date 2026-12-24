@@ -96,3 +96,4 @@ use the editor.
 - The PDF in a tab of its own is `/studio?ansicht=pdf&pdf=<id>`: the studio's tab typesets and sends it over a `BroadcastChannel` (`pdf-window.ts`); the PDF leaves the browser no more than before.
 - A new action of the studio also gets an entry in the command palette (`commands` in `Workspace.tsx`, drawn by `CommandPalette.tsx`).
 - Tags, archive and trash of the project list live in this browser only (`project-shelf.ts`): a project in the trash is untouched in the cloud until it is deleted for good.
+- The team chat (`team-chat.ts`, `useTeamChat.ts`, `TeamChat.tsx`) is between people and has nothing to do with the AI's "Chats". Messages lie in `project_messages` (`docs/datenbank/0009`), everyone who can open the project may write, and the project's channel only rings. While the database lacks that table the chat stays hidden. What was read is remembered per browser.

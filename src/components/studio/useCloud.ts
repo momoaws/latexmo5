@@ -32,7 +32,7 @@ import { loadCloudLink, saveCloudLink } from "@/services/workspace-storage";
 
 export type CloudStatus = "local" | "saving" | "saved" | "error";
 export type ChannelEvent =
-  "presence" | "comment" | "suggestion" | "update" | "access" | "subscribed" | "visible";
+  "presence" | "comment" | "suggestion" | "chat" | "update" | "access" | "subscribed" | "visible";
 /**
  * How the shared live document (see useLive) relates to this cloud project: "off" while it is not
  * there yet (nothing is saved, edits wait), "edit" or "read" once it holds the text files. Then
@@ -522,6 +522,7 @@ export function useCloud(options: {
       )
       .on("broadcast", { event: "comment" }, () => signalRef.current?.("comment", null))
       .on("broadcast", { event: "suggestion" }, () => signalRef.current?.("suggestion", null))
+      .on("broadcast", { event: "chat" }, () => signalRef.current?.("chat", null))
       .on("broadcast", { event: "update" }, (message) =>
         signalRef.current?.("update", message["payload"]),
       )

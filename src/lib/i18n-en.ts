@@ -587,6 +587,24 @@ export const en: Record<string, string> = {
   "Lokales Projekt": "Local project",
   Datenschutz: "Privacy",
   Projektdateien: "Project files",
+  "Nachrichten laden": "Loading messages",
+  "Nachricht ändern": "Changing the message",
+  "Nachricht löschen": "Delete message",
+  "Nachricht bearbeiten": "Edit message",
+  "bearbeitet": "edited",
+  Speichern: "Save",
+  "Für alle löschen?": "Delete for everyone?",
+  "Team-Chat": "Team chat",
+  "Team-Chat schließen": "Close team chat",
+  "Team-Chat, neue Nachrichten: {0}": "Team chat, new messages: {0}",
+  "Nachrichten": "Messages",
+  "Ältere Nachrichten laden": "Load older messages",
+  "Noch keine Nachrichten. Alle, die dieses Projekt öffnen können, lesen hier mit.": "No messages yet. Everyone who can open this project can read along here.",
+  "Nachricht an alle im Projekt": "Message to everyone in the project",
+  "Nachricht an alle, Formeln mit $…$": "Message everyone, formulas with $…$",
+  "Enter sendet, Umschalt+Enter beginnt eine neue Zeile.": "Enter sends, Shift+Enter starts a new line.",
+  "Senden": "Send",
+  "Personen einladen": "Invite people",
   Projekt: "Project",
   "Bitte ein Bild als PNG, JPG oder WebP wählen.": "Please choose a PNG, JPG or WebP image.",
   "Das Bild konnte nicht gelesen werden.": "The image couldn't be read.",
@@ -783,7 +801,7 @@ export const en: Record<string, string> = {
   "Bild {0} speichern": "Saving the image {0}",
   "Bild {0} laden": "Loading the image {0}",
   "Bilder löschen": "Deleting the images",
-  "bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.": "until you delete them. The latest 50 automatically saved versions of each project are kept. Images over 2 MB stay in the cloud's file storage until the whole project is deleted.",
+  "bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Nachrichten im Team-Chat bleiben, bis du oder die Person, der das Projekt gehört, sie löscht. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.": "until you delete them. The latest 50 automatically saved versions of each project are kept. Team chat messages stay until you or the person who owns the project deletes them. Images over 2 MB stay in the cloud's file storage until the whole project is deleted.",
   "Diese Datei existiert bereits.": "This file already exists.",
   "Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen.":
     "Enter an API key to create a format suggestion.",
@@ -1277,8 +1295,8 @@ export const en: Record<string, string> = {
   "Supabase (Konto und Cloud)": "Supabase (account and cloud)",
   "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist":
     "Only with an account: continuously while a cloud project is open",
-  "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Versionen und eingeladene Adressen":
-    "Email address, password (stored only as a hash), profile, projects with images and chat history, every change to the text, suggestions, comments, versions and invited addresses",
+  "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen":
+    "Email address, password (stored only as a hash), profile, projects with images and chat history, every change to the text, suggestions, comments, team chat messages, versions and invited addresses",
   "Irland (EU)": "Ireland (EU)",
   "Resend (Einladungen per E-Mail)": "Resend (invitations by email)",
   "Wenn du jemanden einlädst und der automatische E-Mail-Versand eingeschaltet ist":
@@ -1501,8 +1519,8 @@ export const en: Record<string, string> = {
     "Your project “{0}” will be deleted, also for everyone you invited.",
   "Deine {0} Projekte werden gelöscht, auch für alle, die du eingeladen hast.":
     "Your {0} projects will be deleted, also for everyone you invited.",
-  "In Projekten anderer bleiben deine Beiträge stehen, Kommentare und Vorschläge ohne deinen Namen.":
-    "Your contributions stay in other people's projects, comments and suggestions without your name.",
+  "In Projekten anderer bleiben deine Beiträge und Chat-Nachrichten stehen, aber ohne deinen Namen.":
+    "Your contributions and chat messages stay in other people's projects, but without your name.",
   "Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.":
     "If you want to keep something, export it as a ZIP under “Export” first.",
   "Passwort zur Bestätigung": "Password to confirm",
@@ -1556,10 +1574,10 @@ export const en: Record<string, string> = {
   "für uns einen Tag einsehbar.": "visible to us for one day.",
   "Daten in deinem Browser:": "Data in your browser:",
   "bis du sie dort löschst.": "until you delete it there.",
-  "Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen und Kommentaren und die Einladungen an dich sofort und endgültig gelöscht.":
-    "In the workspace, click your picture at the top right, then “Edit profile” and “Delete account”. After you enter your password, your account, profile, your projects with all versions and comments, and the invitations sent to you are deleted immediately and permanently.",
-  "In Projekten anderer Personen bleiben deine Texte, Kommentare und Vorschläge stehen, Kommentare und Vorschläge aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.":
-    "In other people's projects your texts, comments and suggestions stay, but comments and suggestions without your name. If you want them removed too, delete them first or write to us.",
+  "Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.":
+    "In the workspace, click your picture at the top right, then “Edit profile” and “Delete account”. After you enter your password, your account, profile, your projects with all versions, comments and messages, and the invitations sent to you are deleted immediately and permanently.",
+  "In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge und Chat-Nachrichten stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.":
+    "In other people's projects your texts, comments, suggestions and chat messages stay, but without your name. If you want them removed too, delete them first or write to us.",
   "Deine Rechte": "Your rights",
   "Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit (Art. 15 bis 18 und 20 DSGVO). Deine Projekte kannst du jederzeit selbst als ZIP exportieren.":
     "You have the right of access, rectification, erasure, restriction of processing and data portability (Art. 15 to 18 and 20 GDPR). You can export your projects as a ZIP yourself at any time.",
