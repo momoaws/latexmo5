@@ -1,0 +1,44 @@
+[Unit]
+Description=PDF service for LatexStudio
+After=network.target
+
+[Service]
+User=latex-pdf
+Group=latex-pdf
+EnvironmentFile=/etc/latex-pdf.env
+Environment=JOBS_DIR=/run/latex-pdf-jobs PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -I /opt/latex-pdf/server.py
+Restart=always
+RestartSec=2
+
+# Projects live in memory only and vanish with the service at the latest.
+TemporaryFileSystem=/run/latex-pdf-jobs:size=1G,nr_inodes=100k,mode=1777
+
+# A document that needs too much memory is ended; the service itself goes on.
+MemoryMax=3G
+MemorySwapMax=0
+OOMPolicy=continue
+OOMScoreAdjust=200
+TasksMax=512
+
+# The service talks to the web server on this machine and to nobody else.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+
+# ProtectKernelTunables, ProtectProc and RestrictNamespaces stay off: the sandbox around each
+# document needs its own namespaces and its own /proc.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectClock=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

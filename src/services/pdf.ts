@@ -193,6 +193,24 @@ export type RealPdf = {
   log: string;
 };
 
+/** What the service means when it turns a project away, apart from errors in the document. */
+function refusalText(status: number): string | null {
+  switch (status) {
+    case 413:
+      return t("Das Projekt oder sein PDF ist für den LaTeX-Dienst zu groß.");
+    case 429:
+      return t("Zu viele PDFs in kurzer Zeit. Bitte warte eine Minute.");
+    case 503:
+      return t("Der LaTeX-Dienst ist gerade ausgelastet. Bitte versuche es gleich noch einmal.");
+    case 504:
+      return t(
+        "Das Übersetzen hat zu lange gedauert und wurde abgebrochen. Oft steckt eine Endlosschleife dahinter.",
+      );
+    default:
+      return null;
+  }
+}
+
 export async function compilePdf(
   files: Record<string, string>,
   signal?: AbortSignal,
@@ -223,6 +241,7 @@ export async function compilePdf(
       sync: sync ? parseSyncTex(sync, Object.keys(files), findMainFile(files)) : null,
     };
   }
+  const refusal = refusalText(response.status);
   let log = "";
   try {
     const answer: unknown = await response.json();
@@ -239,6 +258,7 @@ export async function compilePdf(
   } catch {
     /* No readable answer: the generic message below still explains what happened. */
   }
+  if (refusal) throw new PdfError(refusal, log);
   throw new PdfError(
     /^!|^\S+:\d+: /m.test(log)
       ? t("LaTeX hat Fehler gemeldet, deshalb wurde kein PDF erstellt.")

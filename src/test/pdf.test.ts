@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { buildPdfRequest, pickCompiler, syncPreamble, takeRecords } from "../services/pdf";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildPdfRequest,
+  compilePdf,
+  pickCompiler,
+  syncPreamble,
+  takeRecords,
+} from "../services/pdf";
 import { canRepair, parseLatexLog, repairPrompt } from "../services/latex-log";
 import { areaOf, parseSyncTex, sourceAt } from "../services/synctex";
 import { currentLine } from "../components/studio/useRealPdf";
@@ -49,6 +55,22 @@ describe("Echtes PDF", () => {
     const sent = main && "content" in main ? main.content : "";
     expect(sent.endsWith(source)).toBe(true);
     expect(sent.startsWith("\\synctex=1")).toBe(true);
+  });
+});
+
+describe("When the service turns a project away", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [413, "zu groß"],
+    [429, "warte eine Minute"],
+    [503, "ausgelastet"],
+    [504, "zu lange gedauert"],
+  ])("explains status %i and keeps the log", async (status, text) => {
+    const log = "! Emergency stop.";
+    vi.stubGlobal("fetch", async () => Response.json({ log_files: { "a.log": log } }, { status }));
+    const failure = compilePdf({ "main.tex": "\\documentclass{article}" });
+    await expect(failure).rejects.toMatchObject({ message: expect.stringContaining(text), log });
   });
 });
 
