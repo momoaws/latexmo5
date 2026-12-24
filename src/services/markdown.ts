@@ -42,6 +42,8 @@ function inline(node: Node): string {
       const text = element.textContent ?? "";
       return text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``;
     }
+    case "s":
+      return wrap("~~", inner());
     case "u":
     case "sup":
     case "sub":

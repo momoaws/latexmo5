@@ -1,7 +1,17 @@
 import { t } from "@/lib/i18n";
 import katex from "katex";
+import "katex/contrib/mhchem";
 import { isImageDataUrl, isPrintOnlyFigure } from "./assets";
 import { findMainFile } from "./migrate";
+import {
+  mathColors,
+  mixColor,
+  modelColor,
+  optionFor,
+  readPalette,
+  type Palette,
+} from "./latex-colors";
+import { angleHtml, numberHtml, quantityHtml, unitHtml } from "./siunitx";
 import { formatBibEntry, parseBib, type BibEntry } from "./bibliography";
 import {
   FIGURE_EXTENSIONS,
@@ -152,6 +162,14 @@ type Context = {
   figure: number;
   table: number;
   theorems: Record<string, number>;
+  algorithm: number;
+  /** The float whose parts (a), (b) … are being counted. */
+  part: { number: string; id: string; count: number } | null;
+  colors: Palette;
+  /** The first colour command, to say once that the package is missing. */
+  colored: Origin | null;
+  /** Set by \\rowcolors: from this row on, odd and even rows have these backgrounds. */
+  rowColors: { from: number; odd: string; even: string } | null;
 };
 
 const VERBATIM = /\\(begin|end)\{(verbatim|lstlisting|minted)\*?\}/;
@@ -409,8 +427,8 @@ function blank(text: string, from: number, to: number): string {
   return text.slice(0, from) + text.slice(from, to).replace(/[^\n]/g, " ") + text.slice(to);
 }
 
-function math(expression: string, displayMode: boolean): string {
-  return katex.renderToString(expression, { displayMode, throwOnError: false, trust: false });
+function math(ctx: Context, expression: string, displayMode: boolean): string {
+  return katex.renderToString(mathColors(expression, ctx.colors.names), { displayMode, throwOnError: false, trust: false });
 }
 
 function attrs(ctx: Context, offset: number, id?: string): string {
@@ -457,6 +475,25 @@ const SYMBOLS: Record<string, string> = {
   textasciitilde: "~",
   ackname: "Acknowledgments",
   discintname: "Disclosure of Interests",
+  degree: "°",
+  textdegree: "°",
+  checkmark: "✓",
+  textregistered: "®",
+  texttrademark: "™",
+  pounds: "£",
+  dag: "†",
+  ddag: "‡",
+  P: "¶",
+  textperiodcentered: "·",
+  textbullet: "•",
+  textgreater: ">",
+  textless: "<",
+  textunderscore: "_",
+  textendash: "–",
+  textemdash: "—",
+  textquotesingle: "'",
+  lbrack: "[",
+  rbrack: "]",
 };
 const WRAPPERS: Record<string, [string, string]> = {
   textbf: ["<strong>", "</strong>"],
@@ -476,17 +513,81 @@ const WRAPPERS: Record<string, [string, string]> = {
   text: ["", ""],
   IEEEauthorblockN: ["", ""],
   IEEEauthorblockA: ["", ""],
+  textsl: ["<em>", "</em>"],
+  textmd: ["", ""],
+  textquote: ["“", "”"],
+  uline: ["<u>", "</u>"],
+  uwave: ["<u>", "</u>"],
+  ul: ["<u>", "</u>"],
+  sout: ["<s>", "</s>"],
+  xout: ["<s>", "</s>"],
+  st: ["<s>", "</s>"],
+  hl: ['<mark class="paper-highlight">', "</mark>"],
+  fbox: ['<span class="paper-frame">', "</span>"],
+  todo: ['<span class="paper-todo">', "</span>"],
+  uppercase: ['<span class="paper-uppercase">', "</span>"],
+  MakeUppercase: ['<span class="paper-uppercase">', "</span>"],
+  Comment: ['<span class="paper-remark">▷ ', "</span>"],
+  COMMENT: ['<span class="paper-remark">▷ ', "</span>"],
+};
+/** Switches that hold until the end of their group. */
+const SWITCHES: Record<string, [string, string]> = {
+  bfseries: ["<strong>", "</strong>"],
+  itshape: ["<em>", "</em>"],
+  slshape: ["<em>", "</em>"],
+  em: ["<em>", "</em>"],
+  ttfamily: ["<code>", "</code>"],
+  scshape: ['<span class="paper-smallcaps">', "</span>"],
+  ...Object.fromEntries(
+    Object.entries({
+      tiny: 0.5,
+      scriptsize: 0.7,
+      footnotesize: 0.8,
+      small: 0.9,
+      large: 1.2,
+      Large: 1.44,
+      LARGE: 1.73,
+      huge: 2.07,
+      Huge: 2.49,
+    }).map(([name, size]): [string, [string, string]] => [
+      name,
+      [`<span style="font-size:${size}em">`, "</span>"],
+    ]),
+  ),
 };
 /** Layout switches that have no effect on the browser preview. */
 const SILENT =
-  /^(noindent|centering|raggedright|raggedleft|small|footnotesize|scriptsize|tiny|normalsize|large|Large|LARGE|huge|Huge|bfseries|itshape|mdseries|upshape|rmfamily|sffamily|ttfamily|scshape|slshape|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline)$/;
+  /^(noindent|centering|raggedright|raggedleft|normalsize|normalfont|mdseries|upshape|rmfamily|sffamily|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline)$/;
 const SILENT_WITH_ARGS: Record<string, number> = {
   vspace: 1,
   hspace: 1,
   setlength: 2,
   pagestyle: 1,
   thispagestyle: 1,
-  color: 1,
+  definecolor: 3,
+  providecolor: 3,
+  colorlet: 2,
+  pagecolor: 1,
+  arrayrulecolor: 1,
+  columncolor: 1,
+  // What they scale, turn or box follows as a group and stays.
+  resizebox: 2,
+  scalebox: 1,
+  rotatebox: 1,
+  raisebox: 1,
+  parbox: 1,
+  makebox: 0,
+  framebox: 0,
+  centerline: 0,
+  sisetup: 1,
+  captionsetup: 1,
+  lstset: 1,
+  soulregister: 2,
+  sethlcolor: 1,
+  linespread: 1,
+  setstretch: 1,
+  listoftodos: 0,
+  makeglossaries: 0,
   caption: 1,
   usepackage: 1,
   bibliographystyle: 1,
@@ -614,6 +715,42 @@ function renderCitation(ctx: Context, name: string, notes: string[], keys: strin
   return `<span class="paper-cite">[${pre ? `${pre} ` : ""}${items.join(", ")}${post ? `, ${post}` : ""}]</span>`;
 }
 
+/** The CSS colour of an xcolor argument; an unknown name is reported and leaves the text as it is. */
+function cssColor(ctx: Context, model: string | undefined, value: string, offset: number): string {
+  ctx.colored ??= ctx.origin(offset);
+  if (value.trim() === ".") return "";
+  const hex = model && model !== "named" ? modelColor(model, value) : mixColor(value, ctx.colors.names);
+  if (hex) return `#${hex}`;
+  const option = model ? null : optionFor(value);
+  ctx.diagnostics.push({
+    ...ctx.origin(offset),
+    severity: "warning",
+    message: option
+      ? t("Farbe „{0}“ braucht \\usepackage[{1}]{xcolor}.", value.trim(), option)
+      : t("Farbe „{0}“ ist nicht definiert.", value.trim()),
+  });
+  return "";
+}
+
+/** Reads the colour at the start of a command's arguments: [model]{value} or {name}. */
+function readColor(ctx: Context, text: string, i: number, offset: number): { css: string; end: number } | null {
+  const model = readOptional(text, skipSpace(text, i));
+  const value = readGroup(text, skipSpace(text, model ? model.end : i));
+  return value && { css: cssColor(ctx, model?.content, value.content, offset), end: value.end };
+}
+
+/** Where the group ends that surrounds text[i]. */
+function groupEnd(text: string, i: number): number {
+  let depth = 0;
+  for (let j = i; j < text.length; j++) {
+    const ch = text[j];
+    if (ch === "\\") j++;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth < 0) return j;
+  }
+  return text.length;
+}
+
 function inline(text: string, ctx: Context, pos: number, exact = true): string {
   const at = (index: number) => (exact ? pos + index : pos);
   const command = /[a-zA-Z]+\*?/y;
@@ -641,7 +778,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
       if (next === "(" || next === "[") {
         const close = text.indexOf(next === "(" ? "\\)" : "\\]", i + 2);
         if (close >= 0) {
-          out += math(text.slice(i + 2, close), next === "[");
+          out += math(ctx, text.slice(i + 2, close), next === "[");
           i = close + 2;
           continue;
         }
@@ -665,7 +802,22 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
       i += 1 + word.length;
       const name = word.replace(/\*$/, "");
       const wrapper = WRAPPERS[name];
-      if (wrapper) {
+      const change = SWITCHES[name];
+      if (change || name === "color") {
+        let tags = change;
+        if (!tags) {
+          const color = readColor(ctx, text, i, at(start));
+          if (color) i = color.end;
+          tags = color?.css ? [`<span style="color:${color.css}">`, "</span>"] : ["", ""];
+        }
+        const end = groupEnd(text, i);
+        i = Math.min(end, skipSpace(text, i));
+        const rest = inline(text.slice(i, end), ctx, at(i), exact);
+        out += rest.trim() ? `${tags[0]}${rest}${tags[1]}` : rest;
+        i = end;
+      } else if (wrapper) {
+        const optional = name === "todo" || name === "hl" ? readOptional(text, i) : null;
+        if (optional) i = optional.end;
         const arg = group();
         out += arg ? `${wrapper[0]}${inline(arg.content, ctx, at(arg.start), exact)}${wrapper[1]}` : "";
       } else if (CITE.test(name)) {
@@ -709,10 +861,78 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         const optional = readOptional(text, i);
         if (optional) i = optional.end;
         out += renderImage(ctx, optional?.content ?? "", group()?.content ?? "", at(start));
-      } else if (name === "textcolor") {
+      } else if (name === "textcolor" || name === "colorbox" || name === "fcolorbox") {
+        const frame = name === "fcolorbox" ? readColor(ctx, text, i, at(start)) : null;
+        const color = readColor(ctx, text, frame ? frame.end : i, at(start));
+        if (color) i = color.end;
+        const arg = group();
+        const inner = arg ? inline(arg.content, ctx, at(arg.start), exact) : "";
+        if (name === "textcolor")
+          out += color?.css ? `<span style="color:${color.css}">${inner}</span>` : inner;
+        else
+          out += `<span class="paper-colorbox" style="${color?.css ? `background-color:${color.css}` : ""}${frame?.css ? `;border:1px solid ${frame.css}` : ""}">${inner}</span>`;
+      } else if (name === "rowcolors") {
+        const commands = readOptional(text, i);
+        if (commands) i = commands.end;
+        const from = Number(group()?.content) || 1;
+        const side = () => {
+          const value = group()?.content.trim() ?? "";
+          return value ? cssColor(ctx, undefined, value, at(start)) : "";
+        };
+        ctx.rowColors = { from, odd: side(), even: side() };
+      } else if (name === "verb" || name === "lstinline" || name === "mintinline") {
+        const optional = readOptional(text, i);
+        if (optional) i = optional.end;
+        if (name === "mintinline") group();
+        const braces = name === "verb" ? null : readGroup(text, i);
+        const close = braces ? braces.end - 1 : text.indexOf(text[i] ?? "", i + 1);
+        if (close > i) {
+          out += `<code>${escapeHtml(text.slice(i + 1, close))}</code>`;
+          i = close + 1;
+        }
+      } else if (/^(SI|qty|num|si|unit|ang|SIrange|qtyrange|numrange)$/.test(name)) {
+        const optional = readOptional(text, i);
+        if (optional) i = optional.end;
+        const first = group()?.content ?? "";
+        const until = () => (ctx.english ? " to " : " bis ");
+        if (name === "num") out += numberHtml(first);
+        else if (name === "ang") out += angleHtml(first);
+        else if (name === "si" || name === "unit") out += unitHtml(first);
+        else if (name === "numrange")
+          out += `${numberHtml(first)}${until()}${numberHtml(group()?.content ?? "")}`;
+        else {
+          const last = name.endsWith("range") ? (group()?.content ?? "") : null;
+          const unit = group()?.content ?? "";
+          out += quantityHtml(first, unit);
+          if (last !== null) out += until() + quantityHtml(last, unit);
+        }
+      } else if (name === "ce") {
+        out += math(ctx, `\\ce{${group()?.content ?? ""}}`, false);
+      } else if (name === "multirow") {
+        // The rows below keep their empty cells, so the text only has to stand in the first one.
+        const position = readOptional(text, i);
+        if (position) i = position.end;
         group();
+        const lines = readOptional(text, i);
+        if (lines) i = lines.end;
+        group();
+        const shift = readOptional(text, i);
+        if (shift) i = shift.end;
         const arg = group();
         out += arg ? inline(arg.content, ctx, at(arg.start), exact) : "";
+      } else if (name === "footnotemark") {
+        const n = ctx.footnotes.length + 1;
+        out += `<sup class="paper-footnote-mark" id="fnref-${n}"><a data-target="fn-${n}">${n}</a></sup>`;
+      } else if (name === "footnotetext") {
+        const arg = group();
+        ctx.footnotes.push(arg ? inline(arg.content, ctx, at(arg.start), exact) : "");
+      } else if (name === "Return" || name === "RETURN") {
+        out += "<strong>return</strong> ";
+        i = skipSpace(text, i);
+      } else if (name === "Call") {
+        const called = group();
+        const arg = group();
+        out += `<span class="paper-smallcaps">${called ? inline(called.content, ctx, at(called.start), exact) : ""}</span>(${arg ? inline(arg.content, ctx, at(arg.start), exact) : ""})`;
       } else if (name === "begin" || name === "end") {
         group();
         const optional = readOptional(text, i);
@@ -731,8 +951,8 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         if (text[i] === "{" && text[i + 1] === "}") i += 2;
         else if (/[a-zA-Z]/.test(text[skipSpace(text, i)] ?? "")) i = skipSpace(text, i);
       } else if (SILENT_WITH_ARGS[name] !== undefined) {
-        const optional = readOptional(text, i);
-        if (optional) i = optional.end;
+        for (let optional = readOptional(text, i); optional; optional = readOptional(text, i))
+          i = optional.end;
         for (let n = 0; n < (SILENT_WITH_ARGS[name] ?? 0); n++) group();
       } else if (SILENT.test(name)) {
         i = skipSpace(text, i);
@@ -751,7 +971,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         else close++;
       }
       if (close < text.length) {
-        out += math(text.slice(from, close), display);
+        out += math(ctx, text.slice(from, close), display);
         i = close + (display ? 2 : 1);
       } else {
         out += "$";
@@ -855,13 +1075,29 @@ function renderMathEnv(ctx: Context, env: string, content: string, offset: numbe
     });
     expression = `\\begin{${inner}${starred ? "*" : ""}}${rendered.join("\\\\")}\\end{${inner}${starred ? "*" : ""}}`;
   }
-  return `<div class="paper-equation"${attrs(ctx, offset, firstId || undefined)}>${math(expression, true)}</div>`;
+  return `<div class="paper-equation"${attrs(ctx, offset, firstId || undefined)}>${math(ctx, expression, true)}</div>`;
 }
+
+const LIST_STYLES: Record<string, string> = {
+  alph: "lower-alpha",
+  a: "lower-alpha",
+  Alph: "upper-alpha",
+  A: "upper-alpha",
+  roman: "lower-roman",
+  i: "lower-roman",
+  Roman: "upper-roman",
+  I: "upper-roman",
+  arabic: "decimal",
+};
 
 function renderList(ctx: Context, env: string, content: string, base: number): string {
   const items = splitTopLevel(content, itemSeparator).slice(1);
   const description = env === "description";
   const tag = env === "enumerate" ? "ol" : description ? "dl" : "ul";
+  const options = readOptional(content, skipSpace(content, 0))?.content ?? "";
+  const counter = /\\(alph|Alph|roman|Roman|arabic)\*/.exec(options)?.[1];
+  const short = /^\W*([aAiI])\W*$/.exec(options)?.[1];
+  const style = LIST_STYLES[counter ?? short ?? ""];
   const html = items
     .map((item) => {
       let text = item.text;
@@ -880,7 +1116,7 @@ function renderList(ctx: Context, env: string, content: string, base: number): s
       return `<li>${label ? `<strong>${label}</strong> ` : ""}${body}</li>`;
     })
     .join("");
-  return `<${tag} class="paper-list"${attrs(ctx, base)}>${html}</${tag}>`;
+  return `<${tag} class="paper-list"${tag === "ol" && style ? ` style="list-style-type:${style}"` : ""}${attrs(ctx, base)}>${html}</${tag}>`;
 }
 
 function renderTabular(ctx: Context, env: string, content: string, base: number): string {
@@ -893,6 +1129,7 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
   if (position) i = position.end;
   const spec = readGroup(content, skipSpace(content, i));
   const aligns: string[] = [];
+  const columnColors: string[] = [];
   if (spec) {
     i = spec.end;
     const s = spec.content;
@@ -905,6 +1142,10 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
         if (arg) k = arg.end - 1;
       } else if (ch === "@" || ch === "!" || ch === ">" || ch === "<") {
         const arg = readGroup(s, k + 1);
+        const colored = arg && ch === ">" ? /\\columncolor(?![a-zA-Z])/.exec(arg.content) : null;
+        if (arg && colored)
+          columnColors[aligns.length] =
+            readColor(ctx, arg.content, colored.index + colored[0].length, base)?.css ?? "";
         if (arg) k = arg.end - 1;
       }
     }
@@ -928,6 +1169,19 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
       if (last && above) last.below = above;
       continue;
     }
+    const number = rows.length + 1;
+    const stripes = ctx.rowColors;
+    let background =
+      stripes && number >= stripes.from ? (number % 2 ? stripes.odd : stripes.even) : "";
+    const whole = /^\s*\\rowcolor(?![a-zA-Z])/.exec(text);
+    const rowColor = whole && readColor(ctx, text, whole[0].length, base + i + row.offset);
+    if (rowColor) {
+      background = rowColor.css;
+      // How far the colour reaches past the row: [left][right].
+      let end = rowColor.end;
+      for (let more = readOptional(text, end); more; more = readOptional(text, end)) end = more.end;
+      text = text.slice(end);
+    }
     let column = 0;
     const cells = splitTopLevel(text, cellSeparator)
       .map((cell) => {
@@ -943,8 +1197,15 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
           align = /[lcr]/.exec(format?.content ?? "")?.[0] ?? align;
           value = body?.content ?? "";
         }
+        let fill = background || columnColors[column] || "";
+        const own = /\\cellcolor(?![a-zA-Z])/.exec(value);
+        const cellColor = own && readColor(ctx, value, own.index + own[0].length, base + i + row.offset);
+        if (own && cellColor) {
+          fill = cellColor.css;
+          value = value.slice(0, own.index) + value.slice(cellColor.end);
+        }
         column += span;
-        return `<td style="text-align:${css(align)}"${span > 1 ? ` colspan="${span}"` : ""}>${inline(value, ctx, base + i + row.offset, false)}</td>`;
+        return `<td style="text-align:${css(align)}${fill ? `;background-color:${fill}` : ""}"${span > 1 ? ` colspan="${span}"` : ""}>${inline(value, ctx, base + i + row.offset, false)}</td>`;
       })
       .join("");
     rows.push({ cells, above, below: "" });
@@ -960,36 +1221,143 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
   return `<table class="paper-table"${attrs(ctx, base)}><tbody>${body}</tbody></table>`;
 }
 
-function renderFloat(ctx: Context, env: string, content: string, base: number): string {
-  const figure = env.startsWith("figure");
-  const n = figure ? ++ctx.figure : ++ctx.table;
-  const target = { text: String(n), id: `${figure ? "fig" : "tab"}-${n}` };
+const FLOATS = {
+  figure: { id: "fig", name: "Abbildung", english: "Figure" },
+  table: { id: "tab", name: "Tabelle", english: "Table" },
+  algorithm: { id: "alg", name: "Algorithmus", english: "Algorithm" },
+};
+type FloatKind = keyof typeof FLOATS;
+const PARTS = /\\begin\{(subfigure|subtable)\}[\s\S]*?\\end\{\1\}/g;
+
+/** Takes the caption out of a float; `outer` is the text without what has a caption of its own. */
+function takeCaption(
+  ctx: Context,
+  body: string,
+  outer: string,
+  base: number,
+): { caption: string; index: number; body: string } {
+  const found = /\\caption\*?\s*(?=[[{])/.exec(outer);
+  if (!found) return { caption: "", index: -1, body };
+  let i = found.index + found[0].length;
+  const short = readOptional(body, i);
+  if (short) i = short.end;
+  const group = readGroup(body, i);
+  if (!group) return { caption: "", index: -1, body };
+  return {
+    caption: inline(group.content, ctx, base + group.start),
+    index: found.index,
+    body: blank(body, found.index, group.end),
+  };
+}
+
+function renderFloat(ctx: Context, kind: FloatKind, content: string, base: number): string {
+  const n = ++ctx[kind];
+  const target = { text: String(n), id: `${FLOATS[kind].id}-${n}` };
   let body = content;
   const placement = readOptional(body, 0);
   if (placement) body = blank(body, 0, placement.end);
-  body = takeLabels(ctx, body, target);
-  let caption = "";
-  let captionIndex = -1;
-  const found = /\\caption\*?\s*(?=[[{])/.exec(body);
-  if (found) {
-    let i = found.index + found[0].length;
-    const short = readOptional(body, i);
-    if (short) i = short.end;
-    const group = readGroup(body, i);
-    if (group) {
-      caption = inline(group.content, ctx, base + group.start);
-      captionIndex = found.index;
-      body = blank(body, found.index, group.end);
-    }
+  const outside = (text: string) => text.replace(PARTS, (part) => part.replace(/[^\n]/g, " "));
+  for (const match of outside(body).matchAll(/\\label\{([^}]+)\}/g)) {
+    ctx.labels.set((match[1] ?? "").trim(), target);
+    body = blank(body, match.index, match.index + match[0].length);
   }
-  const contentIndex = body.search(/\\begin\{tabular|\\includegraphics/);
+  const taken = takeCaption(ctx, body, outside(body), base);
+  body = taken.body;
+  const contentIndex = body.search(/\\begin\{(?:tabular|subfigure|subtable|algorithmic)|\\includegraphics/);
   const previous = ctx.current;
+  const { part, rowColors } = ctx;
   ctx.current = target;
+  ctx.part = { number: target.text, id: target.id, count: 0 };
   const inner = renderBlocks(body, base, ctx);
   ctx.current = previous ?? target;
-  const label = `<figcaption><strong>${ctx.english ? (figure ? "Figure" : "Table") : figure ? "Abbildung" : "Tabelle"} ${n}:</strong> ${caption}</figcaption>`;
-  const above = captionIndex >= 0 && contentIndex >= 0 && captionIndex < contentIndex;
-  return `<figure class="paper-float ${figure ? "paper-figure" : "paper-table-float"}"${attrs(ctx, base, target.id)}>${above ? label : ""}${inner}${above ? "" : label}</figure>`;
+  ctx.part = part;
+  ctx.rowColors = rowColors;
+  const name = ctx.english ? FLOATS[kind].english : FLOATS[kind].name;
+  const label = `<figcaption><strong>${name} ${n}:</strong> ${taken.caption}</figcaption>`;
+  const above =
+    kind === "algorithm" || (taken.index >= 0 && contentIndex >= 0 && taken.index < contentIndex);
+  const style = { figure: "paper-figure", table: "paper-table-float", algorithm: "paper-algorithm" }[kind];
+  return `<figure class="paper-float ${style}"${attrs(ctx, base, target.id)}>${above ? label : ""}${inner}${above ? "" : label}</figure>`;
+}
+
+/** One of several figures or tables side by side: (a), (b) … */
+function renderPart(ctx: Context, content: string, base: number): string {
+  let body = content;
+  let i = 0;
+  for (let optional = readOptional(body, i); optional; optional = readOptional(body, i))
+    i = optional.end;
+  const width = readGroup(body, skipSpace(body, i));
+  if (width) i = width.end;
+  body = blank(body, 0, i);
+  const share = /^\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(width?.content ?? "");
+  const percent = share ? Math.min(100, Math.round(Number(share[1] || 1) * 100)) : 48;
+  const letter = String.fromCharCode(97 + (ctx.part ? ctx.part.count++ : 0));
+  const target = {
+    text: `${ctx.part?.number ?? ""}${letter}`,
+    id: `${ctx.part?.id ?? "part"}${letter}`,
+  };
+  body = takeLabels(ctx, body, target);
+  const taken = takeCaption(ctx, body, body, base);
+  const inner = renderBlocks(taken.body, base, ctx);
+  return `<div class="paper-part" style="width:${percent}%"${attrs(ctx, base, target.id)}>${inner}<p class="paper-part-caption">(${letter}) ${taken.caption}</p></div>`;
+}
+
+const STEPS =
+  /\\(State|Statex|If|ElsIf|Else|EndIf|For|ForAll|EndFor|While|EndWhile|Repeat|Until|Loop|EndLoop|Procedure|EndProcedure|Function|EndFunction|Require|Ensure)(?![a-zA-Z])/gi;
+
+/** Pseudocode of the packages algorithmic, algorithmicx and algpseudocode. */
+function renderAlgorithm(ctx: Context, content: string, base: number): string {
+  const body = blank(content, 0, readOptional(content, 0)?.end ?? 0);
+  const steps = [...body.matchAll(STEPS)];
+  let depth = 0;
+  const lines = steps.map((step, index) => {
+    const name = (step[1] ?? "").toLowerCase();
+    let i = step.index + step[0].length;
+    const argument = (): string => {
+      const group = readGroup(body, skipSpace(body, i));
+      if (!group) return "";
+      i = group.end;
+      return inline(group.content, ctx, base + group.start);
+    };
+    const word = (text: string) => `<strong>${text}</strong>`;
+    let head = "";
+    if (/^(end|else|elsif|until)/.test(name)) depth = Math.max(0, depth - 1);
+    const level = depth;
+    if (name === "if") head = `${word("if")} ${argument()} ${word("then")}`;
+    else if (name === "elsif") head = `${word("else if")} ${argument()} ${word("then")}`;
+    else if (name === "for") head = `${word("for")} ${argument()} ${word("do")}`;
+    else if (name === "forall") head = `${word("for all")} ${argument()} ${word("do")}`;
+    else if (name === "while") head = `${word("while")} ${argument()} ${word("do")}`;
+    else if (name === "until") head = `${word("until")} ${argument()}`;
+    else if (name === "procedure" || name === "function")
+      head = `${word(name)} <span class="paper-smallcaps">${argument()}</span>(${argument()})`;
+    else if (name === "require" || name === "ensure")
+      head = word(name === "require" ? "Require:" : "Ensure:");
+    else if (name.startsWith("end")) head = `${word("end")} ${word(name.slice(3))}`;
+    else if (!name.startsWith("state")) head = word(name);
+    if (/^(if|elsif|else|for|forall|while|repeat|loop|procedure|function)$/.test(name)) depth++;
+    const rest = body.slice(i, steps[index + 1]?.index ?? body.length);
+    const lead = rest.length - rest.trimStart().length;
+    return `<p class="paper-step" style="padding-left:${level * 1.4}em"${attrs(ctx, base + step.index)}>${head} ${inline(rest.trim(), ctx, base + i + lead)}</p>`;
+  });
+  return `<div class="paper-steps">${lines.join("")}</div>`;
+}
+
+/** The frames of tcolorbox, mdframed and framed; the colours are those of the options. */
+function renderBox(ctx: Context, content: string, base: number): string {
+  const options = readOptional(content, skipSpace(content, 0));
+  const option = (name: RegExp) => name.exec(options?.content ?? "")?.[1]?.trim();
+  const back = option(/\b(?:colback|backgroundcolor)\s*=\s*(?:\\color\{)?([^,}\]]+)/);
+  const frame = option(/\b(?:colframe|linecolor)\s*=\s*([^,\]]+)/);
+  const title = option(/\b(?:title|frametitle)\s*=\s*(\{[^{}]*\}|[^,\]]+)/);
+  const paint = (value: string | undefined) => (value ? cssColor(ctx, undefined, value, base) : "");
+  const [backColor, frameColor] = [paint(back), paint(frame)];
+  const styles = [
+    backColor && `background-color:${backColor}`,
+    frameColor && `border-color:${frameColor}`,
+  ].filter(Boolean);
+  const body = blank(content, 0, options?.end ?? 0);
+  return `<div class="paper-box"${styles.length ? ` style="${styles.join(";")}"` : ""}${attrs(ctx, base)}>${title ? `<p><strong>${inline(title, ctx, base, false)}</strong></p>` : ""}${renderBlocks(body, base, ctx)}</div>`;
 }
 
 function renderTheorem(ctx: Context, env: string, content: string, base: number): string {
@@ -1072,11 +1440,25 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
       const offset = base + end;
       if (name === "document") continue;
       flush(index);
-      if (name === "abstract" || name === "thebibliography") block = "";
+      if (name === "abstract" || name === "thebibliography" || name === "comment") block = "";
       else if (MATH_ENVS.test(name)) block = renderMathEnv(ctx, env, content, offset);
       else if (name === "itemize" || name === "enumerate" || name === "description")
         block = renderList(ctx, name, content, offset);
-      else if (name === "figure" || name === "table") block = renderFloat(ctx, name, content, offset);
+      else if (name === "figure" || name === "table" || name === "algorithm")
+        block = renderFloat(ctx, name, content, offset);
+      else if (name === "wrapfigure" || name === "wraptable")
+        // The text does not flow around it here; side and width are left out.
+        block = renderFloat(
+          ctx,
+          name === "wrapfigure" ? "figure" : "table",
+          content.replace(/^\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}/, (m) =>
+            m.replace(/[^\n]/g, " "),
+          ),
+          offset,
+        );
+      else if (name === "subfigure" || name === "subtable") block = renderPart(ctx, content, offset);
+      else if (name === "algorithmic") block = renderAlgorithm(ctx, content, offset);
+      else if (/^(tcolorbox|mdframed|framed|shaded)$/.test(name)) block = renderBox(ctx, content, offset);
       else if (/^(tabular|tabularx|tabulary|longtable)$/.test(name))
         block = renderTabular(ctx, name === "longtable" ? "tabular" : name, content, offset);
       else if (name === "quote" || name === "quotation")
@@ -1103,7 +1485,7 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
       const close = text.indexOf(token === "$$" ? "$$" : "\\]", end);
       const stop = close < 0 ? text.length : close;
       flush(index);
-      block = `<div class="paper-equation"${attrs(ctx, base + index)}>${math(text.slice(end, stop).trim(), true)}</div>`;
+      block = `<div class="paper-equation"${attrs(ctx, base + index)}>${math(ctx, text.slice(end, stop).trim(), true)}</div>`;
       end = close < 0 ? text.length : close + 2;
     } else if (match[2]) {
       let i = end;
@@ -1160,6 +1542,22 @@ function renderBibliography(ctx: Context): string {
   return `<section class="paper-bibliography"><h2>${ctx.english ? "References" : "Literaturverzeichnis"}</h2><ol>${rows}</ol></section>`;
 }
 
+/**
+ * Whether no package brings the colour commands. Only said about the standard classes: others, and
+ * packages lying in the project, may load xcolor themselves.
+ */
+function lacksColor(files: Record<string, string>, source: string): boolean {
+  return (
+    /\\documentclass\s*(?:\[[^\]]*\])?\s*\{(?:article|report|book|letter|scrartcl|scrreprt|scrbook|IEEEtran)\}/.test(
+      source,
+    ) &&
+    !/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:x?color|colortbl|tikz|pgf\w*|tcolorbox|mdframed|todonotes|circuitikz|forest|minted|changes|pdfcomment)\b/.test(
+      source,
+    ) &&
+    !Object.keys(files).some((name) => /\.(?:sty|cls)$/i.test(name))
+  );
+}
+
 export function compileProject(
   files: Record<string, string>,
   options: CompileOptions = {},
@@ -1212,6 +1610,11 @@ export function compileProject(
     figure: 0,
     table: 0,
     theorems: {},
+    algorithm: 0,
+    part: null,
+    colors: readPalette(source),
+    colored: null,
+    rowColors: null,
   };
 
   const field = (name: string): string => {
@@ -1288,6 +1691,13 @@ export function compileProject(
       }
       const text = ref.eq ? `(${target.text})` : target.text;
       return `<a class="paper-ref" data-target="${escapeHtml(target.id)}">${escapeHtml(text)}</a>`;
+    });
+
+  if (ctx.colored && lacksColor(files, source))
+    ctx.diagnostics.push({
+      ...ctx.colored,
+      severity: "error",
+      message: t("Farben brauchen \\usepackage{xcolor} in der Präambel."),
     });
 
   const seen = new Set<string>();

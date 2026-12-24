@@ -646,13 +646,16 @@ export default function Workspace() {
   }, []);
 
   const pdfMode = pdf.mode;
+  const recompile = useCallback(() => {
+    compile();
+    if (pdfMode === "pdf") compilePdf();
+    else toast.success(t("Browser-Vorschau aktualisiert"));
+  }, [compile, compilePdf, pdfMode]);
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        compile();
-        if (pdfMode === "pdf") compilePdf();
-        else toast.success(t("Browser-Vorschau aktualisiert"));
+        recompile();
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setSidebarTab("Dateien");
@@ -663,7 +666,7 @@ export default function Workspace() {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [compile, compilePdf, pdfMode]);
+  }, [recompile]);
 
   const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
@@ -1633,6 +1636,7 @@ export default function Workspace() {
       }}
       onSwap={() => setSwapped(!swapped)}
       onTool={tool}
+      onCompile={recompile}
       onSendSelection={() => {
         setChatSelection(selected);
         setChatOpen(true);

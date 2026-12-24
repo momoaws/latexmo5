@@ -128,3 +128,12 @@
 
 - [x] Ein angehängtes Bild wird auf Wunsch selbst Teil des Projekts und als Abbildung an der passenden Stelle eingefügt; Formeln, Tabellen und TikZ entstehen nur, wenn danach gefragt wird. Mit echten Antworten von Groq geprüft.
 - [ ] Mehrere Bilder in einer Nachricht.
+
+## Editor wie in Overleaf
+
+- [x] xcolor: Farben in Text, Tabellen und Formeln in der Vorschau, Farbmenü, Vorschläge mit Farbmuster, Paket wird selbst ergänzt. Mit dem echten PDF verglichen.
+- [x] Werkzeugleiste mit Überschriften, Rückgängig, Tabellengröße, Symbolen, Links und Verweisen; Overleafs Tastenkürzel; Formel am Cursor; Schrift, Umbruch, Vim und Emacs einstellbar.
+- [x] Häufige Pakete in der Browser-Vorschau: siunitx, soul, ulem, subcaption, algorithmicx, tcolorbox, mhchem.
+- [ ] Visueller Editor, in dem man ohne LaTeX-Code schreibt.
+- [ ] Compiler und TeX-Live-Version von Hand wählen.
+- [ ] Eigene Befehle (`\newcommand`) in der Browser-Vorschau.
