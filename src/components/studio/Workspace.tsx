@@ -25,6 +25,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import { EditorPane, acceptLatex } from "./EditorPane";
 import { PreviewPane, type SourceLocation } from "./PreviewPane";
 import { Sidebar } from "./Sidebar";
+import type { ProjectEntry } from "./ProjectMenu";
 import { StudioLogo } from "@/components/StudioLogo";
 import { ChatPane } from "./ChatPane";
 import { StudioDialogs } from "./StudioDialogs";
@@ -54,7 +55,9 @@ import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log
 import { useAuth } from "@/hooks/use-auth";
 import { useOnline } from "@/hooks/use-online";
 import { readableError } from "@/lib/readable-error";
-import type { ProjectData } from "@/services/cloud";
+import { loadProject, type ProjectData } from "@/services/cloud";
+import { readLocalProject } from "@/services/local-projects";
+import { readProjectFiles } from "@/services/load-files";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
 import { parseBib } from "@/services/bibliography";
 import {
@@ -441,6 +444,8 @@ export default function Workspace() {
     detach: cloud.detach,
   });
   keepLocal.current = local.keep;
+  const localRef = useRef(local);
+  localRef.current = local;
   const { adopted, forget } = local;
   useEffect(() => {
     if (!adopted) return;
@@ -778,6 +783,29 @@ export default function Workspace() {
     if (!updateFiles({ ...working(), ...added })) return;
     toast.success(names.length === 1 ? t("{0} hochgeladen", names[0]) : t("{0} Bilder hochgeladen", names.length));
   };
+
+  /** Adds sources and figures from the computer to the open project. */
+  const loadFiles = async (list: File[]) => {
+    const { added, problems } = await readProjectFiles(list, working());
+    for (const problem of problems) toast.error(problem);
+    const names = Object.keys(added);
+    if (!names.length || !updateFiles({ ...working(), ...added })) return;
+    const source = names.find((name) => name.endsWith(".tex")) ?? names.find((name) => !isImageFile(name));
+    if (source) onFile(source);
+    toast.success(names.length === 1 ? t("{0} geladen", names[0]) : t("{0} Dateien geladen", names.length));
+  };
+  // Files chosen for a project that was not open wait until it is and takes changes.
+  const waitingFiles = useRef<{ id: string; files: File[] } | null>(null);
+  const openId = cloud.projectId ?? localId;
+  const settled = !locked && (!cloud.projectId || live.state === "live");
+  useEffect(() => {
+    const waiting = waitingFiles.current;
+    if (!waiting || !settled || waiting.id !== openId) return;
+    waitingFiles.current = null;
+    void loadFiles(waiting.files);
+    // Runs when a project has opened; loadFiles is the one of that render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, settled]);
 
   const insertImage = (name: string) => {
     const snippet = figureSnippet(name);
@@ -1286,6 +1314,7 @@ export default function Workspace() {
       if (!(await local.release())) return;
       applyProject({ title: next.title, files: next.files, active: next.active, messages: [] });
       setImportChoices([]);
+      setAccountDialog(null);
       const notice = importNotice(next);
       if (notice) toast.warning(notice, { duration: 12_000 });
       else toast.success(t("Projekt importiert"));
@@ -1675,6 +1704,103 @@ export default function Workspace() {
     </div>
   );
 
+  /** Reads any project of the list; the open one as it stands in the workspace. */
+  const readProject = async (id: string): Promise<ProjectData> => {
+    if (id === OPEN_PROJECT || id === cloud.projectId) return projectRef.current;
+    const project = cloud.projects.some((item) => item.id === id)
+      ? await loadProject(id)
+      : await readLocalProject(id);
+    if (!project) throw new Error(t("Dieses Projekt existiert nicht mehr."));
+    return {
+      title: project.title,
+      files: project.files,
+      active: project.active,
+      messages: project.messages,
+    };
+  };
+  const withProject = (id: string, action: (project: ProjectData) => Promise<unknown>) => {
+    // Without its images the open project would be copied incompletely.
+    if (restoring) return;
+    void readProject(id)
+      .then(action)
+      .catch((error) => toast.error(readableError(error, t("Projekt konnte nicht gelesen werden."))));
+  };
+  const renameCloud = (id: string, next: string) => {
+    if (id === cloud.projectId && canEditProject) setTitle(next.trim() || t(DEFAULT_TITLE));
+    void cloud.rename(id, next);
+  };
+  const deleteCloud = async (id: string) => {
+    const wasOpen = id === cloud.projectId;
+    const deleted = await cloud.remove(id);
+    if (!deleted || !wasOpen) return;
+    const next = cloud.projects.find((project) => project.id !== id);
+    if (!next) {
+      await localRef.current.replaceDeleted();
+      return;
+    }
+    // The example takes the deleted project's place, so opening the next one keeps nothing of it.
+    const example = { title: t(DEFAULT_TITLE), files: starterProject(), active: "main.tex", messages: [] };
+    applyProject(example);
+    projectRef.current = example;
+    await cloud.open(next.id);
+  };
+  const loadInto = (id: string, open: boolean, list: File[]) => {
+    if (open) void loadFiles(list);
+    else {
+      waitingFiles.current = { id, files: list };
+      void (cloud.projects.some((item) => item.id === id) ? cloud.open(id) : local.open(id)).then(
+        (done) => {
+          if (!done) waitingFiles.current = null;
+        },
+      );
+    }
+  };
+  const entry = (id: string, name: string, own: Partial<ProjectEntry>): ProjectEntry => ({
+    id,
+    title: name,
+    open: false,
+    shared: false,
+    onOpen: () => openLocal(id),
+    onRename: (next) => void local.rename(id, next),
+    onLoadFiles: (list) => loadInto(id, own.open === true, list),
+    onDuplicate: () => withProject(id, local.copy),
+    onDownload: () =>
+      withProject(id, async (project) =>
+        deliverFile(
+          await exportProject(project.files, project.messages),
+          `${project.title.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "projekt"}.zip`,
+        ),
+      ),
+    onDelete: () => void local.remove(id),
+    ...own,
+  });
+  const projectEntries: ProjectEntry[] = [
+    ...(cloud.projectId
+      ? []
+      : [
+          entry(OPEN_PROJECT, title, {
+            open: true,
+            onRename: setTitle,
+            onDelete: () =>
+              void local.replaceDeleted().then((done) => done && toast.success(t("Projekt gelöscht"))),
+          }),
+        ]),
+    ...cloud.projects
+      .map((project) => {
+        const open = project.id === cloud.projectId;
+        return entry(project.id, open ? title : project.title, {
+          open,
+          shared: project.user_id !== user?.id,
+          onOpen: () => void cloud.open(project.id),
+          onRename: (next) => renameCloud(project.id, next),
+          onDuplicate: () => withProject(project.id, cloud.copy),
+          onDelete: () => void deleteCloud(project.id),
+        });
+      })
+      .sort((a, b) => Number(b.open) - Number(a.open)),
+    ...local.projects.map((project) => entry(project.id, project.title, {})),
+  ];
+
   const sidebarPane = (
     <Sidebar
       key={literatureQuery}
@@ -1695,27 +1821,10 @@ export default function Workspace() {
       }}
       onShare={() => setAccountDialog("share")}
       onProjects={() => setAccountDialog("projects")}
-      projects={[
-        ...(cloud.projectId
-          ? []
-          : [{ id: OPEN_PROJECT, title, open: true, onOpen: () => undefined }]),
-        ...cloud.projects
-          .map((project) => ({
-            id: project.id,
-            title: project.id === cloud.projectId ? title : project.title,
-            open: project.id === cloud.projectId,
-            onOpen: () => void cloud.open(project.id),
-          }))
-          .sort((a, b) => Number(b.open) - Number(a.open)),
-        ...local.projects.map((project) => ({
-          id: project.id,
-          title: project.title,
-          open: false,
-          onOpen: () => openLocal(project.id),
-        })),
-      ]}
+      projects={projectEntries}
       projectsBusy={cloud.busy || local.busy || restoring}
       onNewProject={() => void (user ? cloud.create() : local.create())}
+      onImportProject={() => importInput.current?.click()}
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
@@ -2080,12 +2189,10 @@ export default function Workspace() {
         onSaveLocal={() => void cloud.saveCurrent()}
         onDismissOffer={cloud.dismissOffer}
         onOpenProject={(id) => void cloud.open(id).then(() => setAccountDialog(null))}
+        onImportProject={() => importInput.current?.click()}
         onCreateProject={() => void cloud.create().then(() => setAccountDialog(null))}
-        onRenameProject={(id, next) => {
-          if (id === cloud.projectId && canEditProject) setTitle(next.trim() || t(DEFAULT_TITLE));
-          void cloud.rename(id, next);
-        }}
-        onDeleteProject={(id) => void cloud.remove(id)}
+        onRenameProject={renameCloud}
+        onDeleteProject={(id) => void deleteCloud(id)}
         local={{
           projects: local.projects,
           openTitle: cloud.projectId ? null : title,

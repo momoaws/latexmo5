@@ -8,6 +8,7 @@ import {
   FileCode2,
   FileImage,
   Folder,
+  FolderInput,
   FolderOpen,
   MessageSquare,
   PanelLeftClose,
@@ -34,6 +35,7 @@ import type { Message } from "@/services/gemini";
 import { searchFiles } from "@/services/search";
 import { readableError } from "@/lib/readable-error";
 import { StudioLogo } from "@/components/StudioLogo";
+import { ProjectMenu, type ProjectEntry } from "./ProjectMenu";
 import { LibraryPanel } from "./LibraryPanel";
 import type { LibrarySync } from "./useLibrarySync";
 export function Sidebar(p: {
@@ -54,9 +56,11 @@ export function Sidebar(p: {
   /** Opens the list of projects. */
   onProjects: () => void;
   /** Always in view, whichever tab is open; the open project comes first. */
-  projects: { id: string; title: string; open: boolean; onOpen: () => void }[];
+  projects: ProjectEntry[];
   projectsBusy: boolean;
   onNewProject: () => void;
+  /** Asks for a ZIP or loose files and opens them as a project of their own. */
+  onImportProject: () => void;
   onNewFile: () => void;
   onAddCitation: (item: LiteratureResult) => void;
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
@@ -91,6 +95,9 @@ export function Sidebar(p: {
   const sourceLabel = LITERATURE_SOURCES.find((item) => item.id === source)?.label ?? "Crossref";
   const [outlineOpen, setOutlineOpen] = useState(true);
   const [closedFolders, setClosedFolders] = useState<string[]>([]);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const openProject = p.projects.find((project) => project.open);
   const imageInput = useRef<HTMLInputElement>(null);
   const matches = (name: string) =>
     !searchOpen || name.toLowerCase().includes(filter.trim().toLowerCase());
@@ -231,18 +238,20 @@ export function Sidebar(p: {
       <div className="project-heading">
         <div className="project-name">
           <input
+            ref={titleInput}
             aria-label={t("Projektname")}
             value={p.title}
             onChange={(e) => p.onTitle(e.target.value)}
           />
-          <button
-            className="icon-button"
-            aria-label={t("Projekt wechseln")}
-            title={t("Projekt wechseln")}
-            onClick={p.onProjects}
-          >
-            <ChevronDown size={12} />
-          </button>
+          {openProject && (
+            <ProjectMenu
+              project={openProject}
+              busy={p.projectsBusy}
+              onRename={() => titleInput.current?.select()}
+              onProjects={p.onProjects}
+              onImport={p.onImportProject}
+            />
+          )}
         </div>
         <button className="share-button" onClick={p.onShare}>
           {t("Teilen")}
@@ -299,6 +308,16 @@ export function Sidebar(p: {
           {t("PERSÖNLICHER ARBEITSBEREICH")}
           <ChevronRight size={10} />
         </button>
+        <span className="status-spacer" />
+        <button
+          className="icon-button"
+          aria-label={t("Projekt importieren")}
+          title={t("Projekt importieren (ZIP oder LaTeX-Dateien)")}
+          disabled={p.projectsBusy}
+          onClick={p.onImportProject}
+        >
+          <FolderInput size={14} />
+        </button>
         <button
           className="icon-button"
           aria-label={t("Neues Projekt")}
@@ -328,16 +347,45 @@ export function Sidebar(p: {
         )}
         {p.projects.map((project) => (
           <Fragment key={project.id}>
-            <button
-              className={`tree-project ${project.open ? "active" : ""}`}
-              aria-current={project.open || undefined}
-              title={project.title}
-              disabled={p.projectsBusy}
-              onClick={() => !project.open && project.onOpen()}
-            >
-              {project.open ? <FolderOpen size={14} /> : <Folder size={14} />}
-              <span>{project.title}</span>
-            </button>
+            <div className="tree-project-row">
+              {renaming === project.id ? (
+                <input
+                  className="field"
+                  autoFocus
+                  aria-label={t("Neuer Projektname")}
+                  defaultValue={project.title}
+                  maxLength={120}
+                  onFocus={(e) => e.target.select()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key !== "Escape") return;
+                    e.currentTarget.value = project.title;
+                    e.currentTarget.blur();
+                  }}
+                  onBlur={(e) => {
+                    setRenaming(null);
+                    const title = e.target.value.trim();
+                    if (title && title !== project.title) project.onRename(title);
+                  }}
+                />
+              ) : (
+                <button
+                  className={`tree-project ${project.open ? "active" : ""}`}
+                  aria-current={project.open || undefined}
+                  title={project.title}
+                  disabled={p.projectsBusy}
+                  onClick={() => !project.open && project.onOpen()}
+                >
+                  {project.open ? <FolderOpen size={14} /> : <Folder size={14} />}
+                  <span>{project.title}</span>
+                </button>
+              )}
+              <ProjectMenu
+                project={project}
+                busy={p.projectsBusy}
+                onRename={() => setRenaming(project.id)}
+              />
+            </div>
             {project.open && fileTree}
           </Fragment>
         ))}

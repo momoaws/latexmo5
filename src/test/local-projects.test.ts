@@ -29,7 +29,8 @@ vi.mock("@/services/local-projects", async (original) => ({
 import { useLocalProjects } from "@/components/studio/useLocalProjects";
 import { LOCAL_PROJECT, loadGitLink, saveGitLink, type GitLink } from "@/services/git-sync";
 import { freeTitle } from "@/services/local-projects";
-import { isStarter, starterProject } from "@/services/starter";
+import { readProjectFiles } from "@/services/load-files";
+import { blankProject, isStarter, starterProject } from "@/services/starter";
 import { loadWorkspace, saveCloudLink, saveWorkspace } from "@/services/workspace-storage";
 
 const thesis: ProjectData = {
@@ -140,6 +141,43 @@ describe("projects without an account", () => {
       async () => void (await result.current.local.open(result.current.local.projects[0]!.id)),
     );
     expect(loadGitLink(LOCAL_PROJECT)?.repo).toBe("a/b");
+  });
+
+  it("copies a project without leaving the open one", async () => {
+    const { result } = setup(thesis);
+    await act(async () => void (await result.current.local.copy(thesis)));
+    expect(result.current.open.project).toBe(thesis);
+    expect(result.current.local.projects.map((project) => project.title)).toEqual([
+      "Neues Projekt (Kopie)",
+    ]);
+  });
+
+  it("deletes the open project and shows the next one, or an empty one", async () => {
+    const { result } = setup(thesis);
+    await act(async () => void (await result.current.local.create()));
+    await act(async () => void (await result.current.local.replaceDeleted()));
+    expect(result.current.open.project).toEqual(thesis);
+    expect(db.rows.size).toBe(1);
+    await act(async () => void (await result.current.local.replaceDeleted()));
+    expect(result.current.open.project.files).toEqual(blankProject());
+    expect(result.current.local.projects).toEqual([]);
+    expect(db.rows.size).toBe(1);
+  });
+
+  it("loads files without replacing anything somebody wrote", async () => {
+    const file = (name: string, text: string) =>
+      Object.assign(new File([text], name), {
+        // Missing in the test environment.
+        arrayBuffer: async () => new TextEncoder().encode(text).buffer,
+      });
+    const { added, problems } = await readProjectFiles(
+      [file("main.tex", "neu"), file("Einführung.tex", "a"), file("x.exe", "b")],
+      { "main.tex": "Mein Text" },
+    );
+    expect(added).toEqual({ "main-2.tex": "neu", "Einführung.tex": "a" });
+    expect(problems).toHaveLength(1);
+    const blank = await readProjectFiles([file("main.tex", "neu")], blankProject());
+    expect(blank.added).toEqual({ "main.tex": "neu" });
   });
 
   it("numbers names that are taken and saves the list entry with the files", () => {

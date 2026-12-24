@@ -1,0 +1,55 @@
+import { t } from "@/lib/i18n";
+import { MAX_IMAGE_BYTES, isImageFile, readImageFile, safeImageName } from "./assets";
+import { TEXT_FILE, decodeSource } from "./migrate";
+import { blankProject } from "./starter";
+
+/** A name that is still free: "kapitel.tex", then "kapitel-2.tex". */
+function freeName(wanted: string, existing: Record<string, string>): string {
+  const name = wanted.replace(/[^\p{L}\p{N}_.-]+/gu, "-");
+  const dot = name.lastIndexOf(".");
+  let candidate = name;
+  for (let number = 2; existing[candidate] !== undefined; number++)
+    candidate = `${name.slice(0, dot)}-${number}${name.slice(dot)}`;
+  return candidate;
+}
+
+/**
+ * Reads files from the computer for an open project. Nothing somebody wrote is replaced: a file
+ * whose name is taken gets a number, unless the one there is empty or still the blank frame.
+ */
+export async function readProjectFiles(
+  uploads: File[],
+  existing: Record<string, string>,
+): Promise<{ added: Record<string, string>; problems: string[] }> {
+  const added: Record<string, string> = {};
+  const problems: string[] = [];
+  const blank = blankProject();
+  for (const file of uploads) {
+    const image = isImageFile(file.name);
+    if (!image && !TEXT_FILE.test(file.name)) {
+      problems.push(t("{0}: Dieses Dateiformat wird nicht unterstützt.", file.name));
+      continue;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      problems.push(t("{0} ist größer als 2 MB. Bitte verkleinern.", file.name));
+      continue;
+    }
+    try {
+      const taken = { ...existing, ...added };
+      if (image) {
+        added[safeImageName(file.name, taken)] = await readImageFile(file);
+        continue;
+      }
+      const text = decodeSource(new Uint8Array(await file.arrayBuffer()));
+      const there = existing[file.name];
+      const replaceable =
+        added[file.name] === undefined &&
+        there !== undefined &&
+        (!there.trim() || there === blank[file.name]);
+      added[replaceable ? file.name : freeName(file.name, taken)] = text;
+    } catch {
+      problems.push(t("{0} konnte nicht gelesen werden.", file.name));
+    }
+  }
+  return { added, problems };
+}

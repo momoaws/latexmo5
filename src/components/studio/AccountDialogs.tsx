@@ -6,6 +6,7 @@ import {
   Cloud,
   CloudUpload,
   Copy,
+  FolderInput,
   FolderOpen,
   LoaderCircle,
   LogIn,
@@ -797,6 +798,7 @@ export function AccountDialogs(p: {
   onDismissOffer: () => void;
   onOpenProject: (id: string) => void;
   onCreateProject: () => void;
+  onImportProject: () => void;
   onRenameProject: (id: string, title: string) => void;
   onDeleteProject: (id: string) => void;
   local: LocalProjects;
@@ -915,6 +917,17 @@ export function AccountDialogs(p: {
             <LocalProjectList local={p.local} create />
             <button className="text-button" onClick={() => p.onOpen("auth")}>
               <LogIn size={12} />{t("Anmelden oder Konto erstellen")}</button>
+          </>
+        )}
+        {kind === "projects" && (
+          <>
+            <button
+              className="secondary-button full-width"
+              disabled={p.busy || p.local.busy}
+              onClick={p.onImportProject}
+            >
+              <FolderInput size={14} />{t("Projekt importieren")}</button>
+            <p className="field-hint">{t("Eine ZIP-Datei, zum Beispiel aus Overleaf oder Prism, oder einzelne LaTeX-Dateien. Der Import öffnet sich als eigenes Projekt.")}</p>
           </>
         )}
         {kind === "share" && (

@@ -95,6 +95,7 @@ describe("deleting the account", () => {
     onDismissOffer: vi.fn(),
     onOpenProject: vi.fn(),
     onCreateProject: vi.fn(),
+    onImportProject: vi.fn(),
     onRenameProject: vi.fn(),
     onDeleteProject: vi.fn(),
     local: {

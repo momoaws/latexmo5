@@ -412,7 +412,21 @@ button:not([class]) {
   padding-top: 5px;
   padding-bottom: 5px;
 }
+.tree-project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tree-project-row > .field {
+  flex: 1;
+  min-width: 0;
+}
+.tree-project-row > .icon-button {
+  flex-shrink: 0;
+}
 .tree-project {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;

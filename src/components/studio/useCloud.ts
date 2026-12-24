@@ -546,12 +546,15 @@ export function useCloud(options: {
     };
   }, [userId, projectId, checkRemote]);
 
-  const run = async (action: () => Promise<void>, fallback: string) => {
+  /** True when the action went through; a failure is shown to the user. */
+  const run = async (action: () => Promise<void>, fallback: string): Promise<boolean> => {
     setBusy(true);
     try {
       await action();
+      return true;
     } catch (error) {
       toast.error(message(error, fallback));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -644,6 +647,16 @@ export function useCloud(options: {
         },
         true,
       ),
+    /** Saves a copy as a cloud project of its own and leaves the open project alone. */
+    copy: (project: ProjectData) =>
+      run(async () => {
+        const title = freeTitle(
+          t("{0} (Kopie)", project.title),
+          projects.map((item) => item.title),
+        );
+        touch(await createProject({ ...project, title }));
+        toast.success(t("„{0}“ angelegt", title));
+      }, t("Projekt konnte nicht angelegt werden.")),
     /** Offers to save the project that was just put into the workspace (after a ZIP import). */
     saveCurrentSoon: async () => setOffer(true),
     open,

@@ -144,6 +144,39 @@ export function useLocalProjects(options: {
         saveGitLink(LOCAL_PROJECT, git);
         return true;
       }, t("Projekt konnte nicht geöffnet werden.")),
+    /** Adds a copy to the list and leaves the open project alone. */
+    copy: (project: ProjectData) =>
+      run(async () => {
+        const title = freeTitle(t("{0} (Kopie)", project.title), titles());
+        await writeLocalProject(crypto.randomUUID(), { ...project, title });
+        await refresh();
+        toast.success(t("„{0}“ angelegt", title));
+        return true;
+      }, t("Projekt konnte nicht angelegt werden.")),
+    /**
+     * Shows another project after the open one was deleted, without keeping the deleted one: the
+     * newest stored project, or an empty one. The stored copy of the open project goes as well.
+     */
+    replaceDeleted: () =>
+      run(async () => {
+        const next = stored.find((project) => project.id !== openId);
+        const found = next && (await readLocalProject(next.id));
+        const id = found ? next.id : crypto.randomUUID();
+        const project = found || {
+          title: t("Neues Projekt"),
+          files: blankProject(),
+          active: "main.tex",
+          messages: [],
+        };
+        if (!found) await writeLocalProject(id, project);
+        if (openId) await removeLocalProject(openId);
+        const git = loadGitLink(id);
+        show(project, id);
+        saveGitLink(LOCAL_PROJECT, git);
+        if (openId) saveGitLink(openId, null);
+        await refresh();
+        return true;
+      }, t("Löschen fehlgeschlagen.")),
     rename: (id: string, title: string) =>
       run(async () => {
         const project = await readLocalProject(id);
