@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import {
+  Archive,
+  ArchiveRestore,
   Copy,
   Download,
   FileUp,
@@ -9,6 +12,7 @@ import {
   LogOut,
   MoreHorizontal,
   Pencil,
+  Tag,
   Trash2,
 } from "lucide-react";
 import {
@@ -21,17 +25,31 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { t } from "@/lib/i18n";
+import { addTag, forgetProject, placeProject, tagProject, useShelf, type ShelfEntry } from "@/services/project-shelf";
 
 /** One entry of the project list with everything that can be done with it. */
 export type ProjectEntry = {
   id: string;
+  /** Under this name its tags and its place in the list are kept. */
+  shelfId: string;
   title: string;
   open: boolean;
   /** Belongs to somebody else: it can be left, not deleted. */
@@ -48,6 +66,8 @@ export type ProjectEntry = {
   onDownload: () => void;
   onDelete: () => void;
 };
+
+const NOTHING: ShelfEntry = { tags: [] };
 
 /** What "load files" accepts: LaTeX sources, bibliographies, data and figures. */
 export const PROJECT_FILES =
@@ -67,9 +87,29 @@ export function ProjectMenu(p: {
   onImport?: () => void;
 }) {
   const { project } = p;
+  const shelf = useShelf();
+  const { tags: own, place } = shelf.projects[project.shelfId] ?? NOTHING;
   const [confirm, setConfirm] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const newTag = () => {
+    const name = addTag(tagInput.current?.value ?? "");
+    if (name) tagProject(project.shelfId, name, true);
+    setNaming(false);
+  };
   const renaming = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const tagInput = useRef<HTMLInputElement>(null);
+  const away = (to: "archive" | "trash") => {
+    placeProject(project.shelfId, to);
+    // Beside the open project's title only the list shows where it went.
+    p.onProjects?.();
+    toast.success(
+      to === "trash"
+        ? t("{0} liegt jetzt im Papierkorb", project.title)
+        : t("{0} liegt jetzt im Archiv", project.title),
+      { action: { label: t("Rückgängig"), onClick: () => placeProject(project.shelfId, null) } },
+    );
+  };
   return (
     <>
       <DropdownMenu>
@@ -129,10 +169,51 @@ export function ProjectMenu(p: {
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive" onSelect={() => setConfirm(true)}>
-            {project.shared ? <LogOut /> : <Trash2 />}
-            {project.shared ? t("Verlassen") : t("Löschen")}
-          </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Tag />
+              {t("Schlagwörter")}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-48">
+              {shelf.tags.map((tag) => (
+                <DropdownMenuCheckboxItem
+                  key={tag}
+                  checked={own.includes(tag)}
+                  onCheckedChange={(on) => tagProject(project.shelfId, tag, on)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  {tag}
+                </DropdownMenuCheckboxItem>
+              ))}
+              {shelf.tags.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={() => setNaming(true)}>
+                {t("Neues Schlagwort …")}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          {place ? (
+            <DropdownMenuItem onSelect={() => placeProject(project.shelfId, null)}>
+              <ArchiveRestore />
+              {t("Zurück in die Liste")}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onSelect={() => away("archive")}>
+              <Archive />
+              {t("Archivieren")}
+            </DropdownMenuItem>
+          )}
+          {place !== "trash" && (
+            <DropdownMenuItem onSelect={() => away("trash")}>
+              <Trash2 />
+              {t("In den Papierkorb")}
+            </DropdownMenuItem>
+          )}
+          {(place === "trash" || project.shared) && (
+            <DropdownMenuItem className="text-destructive" onSelect={() => setConfirm(true)}>
+              {project.shared ? <LogOut /> : <Trash2 />}
+              {project.shared ? t("Verlassen") : t("Endgültig löschen")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <input
@@ -148,6 +229,31 @@ export function ProjectMenu(p: {
           if (files.length) project.onLoadFiles(files);
         }}
       />
+      <Dialog open={naming} onOpenChange={setNaming}>
+        <DialogContent className="studio-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("Neues Schlagwort")}</DialogTitle>
+            <DialogDescription>{t("Es wird „{0}“ gleich zugeordnet.", project.title)}</DialogDescription>
+          </DialogHeader>
+          <form
+            className="tag-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              newTag();
+            }}
+          >
+            <input
+              ref={tagInput}
+              className="field"
+              autoFocus
+              maxLength={40}
+              aria-label={t("Name des Schlagworts")}
+              placeholder={t("zum Beispiel Bachelorarbeit")}
+            />
+            <button className="primary-button">{t("Anlegen")}</button>
+          </form>
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent className="studio-dialog">
           <AlertDialogHeader>
@@ -167,6 +273,7 @@ export function ProjectMenu(p: {
               onClick={() => {
                 setConfirm(false);
                 project.onDelete();
+                forgetProject(project.shelfId);
               }}
             >
               {project.shared ? t("Verlassen") : t("Löschen")}

@@ -52,6 +52,15 @@ import { saveLiveMarker } from "@/services/live-store";
 import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
 import { people, peerInitials, type Peer } from "@/services/presence";
 import { PdfConsentDialog } from "./PdfDialogs";
+import { CommandPalette, type PaletteCommand } from "./CommandPalette";
+import { LayoutMenu, type LayoutView } from "./LayoutMenu";
+import { WordCountDialog } from "./WordCountDialog";
+import { usePdfWindow } from "./pdf-window";
+import { changeSettings, useEditorSettings } from "./editor-settings";
+import { gotoLine, openSearchPanel } from "@codemirror/search";
+import { hasPdfConsent } from "@/services/pdf";
+import { loadCompileOptions, saveCompileOptions } from "@/services/compile-settings";
+import { moveProject } from "@/services/project-shelf";
 import { currentLine, typeset, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
@@ -239,29 +248,35 @@ export default function Workspace() {
   const [sidebar, setSidebar] = useState(savedLayout.sidebar);
   const [dock, setDock] = useState<"bottom" | "right">(savedLayout.dock);
   const [swapped, setSwapped] = useState(savedLayout.swapped);
+  const [layoutView, setLayoutView] = useState<LayoutView>(savedLayout.view);
+  /** Nothing but the text; ends with the page. */
+  const [focusMode, setFocusMode] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [talk, setTalk] = useState(false);
+  const [compileOptions, setCompileOptions] = useState(loadCompileOptions);
+  useEffect(() => saveCompileOptions(compileOptions), [compileOptions]);
+  const editorSettings = useEditorSettings();
   const [chatOpen, setChatOpen] = useState(true);
   const [dialog, setDialog] = useState<string | null>(null);
   // Images reach the preview as short blob URLs, so recompiling never copies megabytes of image data.
   const assetUrls = useRef(new Map<string, { data: string; url: string }>());
+  const imageUrl = useCallback((name: string, data: string | undefined) => {
+    if (!isImageDataUrl(data)) return undefined;
+    const cached = assetUrls.current.get(name);
+    if (cached?.data === data) return cached.url;
+    if (cached) URL.revokeObjectURL(cached.url);
+    try {
+      const url = URL.createObjectURL(dataUrlToBlob(data));
+      assetUrls.current.set(name, { data, url });
+      return url;
+    } catch {
+      return undefined;
+    }
+  }, []);
   const build = useCallback(
     (source: Record<string, string>) =>
-      compileProject(source, {
-        assetUrl: (name) => {
-          const data = source[name];
-          if (!isImageDataUrl(data)) return undefined;
-          const cached = assetUrls.current.get(name);
-          if (cached?.data === data) return cached.url;
-          if (cached) URL.revokeObjectURL(cached.url);
-          try {
-            const url = URL.createObjectURL(dataUrlToBlob(data));
-            assetUrls.current.set(name, { data, url });
-            return url;
-          } catch {
-            return undefined;
-          }
-        },
-      }),
-    [],
+      compileProject(source, { assetUrl: (name) => imageUrl(name, source[name]) }),
+    [imageUrl],
   );
   const [compiled, setCompiled] = useState(() => build(files));
   const [previewFocus, setPreviewFocus] = useState<(SourceLocation & { nonce: number }) | null>(
@@ -315,8 +330,8 @@ export default function Workspace() {
 
   // Persist layout settings
   useEffect(() => {
-    saveLayout({ dock, swapped, sidebar });
-  }, [dock, swapped, sidebar]);
+    saveLayout({ dock, swapped, sidebar, view: layoutView });
+  }, [dock, swapped, sidebar, layoutView]);
 
   // Opens the connection to the AI provider ahead of the first question, which saves its setup time.
   useEffect(() => {
@@ -456,6 +471,11 @@ export default function Workspace() {
   // Without an account the projects of this browser have a list of their own.
   const projectRef = useRef(projectData);
   projectRef.current = projectData;
+  const onStored = useCallback((id: string) => {
+    // Its tags were kept under a stand-in as long as it had no id.
+    moveProject(OPEN_PROJECT, id);
+    setLocalId(id);
+  }, []);
   const local = useLocalProjects({
     openId: localId,
     inCloud: Boolean(cloudId),
@@ -469,7 +489,7 @@ export default function Workspace() {
       applyProject({ ...project, files });
       setLocalId(id);
     },
-    onStored: setLocalId,
+    onStored,
     detach: cloud.detach,
   });
   keepLocal.current = local.keep;
@@ -478,9 +498,10 @@ export default function Workspace() {
   const { adopted, forget } = local;
   useEffect(() => {
     if (!adopted) return;
+    if (cloudId) moveProject(adopted, cloudId);
     setLocalId(null);
     void forget(adopted).catch(() => undefined);
-  }, [adopted, forget]);
+  }, [adopted, forget, cloudId]);
   const openLocal = (id: string) =>
     void local.open(id).then((done) => {
       if (!done) return;
@@ -549,7 +570,7 @@ export default function Workspace() {
   // Real PDF: typeset by an outside LaTeX service, after the visitor agreed once.
   const workingRef = useRef(working);
   workingRef.current = working;
-  const pdf = useRealPdf(workingRef, shown);
+  const pdf = useRealPdf(workingRef, shown, compileOptions);
   const { compile: compilePdf } = pdf;
   resetPdf.current = pdf.reset;
 
@@ -685,6 +706,11 @@ export default function Workspace() {
         if (!home) recompile();
       } else if (home) {
         return;
+      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "p") {
+        // Vim and Emacs move up a line with Ctrl+P.
+        if (e.ctrlKey && !e.shiftKey && editorSettings.keys !== "default" && editor.current?.hasFocus) return;
+        e.preventDefault();
+        setPalette(true);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setSidebarTab("Dateien");
@@ -695,7 +721,7 @@ export default function Workspace() {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [recompile, home]);
+  }, [recompile, home, editorSettings.keys]);
 
   const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
@@ -704,8 +730,8 @@ export default function Workspace() {
 
   /** Saves the PDF on show, or typesets the project first when there is none or the text changed. */
   const downloadPdf = () => {
-    if (pdf.current && pdf.built) void savePdf(pdf.built.data);
-    else compilePdf((built) => void savePdf(built.data));
+    if (pdf.current && pdf.built && !pdf.built.draft) void savePdf(pdf.built.data);
+    else compilePdf((built) => void savePdf(built.data), true);
   };
 
   const example = exampleDiff(files["main.tex"] ?? "");
@@ -867,8 +893,8 @@ export default function Workspace() {
   };
 
   /** Adds sources and figures from the computer to the open project. */
-  const loadFiles = async (list: File[]) => {
-    const { added, problems } = await readProjectFiles(list, working());
+  const loadFiles = async (list: File[], folder = "") => {
+    const { added, problems } = await readProjectFiles(list, working(), folder);
     for (const problem of problems) toast.error(problem);
     const names = Object.keys(added);
     if (!names.length || !updateFiles({ ...working(), ...added })) return;
@@ -888,37 +914,6 @@ export default function Workspace() {
     // Runs when a project has opened; loadFiles is the one of that render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, settled]);
-
-  const insertImage = (name: string) => {
-    const snippet = figureSnippet(name);
-    const target = active.endsWith(".tex") ? active : findMainFile(working());
-    const view = editor.current;
-    if (locked) {
-      updateFiles(filesRef.current);
-      return;
-    }
-    if (target === active && editorVisible && view) {
-      const line = view.state.doc.lineAt(view.state.selection.main.head);
-      view.dispatch({
-        changes: { from: line.to, insert: `\n${snippet.trimEnd()}` },
-        selection: { anchor: line.to + 1 },
-        scrollIntoView: true,
-        userEvent: "input",
-      });
-      view.focus();
-    } else {
-      const content = working()[target] ?? "";
-      const end = content.indexOf("\\end{document}");
-      const position = end >= 0 ? end : content.length;
-      updateFiles({
-        ...working(),
-        [target]: `${content.slice(0, position)}${snippet}\n${content.slice(position)}`,
-      });
-      pendingJump.current = { file: target, line: content.slice(0, position).split("\n").length };
-      onFile(target);
-    }
-    toast.success(t("Abbildung mit {0} eingefügt", name));
-  };
 
   /** What can be done with one file of the open project. */
   const fileActions: FileActions = {
@@ -1134,7 +1129,7 @@ export default function Workspace() {
   };
 
   /** Puts generated LaTeX at the cursor, or at the end of the document when no .tex file is open. */
-  const insertLatex = (latex: string) => {
+  const insertLatex = (latex: string, done = t("LaTeX-Code eingefügt")) => {
     const view = editor.current;
     if (locked) {
       updateFiles(working());
@@ -1154,7 +1149,29 @@ export default function Workspace() {
       pendingJump.current = { file: target, line: source.slice(0, position).split("\n").length };
       onFile(target);
     }
-    toast.success(t("LaTeX-Code eingefügt"));
+    toast.success(done);
+  };
+
+  const insertImage = (...names: string[]) =>
+    insertLatex(
+      names.map(figureSnippet).join("\n").trimEnd(),
+      names.length === 1
+        ? t("Abbildung mit {0} eingefügt", names[0])
+        : t("{0} Abbildungen eingefügt", names.length),
+    );
+
+  /** Files dropped or pasted into the text: pictures become figures there, the rest joins the project. */
+  const insertFiles = async (list: File[]) => {
+    const project = opened.current;
+    const { added, problems } = await readProjectFiles(list, working());
+    for (const problem of problems) toast.error(problem);
+    const names = Object.keys(added);
+    // Reading takes a moment; by then another project may be open.
+    if (!names.length || opened.current !== project) return;
+    if (!updateFiles({ ...workingRef.current(), ...added })) return;
+    const pictures = names.filter(isImageFile);
+    if (pictures.length) insertImage(...pictures);
+    else toast.success(names.length === 1 ? t("{0} geladen", names[0]) : t("{0} Dateien geladen", names.length));
   };
 
   const cursorLine = (): number | undefined => {
@@ -1718,6 +1735,10 @@ export default function Workspace() {
       onAiSettings={() => setDialog("settings")}
       onCite={citeSource}
       onPatch={patchFile}
+      onFile={onFile}
+      imageUrl={(name) => imageUrl(name, shown[name])}
+      onInsertImage={(name) => insertImage(name)}
+      onInsertFiles={(list) => void insertFiles(list)}
     />
   );
 
@@ -1793,8 +1814,56 @@ export default function Workspace() {
     />
   );
 
+  const pickPdf = (at: Parameters<typeof pdf.locate>[0]) => {
+    const location = pdf.locate(at);
+    if (location) jumpTo(location);
+    else if (pdf.built?.sync)
+      toast.info(t("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis."));
+  };
+  const pdfWindow = usePdfWindow(
+    {
+      title,
+      data: pdf.built?.data ?? null,
+      busy: pdf.busy,
+      current: pdf.current,
+      errors: pdf.report?.problems.filter((problem) => problem.severity === "error").length ?? 0,
+      focus: pdf.focus,
+    },
+    { pick: pickPdf, compile: () => compilePdf() },
+  );
+  /** Shows the PDF in a tab of its own. Without consent nothing could be shown there. */
+  const detachPdf =
+    typeof BroadcastChannel === "undefined" || window.parent !== window
+      ? undefined
+      : () => {
+          const open = () => {
+            if (!pdfWindow.show()) {
+              toast.error(t("Der Browser hat den neuen Tab blockiert. Bitte Pop-ups für diese Seite erlauben."));
+              return;
+            }
+            if (layoutView === "pdf") setLayoutView("split");
+            pdf.show("pdf");
+          };
+          if (hasPdfConsent()) open();
+          else pdf.withConsent(open);
+        };
+  const present = () => {
+    if (pdf.built) setTalk(true);
+    else compilePdf(() => setTalk(true));
+  };
   const previewPane = (
     <PreviewPane
+      settings={{
+        files: shown,
+        readOnly: locked,
+        options: compileOptions,
+        onOptions: setCompileOptions,
+        onFiles: (next) => void commit(next),
+        busy: pdf.busy,
+        onStop: pdf.stop,
+      }}
+      talk={talk}
+      onTalk={setTalk}
       document={compiled}
       dirty={dirty}
       onJump={jumpTo}
@@ -1824,12 +1893,8 @@ export default function Workspace() {
         busy: pdf.busy,
         report: pdf.report,
         focus: pdf.focus,
-        onPick: (at) => {
-          const location = pdf.locate(at);
-          if (location) jumpTo(location);
-          else if (pdf.built?.sync)
-            toast.info(t("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis."));
-        },
+        onPick: pickPdf,
+        onDetach: detachPdf,
         onJump: (problem) =>
           jumpTo({
             file: problem.file,
@@ -1850,11 +1915,11 @@ export default function Workspace() {
           orientation="vertical"
           resizeTargetMinimumSize={{ coarse: 24, fine: 8 }}
         >
-          <ResizablePanel defaultSize="61%" minSize="25%">
+          <ResizablePanel id="text" defaultSize="61%" minSize="25%">
             {editorPane}
           </ResizablePanel>
           <ResizableHandle withHandle className="studio-resizer vertical" />
-          <ResizablePanel defaultSize="39%" minSize="24%">
+          <ResizablePanel id="chat-below" defaultSize="39%" minSize="24%">
             {chatPane}
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -1926,6 +1991,7 @@ export default function Workspace() {
   };
   const entry = (id: string, name: string, own: Partial<ProjectEntry>): ProjectEntry => ({
     id,
+    shelfId: id,
     title: name,
     open: false,
     shared: false,
@@ -1949,6 +2015,7 @@ export default function Workspace() {
       ? []
       : [
           entry(OPEN_PROJECT, title, {
+            shelfId: localId ?? OPEN_PROJECT,
             open: true,
             onOpen: showEditor,
             onRename: setTitle,
@@ -2009,8 +2076,8 @@ export default function Workspace() {
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
-      onUpload={(list) => void loadFiles(list)}
-      onInsertImage={insertImage}
+      onUpload={(list, folder) => void loadFiles(list, folder)}
+      onInsertImage={(name) => insertImage(name)}
       fileActions={fileActions}
       messages={messages}
       literatureQuery={literatureQuery}
@@ -2054,8 +2121,116 @@ export default function Workspace() {
     </ResizablePanelGroup>
   );
 
+  /** The preview gives way to its own tab; hidden panels stay alive, so nothing is lost. */
+  const paneView: LayoutView = focusMode || pdfWindow.open ? "editor" : layoutView;
+  const chooseView = (next: LayoutView) => {
+    if (pdfWindow.open) pdfWindow.close();
+    setFocusMode(false);
+    setLayoutView(next);
+  };
+  const inEditor = (action: (view: EditorView) => unknown) => () => {
+    if (layoutView === "pdf") setLayoutView("split");
+    setMobileTab("Editor & KI");
+    const view = editor.current;
+    if (!view) return;
+    view.focus();
+    action(view);
+  };
+  const isTexOpen = /\.(tex|ltx)$/i.test(active);
+  const commands: PaletteCommand[] = [
+    { group: t("Projekt"), label: t("Kompilieren"), keys: "S", run: recompile },
+    { group: t("Projekt"), label: t("PDF herunterladen"), run: downloadPdf },
+    { group: t("Projekt"), label: t("Neue Datei"), run: () => setDialog("newfile") },
+    { group: t("Projekt"), label: t("Exportieren: PDF, Abgabe, arXiv, Word"), run: () => setDialog("share") },
+    { group: t("Projekt"), label: t("Projekt importieren"), run: () => importInput.current?.click() },
+    { group: t("Projekt"), label: t("Teilen"), run: () => setAccountDialog("share") },
+    { group: t("Projekt"), label: t("Meine Projekte"), run: showHome },
+    ...(cloud.projectId
+      ? [
+          { group: t("Projekt"), label: t("Versionsverlauf"), run: () => setCollabView("versions") },
+          { group: t("Projekt"), label: t("Kommentare"), run: () => setCollabView("comments") },
+        ]
+      : []),
+    { group: t("Projekt"), label: t("Wörter zählen"), run: () => setDialog("words") },
+    { group: t("Projekt"), label: t("Browser-Vorschau drucken"), run: () => window.print() },
+    { group: t("Bearbeiten"), label: t("Suchen und ersetzen"), keys: "F", run: inEditor(openSearchPanel) },
+    {
+      group: t("Bearbeiten"),
+      label: t("In allen Dateien suchen"),
+      keys: "⇧F",
+      run: () => {
+        setSidebarTab("Dateien");
+        setSidebar(true);
+        setMobileTab("Dateien");
+        setSearchRequest((count) => count + 1);
+      },
+    },
+    { group: t("Bearbeiten"), label: t("Gehe zu Zeile"), keys: "⇧L", run: inEditor(gotoLine) },
+    { group: t("Ansicht"), label: t("Editor und PDF"), run: () => chooseView("split") },
+    { group: t("Ansicht"), label: t("Nur Editor"), run: () => chooseView("editor") },
+    { group: t("Ansicht"), label: t("Nur PDF"), run: () => chooseView("pdf") },
+    ...(detachPdf ? [{ group: t("Ansicht"), label: t("PDF in eigenem Tab"), run: detachPdf }] : []),
+    {
+      group: t("Ansicht"),
+      label: focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text"),
+      run: () => setFocusMode(!focusMode),
+    },
+    { group: t("Ansicht"), label: t("PDF präsentieren"), run: present },
+    ...(isTexOpen
+      ? [
+          {
+            group: t("Ansicht"),
+            label: editorSettings.visual ? t("Zum Code wechseln") : t("Zum visuellen Editor wechseln"),
+            run: () => changeSettings({ visual: !editorSettings.visual }),
+          },
+        ]
+      : []),
+    {
+      group: t("Ansicht"),
+      label: sidebar ? t("Seitenleiste schließen") : t("Seitenleiste öffnen"),
+      run: () => setSidebar(!sidebar),
+    },
+    {
+      group: t("Ansicht"),
+      label: chatOpen ? t("KI-Assistent schließen") : t("KI-Assistent öffnen"),
+      run: () => setChatOpen(!chatOpen),
+    },
+    ...(isTexOpen && !locked
+      ? (
+          [
+            ["Gleichung", "\\begin{equation}\n  a = b\n\\end{equation}"],
+            ["Aufzählung", "\\begin{itemize}\n  \\item \n\\end{itemize}"],
+            ["Nummerierte Liste", "\\begin{enumerate}\n  \\item \n\\end{enumerate}"],
+            ["Inhaltsverzeichnis", "\\tableofcontents"],
+            ["Seitenumbruch", "\\newpage"],
+          ] as const
+        ).map(([label, latex]) => ({
+          group: t("Einfügen"),
+          label: t(label),
+          run: () => insertLatex(latex),
+        }))
+      : []),
+    { group: t("Einfügen"), label: t("Bild in LaTeX umwandeln"), run: () => setDialog("sketch") },
+    { group: t("Hilfsmittel"), label: t("Zitations-Firewall"), run: () => setDialog("firewall") },
+    { group: t("Hilfsmittel"), label: t("Konferenz-Konverter"), run: () => setDialog("conference") },
+    {
+      group: t("Hilfsmittel"),
+      label: t("Vorlagen für Hochschule und Verlag"),
+      run: () => setDialog("templates"),
+    },
+    {
+      group: t("Hilfsmittel"),
+      label: t("Mit GitHub oder GitLab abgleichen"),
+      run: () => setDialog("git"),
+    },
+    { group: t("Hilfsmittel"), label: t("API-Schlüssel"), run: () => setDialog("settings") },
+  ];
+
   return (
-    <div className="studio-app" data-testid="studio-ready">
+    <div
+      className={`studio-app view-${paneView}${focusMode && !home ? " focus-mode" : ""}`}
+      data-testid="studio-ready"
+    >
       <MathFonts />
       <header className="app-header">
         <div className="header-wordmark">
@@ -2126,6 +2301,16 @@ export default function Workspace() {
               </button>
             </>
           )}
+          {!home && !compact && (
+            <LayoutMenu
+              view={layoutView}
+              onView={chooseView}
+              detached={pdfWindow.open}
+              onDetach={detachPdf}
+              onAttach={pdfWindow.close}
+              onFocus={() => setFocusMode(true)}
+            />
+          )}
           <LanguageSwitch />
           <ThemeMenu />
           <button
@@ -2190,7 +2375,7 @@ export default function Workspace() {
               orientation="horizontal"
               resizeTargetMinimumSize={{ coarse: 24, fine: 8 }}
             >
-              {sidebar && (
+              {sidebar && !focusMode && (
                 <>
                   <ResizablePanel defaultSize="19%" minSize="15%" maxSize="28%">
                     {sidebarPane}
@@ -2198,7 +2383,7 @@ export default function Workspace() {
                   <ResizableHandle className="studio-resizer sidebar-resizer" />
                 </>
               )}
-              <ResizablePanel defaultSize={sidebar ? "81%" : "100%"} minSize="65%">
+              <ResizablePanel defaultSize={sidebar && !focusMode ? "81%" : "100%"} minSize="65%">
                 {workspacePanels}
               </ResizablePanel>
             </ResizablePanelGroup>
@@ -2240,7 +2425,7 @@ export default function Workspace() {
       </>
       )}
       <StudioDialogs
-        dialog={dialog === "sketch" || dialog === "git" ? null : dialog}
+        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
         document={compiled}
@@ -2322,6 +2507,19 @@ export default function Workspace() {
           ).then(checkAnswer);
         }}
       />
+      {!home && focusMode && (
+        <button className="focus-exit" onClick={() => setFocusMode(false)}>
+          {t("Fokusmodus beenden")}
+        </button>
+      )}
+      <CommandPalette
+        open={palette && !home}
+        onClose={() => setPalette(false)}
+        commands={commands}
+        files={Object.keys(shown)}
+        onFile={(name) => (isImageFile(name) ? insertImage(name) : onFile(name))}
+      />
+      <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />
       <PdfConsentDialog
         open={pdf.asking}
         onClose={pdf.decline}

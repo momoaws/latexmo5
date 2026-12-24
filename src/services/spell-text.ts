@@ -94,7 +94,8 @@ function afterArguments(text: string, at: number, groups = Infinity): number {
   }
 }
 
-export function sourceWords(text: string): SourceWord[] {
+/** With `every`, words no dictionary could judge are there as well: numbers, names, single letters. */
+export function sourceWords(text: string, every = false): SourceWord[] {
   const words: SourceWord[] = [];
   const begin = /^[^%\n]*\\begin\s*\{document\}/m.exec(text);
   const bodyAt = /^[^%\n]*\\documentclass/m.test(text) && begin ? begin.index : 0;
@@ -153,7 +154,9 @@ export function sourceWords(text: string): SourceWord[] {
       }
       if (/\d/.test(char)) {
         // "3D", "2nd", "10px": what hangs on a number is not a word.
-        i += /^[\d.,]*[\p{L}\d]*/u.exec(text.slice(i, i + 80))?.[0].length || 1;
+        const number = /^[\d.,]*[\p{L}\d]*/u.exec(text.slice(i, i + 80))?.[0] || char;
+        if (every) words.push({ word: number, from: i, to: i + number.length, after: "", paragraph });
+        i += number.length;
         continue;
       }
       i++;
@@ -279,7 +282,10 @@ export function sourceWords(text: string): SourceWord[] {
       const following = text[end];
       // "\textbf{W}ort" and "\gls{KI}basiert" show only a part of the word here.
       const partial = before === "}" || before === "_" || before === "^" || following === "_";
-      if (value.length > 1 && !digits && !partial && !isName(value)) {
+      const wanted = every
+        ? !/[}_^]/.test(before ?? "")
+        : value.length > 1 && !digits && !partial && !isName(value);
+      if (value && wanted) {
         while (languages.length && at >= (languages[languages.length - 1]?.end ?? 0)) languages.pop();
         const language = languages[languages.length - 1]?.language ?? selected;
         words.push({

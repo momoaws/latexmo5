@@ -1,5 +1,11 @@
 import { t } from "@/lib/i18n";
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
+import {
+  NORMAL_RUN,
+  chosenCompiler,
+  type CompileOptions,
+  type PdfCompiler,
+} from "./compile-settings";
 import { findMainFile } from "./migrate";
 import { parseSyncTex, type SyncMap } from "./synctex";
 
@@ -15,15 +21,24 @@ export const PDF_SERVICE: { name: string; url: string; location: "eu" | "unverif
 };
 const CONSENT_KEY = "latex-studio-pdf-consent";
 
-export type PdfCompiler = "pdflatex" | "xelatex" | "lualatex";
+export type { PdfCompiler };
 type Resource =
   | { main: true; content: string }
   | { path: string; content: string }
   | { path: string; file: string };
-export type PdfRequest = { compiler: PdfCompiler; resources: Resource[] };
+export type PdfRequest = {
+  compiler: PdfCompiler;
+  resources: Resource[];
+  options?: { compiler: { halt_on_error: true } };
+};
 
-/** Documents that load system fonts need XeLaTeX, Lua code needs LuaLaTeX, everything else pdfLaTeX. */
+/**
+ * What the document asks for. Without a choice, documents that load system fonts need XeLaTeX, Lua
+ * code needs LuaLaTeX, everything else pdfLaTeX.
+ */
 export function pickCompiler(source: string): PdfCompiler {
+  const chosen = chosenCompiler(source);
+  if (chosen) return chosen;
   const code = source.replace(/(^|[^\\])%.*$/gm, "$1");
   if (
     /\\(usepackage|RequirePackage)(\[[^\]]*\])?\{[^}]*\b(luacode|luatextra|luaotfload)\b/.test(
@@ -72,14 +87,21 @@ export function syncPreamble(compiler: PdfCompiler): string {
 }
 
 /** Everything the document needs, and nothing else: sources as text, images as their bytes. */
-export function buildPdfRequest(files: Record<string, string>, sync = false): PdfRequest {
+export function buildPdfRequest(
+  files: Record<string, string>,
+  sync = false,
+  run: CompileOptions = NORMAL_RUN,
+): PdfRequest {
   const main = findMainFile(files);
   const source = files[main];
   if (source === undefined || !source.trim())
     throw new PdfError(t("Das Projekt hat keine LaTeX-Hauptdatei."));
   const compiler = pickCompiler(source);
+  // Stands on the first line as well, so line numbers stay as they are.
+  const draft = run.draft ? "\\PassOptionsToPackage{draft}{graphicx}" : "";
+  const before = draft + (sync ? syncPreamble(compiler) : "");
   const resources: Resource[] = [
-    { main: true, content: sync ? syncPreamble(compiler) + source.replace(/^\uFEFF/, "") : source },
+    { main: true, content: before ? before + source.replace(/^\uFEFF/, "") : source },
   ];
   for (const [path, value] of Object.entries(files)) {
     if (path === main) continue;
@@ -87,7 +109,11 @@ export function buildPdfRequest(files: Record<string, string>, sync = false): Pd
       if (isImageDataUrl(value)) resources.push({ path, file: dataUrlBase64(value) });
     } else resources.push({ path, content: value });
   }
-  return { compiler, resources };
+  return {
+    compiler,
+    resources,
+    ...(run.halt ? { options: { compiler: { halt_on_error: true as const } } } : {}),
+  };
 }
 
 export class PdfError extends Error {
@@ -214,8 +240,9 @@ function refusalText(status: number): string | null {
 export async function compilePdf(
   files: Record<string, string>,
   signal?: AbortSignal,
+  run?: CompileOptions,
 ): Promise<RealPdf> {
-  const request = buildPdfRequest(files, true);
+  const request = buildPdfRequest(files, true, run);
   let response: Response;
   try {
     response = await fetch(PDF_SERVICE.url, {

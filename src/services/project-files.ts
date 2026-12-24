@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import { isImageFile } from "./assets";
+import { chosenMain, setMain } from "./compile-settings";
 import type { Hunk } from "./changes";
 import type { Message } from "./gemini";
 import { TEXT_FILE, findMainFile } from "./migrate";
@@ -49,7 +50,10 @@ export function renameFile(
   const kind = (file: string) => file.split(".").pop()?.toLowerCase().replace("jpeg", "jpg");
   if (isImageFile(from) !== isImageFile(name) || (isImageFile(from) && kind(from) !== kind(name)))
     throw new Error(t("Die Endung {0} muss bleiben.", extension));
-  return { ...moveFile(files, findMainFile(files), from, name), name };
+  const moved = moveFile(files, findMainFile(files), from, name);
+  // The main file names itself in a comment when it was chosen by hand.
+  const main = chosenMain(files) === from;
+  return { ...moved, files: main ? setMain(moved.files, name) : moved.files, name };
 }
 
 /** "kapitel.tex" → "kapitel-2.tex", in the same folder, with the same content. */

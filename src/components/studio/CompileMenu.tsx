@@ -1,0 +1,114 @@
+import { useMemo } from "react";
+import { ChevronDown, Square } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { t } from "@/lib/i18n";
+import {
+  COMPILERS,
+  chosenCompiler,
+  chosenMain,
+  setCompiler,
+  setMain,
+  type CompileOptions,
+  type PdfCompiler,
+} from "@/services/compile-settings";
+import { findMainFile } from "@/services/migrate";
+import { pickCompiler } from "@/services/pdf";
+
+export type CompileMenuProps = {
+  files: Record<string, string>;
+  readOnly: boolean;
+  options: CompileOptions;
+  onOptions: (options: CompileOptions) => void;
+  /** Changes the text of the project. */
+  onFiles: (files: Record<string, string>) => void;
+  busy: boolean;
+  onStop: () => void;
+};
+
+/** Beside "compile": which program sets the document, from which file, and how carefully. */
+export function CompileMenu(p: CompileMenuProps) {
+  const { files, options } = p;
+  const main = findMainFile(files);
+  const source = files[main] ?? "";
+  const candidates = useMemo(
+    () =>
+      Object.keys(files)
+        .filter((name) => /\.tex$/i.test(name) && /^[^%\n]*\\documentclass\b/m.test(files[name] ?? ""))
+        .sort((a, b) => a.localeCompare(b)),
+    [files],
+  );
+  const automatic = COMPILERS[pickCompiler(setCompiler(source, null))];
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          className="compile-more"
+          aria-label={t("Einstellungen für das PDF")}
+          title={t("Einstellungen für das PDF")}
+        >
+          <ChevronDown size={12} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="editor-popover w-80">
+        {p.busy && (
+          <button className="secondary-button" onClick={p.onStop}>
+            <Square size={11} />
+            {t("LaTeX stoppen")}
+          </button>
+        )}
+        <label className="setting-row">
+          {t("Compiler")}
+          <select
+            value={chosenCompiler(source) ?? ""}
+            disabled={p.readOnly}
+            onChange={(event) =>
+              p.onFiles({
+                ...files,
+                [main]: setCompiler(source, (event.target.value || null) as PdfCompiler | null),
+              })
+            }
+          >
+            <option value="">{t("Automatisch ({0})", automatic)}</option>
+            {Object.entries(COMPILERS).map(([name, label]) => (
+              <option key={name} value={name}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="setting-row">
+          {t("Hauptdatei")}
+          <select
+            value={chosenMain(files) ?? ""}
+            disabled={p.readOnly || candidates.length < 2}
+            onChange={(event) => p.onFiles(setMain(files, event.target.value || null))}
+          >
+            <option value="">{t("Automatisch ({0})", findMainFile(setMain(files, null)))}</option>
+            {candidates.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p>{t("Beides steht als Kommentar oben in der Hauptdatei und gilt für alle im Projekt.")}</p>
+        <label className="setting-check">
+          <input
+            type="checkbox"
+            checked={options.draft}
+            onChange={(event) => p.onOptions({ ...options, draft: event.target.checked })}
+          />
+          {t("Entwurf: Rahmen statt Bilder, dafür schneller")}
+        </label>
+        <label className="setting-check">
+          <input
+            type="checkbox"
+            checked={options.halt}
+            onChange={(event) => p.onOptions({ ...options, halt: event.target.checked })}
+          />
+          {t("Beim ersten Fehler anhalten")}
+        </label>
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -2,6 +2,7 @@ import { startLanguage, t, useLanguage } from "@/lib/i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 const Workspace = lazy(() => import("@/components/studio/Workspace"));
+const PdfWindow = lazy(() => import("@/components/studio/PdfWindow"));
 export const Route = createFileRoute("/studio")({
   head: () => ({
     meta: [
@@ -40,9 +41,15 @@ function Studio() {
       LaTeX AI Studio<span>{t("Arbeitsbereich wird vorbereitet …")}</span>
     </div>
   );
+  // The studio opens a second tab for the PDF alone (pdf-window.ts).
+  const [pdf] = useState(() => {
+    if (typeof window === "undefined") return null;
+    const query = new URLSearchParams(window.location.search);
+    return query.get("ansicht") === "pdf" ? query.get("pdf") : null;
+  });
   return ready ? (
     <Suspense fallback={waiting}>
-      <Workspace />
+      {pdf ? <PdfWindow id={pdf} /> : <Workspace />}
     </Suspense>
   ) : (
     waiting

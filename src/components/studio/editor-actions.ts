@@ -1,3 +1,4 @@
+import { parseVisual } from "@/services/visual-parse";
 import { yUndoManagerKeymap } from "y-codemirror.next";
 import { redo, undo } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
@@ -13,7 +14,7 @@ export type Place = {
 };
 
 /** One change to the text and, in the same undo step, the lines the preamble lacks for it. */
-function put(
+export function put(
   view: EditorView,
   place: Place,
   change: { from: number; to: number; insert: string },
@@ -57,6 +58,41 @@ export function wrap(
     { from: before.length, to: before.length + text.length },
     settings,
   );
+}
+
+/** Makes the selected words bold or italic, or plain again when they already are. */
+export function toggleFormat(
+  view: EditorView,
+  place: Place,
+  command: "textbf" | "textit",
+  placeholder: string,
+): void {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  const alike = command === "textit" ? /^(textit|emph)$/ : /^textbf$/;
+  const around = parseVisual(state.doc.toString())
+    .nodes.filter(
+      (node) =>
+        node.kind === "format" && alike.test(node.command) && node.inner.from <= from && node.inner.to >= to,
+    )
+    .at(-1);
+  if (around?.kind !== "format") return wrap(view, place, `\\${command}{`, "}", placeholder);
+  const open = state.sliceDoc(around.from, around.inner.from);
+  const text = state.sliceDoc(around.inner.from, around.inner.to);
+  const start = from - around.inner.from;
+  const pieces = from === to ? ["", text, ""] : [text.slice(0, start), text.slice(start, to - around.inner.from), text.slice(to - around.inner.from)];
+  // Only the marked words lose the format, unless that would tear another command apart.
+  const whole = pieces.some((piece) => /[{}]/.test(piece));
+  const dress = (piece: string) => (piece.trim() ? `${open}${piece}}` : piece);
+  const [before = "", middle = "", after = ""] = whole ? ["", text, ""] : pieces;
+  const at = from === to || whole ? around.from + start : around.from + dress(before).length;
+  view.dispatch({
+    changes: { from: around.from, to: around.to, insert: dress(before) + middle + dress(after) },
+    selection: { anchor: at, head: at + (to - from) },
+    scrollIntoView: true,
+    userEvent: "input",
+  });
+  view.focus();
 }
 
 /** Puts a block on lines of its own and selects the part to fill in first. */

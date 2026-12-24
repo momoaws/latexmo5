@@ -9,8 +9,8 @@ import {
   ScanLine,
   Check,
   RefreshCw,
-  Minus,
-  Plus,
+  Presentation as Screen,
+  ExternalLink,
   TriangleAlert,
   CircleAlert,
   CircleCheck,
@@ -25,6 +25,9 @@ import type { SyncPoint } from "@/services/synctex";
 import { checkCost } from "./PdfCheck";
 import { PDF_SERVICE, hasPdfConsent } from "@/services/pdf";
 import { PdfPages } from "./PdfPages";
+import { CompileMenu, type CompileMenuProps } from "./CompileMenu";
+import { Presentation } from "./Presentation";
+import { ZoomMenu, type Zoom } from "./ZoomMenu";
 import type { PdfFocus, PdfReport, PreviewMode } from "./useRealPdf";
 
 const PAGE_WIDTH = 794;
@@ -52,6 +55,8 @@ export type PdfView = {
   /** The AI is still at work. */
   fixing: boolean;
   onStop: () => void;
+  /** Shows the PDF in a browser tab of its own; missing where the browser cannot. */
+  onDetach?: (() => void) | undefined;
 };
 
 export function PreviewPane({
@@ -63,9 +68,16 @@ export function PreviewPane({
   focus,
   onPdf,
   pdf,
+  settings,
+  talk,
+  onTalk,
 }: {
   onPdf: () => void;
   pdf: PdfView;
+  settings: CompileMenuProps;
+  /** The PDF fills the screen, page by page. */
+  talk: boolean;
+  onTalk: (on: boolean) => void;
   document: CompiledDocument;
   onCompile: () => void;
   onCheck: () => void;
@@ -76,14 +88,16 @@ export function PreviewPane({
   const container = useRef<HTMLDivElement>(null);
   const article = useRef<HTMLElement>(null);
   const [fit, setFit] = useState(0.65);
-  const [zoom, setZoom] = useState<"fit" | number>("fit");
+  const [fitHeight, setFitHeight] = useState(0.5);
+  const [zoom, setZoom] = useState<Zoom>("fit");
   const [height, setHeight] = useState(PAGE_HEIGHT);
   const [page, setPage] = useState(1);
   const [logOpen, setLogOpen] = useState(false);
-  const scale = zoom === "fit" ? fit : zoom / 100;
+  const scale = zoom === "fit" ? fit : zoom === "height" ? fitHeight : zoom / 100;
   const real = pdf.mode === "pdf";
-  const [pdfSize, setPdfSize] = useState({ pages: 1, width: PAGE_WIDTH });
+  const [pdfSize, setPdfSize] = useState({ pages: 1, width: PAGE_WIDTH, height: PAGE_HEIGHT });
   const pageWidth = real ? pdfSize.width : PAGE_WIDTH;
+  const pageHeight = real ? pdfSize.height : PAGE_HEIGHT;
   const pages = real ? pdfSize.pages : Math.max(1, Math.ceil((height - 2) / PAGE_HEIGHT));
   const problems = pdf.report?.problems ?? [];
   const found = real ? problems : document.diagnostics;
@@ -107,7 +121,10 @@ export function PreviewPane({
     const el = container.current;
     const paper = article.current;
     if (!el) return;
-    const resize = () => setFit(Math.min(1, Math.max(0.1, (el.clientWidth - 32) / pageWidth)));
+    const resize = () => {
+      setFit(Math.min(1, Math.max(0.1, (el.clientWidth - 32) / pageWidth)));
+      setFitHeight(Math.max(0.1, (el.clientHeight - 24) / pageHeight));
+    };
     const measure = () => paper && setHeight(Math.max(PAGE_HEIGHT, paper.offsetHeight));
     const observer = new ResizeObserver(() => {
       resize();
@@ -118,7 +135,7 @@ export function PreviewPane({
     resize();
     measure();
     return () => observer.disconnect();
-  }, [pageWidth, real]);
+  }, [pageWidth, pageHeight, real]);
 
   // Editor → preview: scroll to the block that was written on (or just before) that source line.
   useEffect(() => {
@@ -144,8 +161,6 @@ export function PreviewPane({
     };
   }, [focus]);
 
-  const step = (delta: number) =>
-    setZoom(Math.min(200, Math.max(30, Math.round((scale * 100 + delta) / 10) * 10)));
   const sheetTops = () =>
     [...(container.current?.querySelectorAll<HTMLElement>(".pdf-page") ?? [])].map(
       (sheet) => sheet.offsetTop,
@@ -186,6 +201,7 @@ export function PreviewPane({
           <RefreshCw size={13} className={real && pdf.busy ? "animate-spin" : ""} />
           {real && pdf.busy ? t("LaTeX läuft …") : t("Kompilieren")}
         </button>
+        <CompileMenu {...settings} />
         <button
           className={`log-badge ${errors ? "error" : warnings ? "warning" : "ok"}`}
           aria-label={t("Protokoll: {0} Fehler, {1} Warnungen", errors, warnings)}
@@ -205,18 +221,30 @@ export function PreviewPane({
         <div className="preview-tools">
           <span className="page-count">{t("Seite {0}", String(page).padStart(2, "0"))}{" "}<span>{t("von {0}", String(pages).padStart(2, "0"))}</span>
           </span>
-          <div className="zoom-controls" role="group" aria-label={t("Zoom")}>
-            <button aria-label={t("Verkleinern")} onClick={() => step(-10)}>
-              <Minus size={12} />
-            </button>
-            <button aria-label={t("Zoom auf 100 %")} title="100 %" onClick={() => setZoom(100)}>
-              {Math.round(scale * 100)} %
-            </button>
-            <button aria-label={t("Vergrößern")} onClick={() => step(10)}>
-              <Plus size={12} />
-            </button>
-            <button className={zoom === "fit" ? "active" : ""} onClick={() => setZoom("fit")}>{t("Anpassen")}</button>
-          </div>
+          <ZoomMenu zoom={zoom} scale={scale} onZoom={setZoom} />
+          {real && (
+            <>
+              <button
+                className="icon-button"
+                aria-label={t("Präsentieren")}
+                title={t("Präsentieren")}
+                disabled={!pdf.data}
+                onClick={() => onTalk(true)}
+              >
+                <Screen size={13} />
+              </button>
+              {pdf.onDetach && (
+                <button
+                  className="icon-button detach-button"
+                  aria-label={t("PDF in eigenem Tab")}
+                  title={t("PDF in eigenem Tab")}
+                  onClick={pdf.onDetach}
+                >
+                  <ExternalLink size={13} />
+                </button>
+              )}
+            </>
+          )}
           <button
             className="download-button"
             aria-label={pdf.busy ? t("PDF wird erstellt …") : t("PDF herunterladen")}
@@ -352,7 +380,7 @@ export function PreviewPane({
               scale={scale}
               scroller={container}
               focus={pdf.focus}
-              onLoad={(count, width) => setPdfSize({ pages: count, width })}
+              onLoad={(count, width, height) => setPdfSize({ pages: count, width, height })}
               onPick={pdf.onPick}
             />
           ) : (
@@ -422,6 +450,16 @@ export function PreviewPane({
           </div>
         )}
       </div>
+      {talk && pdf.data && (
+        <Presentation
+          data={pdf.data}
+          page={real ? page : 1}
+          onClose={(last) => {
+            onTalk(false);
+            if (real) goToPage(last);
+          }}
+        />
+      )}
       <div className="preview-floating">
         <button aria-label={t("Vorschau neu laden")} onClick={onCompile}>
           <RotateCw size={15} />

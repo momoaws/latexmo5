@@ -2,6 +2,7 @@ import { showTooltip, type EditorView, type Tooltip } from "@codemirror/view";
 import { StateField, type EditorState, type Extension } from "@codemirror/state";
 import katex from "katex";
 import { scanLatexModes } from "codemirror-lang-latex";
+import { expandMacros, readMacros, type Macros } from "@/services/macros";
 import { mathColors, readPalette } from "@/services/latex-colors";
 
 /** A formula longer than this is not worked out on every movement of the cursor. */
@@ -52,6 +53,33 @@ export function formulaAt(
     : null;
 }
 
+/** The commands of the preamble read last; every formula of a document asks for the same ones. */
+let known: { preamble: string; macros: Macros; colors: Map<string, string> } | null = null;
+
+/** Draws a formula as the document's own commands and colours want it. False when it has errors. */
+export function drawFormula(
+  dom: HTMLElement,
+  formula: { code: string; display: boolean },
+  preamble: string,
+): boolean {
+  if (known?.preamble !== preamble)
+    known = { preamble, macros: readMacros(preamble), colors: readPalette(preamble).names };
+  try {
+    const code = expandMacros(formula.code, known.macros).text.replace(
+      /\\(?:nonumber|notag|ensuremath)(?![a-zA-Z])/g,
+      "",
+    );
+    katex.render(mathColors(code, known.colors), dom, {
+      displayMode: formula.display,
+      throwOnError: true,
+      trust: false,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type Shown = Tooltip & { code: string };
 
 function tooltip(state: EditorState, preamble: () => string, last?: Shown | null): Shown | null {
@@ -68,20 +96,7 @@ function tooltip(state: EditorState, preamble: () => string, last?: Shown | null
     create: (_view: EditorView) => {
       const dom = document.createElement("div");
       dom.className = "cm-math-preview";
-      try {
-        const code = found.code.replace(/\\(?:nonumber|notag)(?![a-zA-Z])/g, "");
-        const colored = code.includes("color")
-          ? mathColors(code, readPalette(preamble()).names)
-          : code;
-        katex.render(colored, dom, {
-          displayMode: found.display,
-          throwOnError: true,
-          trust: false,
-        });
-      } catch {
-        // Half-typed formulas are the normal case here; the last word on errors has the preview.
-        dom.hidden = true;
-      }
+      if (!drawFormula(dom, found, preamble())) dom.hidden = true; // half typed: the normal case here
       return { dom };
     },
   };

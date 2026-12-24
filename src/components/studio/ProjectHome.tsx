@@ -1,19 +1,53 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  Archive,
   FileText,
   FolderInput,
   LayoutTemplate,
   LoaderCircle,
   LogIn,
   Plus,
+  Pencil,
   Search,
+  Trash2,
+  X,
 } from "lucide-react";
 import { LegalLinks } from "@/components/Legal";
 import { locale, t } from "@/lib/i18n";
+import {
+  changeTag,
+  orderProjects,
+  useShelf,
+  type ProjectOrder,
+} from "@/services/project-shelf";
 import { ProjectMenu, type ProjectEntry } from "./ProjectMenu";
 
 /** From this many projects on, the list can be searched by name. */
 const SEARCH_FROM = 6;
+const ORDER_KEY = "latex-studio-project-order";
+const ORDERS: Record<ProjectOrder, string> = {
+  newest: "Zuletzt geändert zuerst",
+  oldest: "Am längsten unverändert zuerst",
+  name: "Name A bis Z",
+  "name-down": "Name Z bis A",
+};
+type Section = "all" | "own" | "shared" | "archive" | "trash";
+const SECTIONS: Record<Section, string> = {
+  all: "Alle",
+  own: "Eigene",
+  shared: "Geteilte",
+  archive: "Archiv",
+  trash: "Papierkorb",
+};
+
+function savedOrder(): ProjectOrder {
+  try {
+    const saved = localStorage.getItem(ORDER_KEY) ?? "";
+    return Object.hasOwn(ORDERS, saved) ? (saved as ProjectOrder) : "newest";
+  } catch {
+    return "newest";
+  }
+}
 
 function place(project: ProjectEntry): string {
   if (project.shared) return t("Mit dir geteilt");
@@ -38,7 +72,31 @@ export function ProjectHome(p: {
   const [filter, setFilter] = useState("");
   const searchable = p.projects.length >= SEARCH_FROM;
   const wanted = searchable ? filter.trim().toLowerCase() : "";
-  const shown = p.projects.filter((project) => project.title.toLowerCase().includes(wanted));
+  const shelf = useShelf();
+  const [section, setSection] = useState<Section>("all");
+  const [chosenTag, setTag] = useState("");
+  // The tag may have been removed in the meantime.
+  const tag = shelf.tags.includes(chosenTag) ? chosenTag : "";
+  const [renamingTag, setRenamingTag] = useState(false);
+  const [order, setOrder] = useState(savedOrder);
+  const placeOf = (project: ProjectEntry) => shelf.projects[project.shelfId]?.place;
+  const tagsOf = (project: ProjectEntry) => shelf.projects[project.shelfId]?.tags ?? [];
+  const inSection = (project: ProjectEntry, wantedSection: Section) => {
+    const where = placeOf(project);
+    if (wantedSection === "archive" || wantedSection === "trash") return where === wantedSection;
+    return !where && (wantedSection === "all" || project.shared === (wantedSection === "shared"));
+  };
+  const count = (which: Section) => p.projects.filter((project) => inSection(project, which)).length;
+  const ordered = useMemo(() => orderProjects(p.projects, order), [p.projects, order]);
+  const shown = ordered.filter(
+    (project) =>
+      inSection(project, section) &&
+      (!tag || tagsOf(project).includes(tag)) &&
+      project.title.toLowerCase().includes(wanted),
+  );
+  const sections = (Object.keys(SECTIONS) as Section[]).filter(
+    (which) => which === "all" || which === section || (which === "own" ? count("shared") > 0 : count(which) > 0),
+  );
   return (
     <main className="project-home" aria-busy={p.busy || p.loading}>
       <div className="project-home-inner">
@@ -71,6 +129,89 @@ export function ProjectHome(p: {
             />
           </label>
         )}
+        <div className="project-home-filters">
+          {sections.length > 1 && (
+            <div className="project-home-sections" role="group" aria-label={t("Projekte filtern")}>
+              {sections.map((which) => (
+                <button key={which} aria-pressed={section === which} onClick={() => setSection(which)}>
+                  {which === "archive" ? <Archive size={12} /> : which === "trash" ? <Trash2 size={12} /> : null}
+                  {t(SECTIONS[which])}
+                  <span>{count(which)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {shelf.tags.length > 0 && (
+            <div className="project-home-tags" role="group" aria-label={t("Schlagwörter")}>
+              {shelf.tags.map((name) =>
+                renamingTag && name === tag ? (
+                  <input
+                    key={name}
+                    className="field"
+                    autoFocus
+                    defaultValue={name}
+                    maxLength={40}
+                    aria-label={t("Name des Schlagworts")}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") event.currentTarget.value = name;
+                      if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
+                    }}
+                    onBlur={(event) => {
+                      setTag(changeTag(name, event.target.value));
+                      setRenamingTag(false);
+                    }}
+                  />
+                ) : (
+                  <button key={name} aria-pressed={tag === name} onClick={() => setTag(tag === name ? "" : name)}>
+                    {name}
+                  </button>
+                ),
+              )}
+              {tag && !renamingTag && (
+                <>
+                  <button
+                    className="icon-button"
+                    aria-label={t("Schlagwort {0} umbenennen", tag)}
+                    title={t("Schlagwort {0} umbenennen", tag)}
+                    onClick={() => setRenamingTag(true)}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label={t("Schlagwort {0} entfernen", tag)}
+                    title={t("Schlagwort {0} entfernen", tag)}
+                    onClick={() => changeTag(tag, null)}
+                  >
+                    <X size={12} />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {p.projects.length > 1 && (
+            <select
+              className="project-home-order"
+              aria-label={t("Reihenfolge")}
+              value={order}
+              onChange={(event) => {
+                const next = event.target.value as ProjectOrder;
+                setOrder(next);
+                try {
+                  localStorage.setItem(ORDER_KEY, next);
+                } catch {
+                  /* Without storage the order lasts until the page closes. */
+                }
+              }}
+            >
+              {Object.entries(ORDERS).map(([name, label]) => (
+                <option key={name} value={name}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
         <ul className="project-home-list">
           {shown.map((project) => (
             <li key={project.id}>
@@ -102,7 +243,12 @@ export function ProjectHome(p: {
                   onClick={project.onOpen}
                 >
                   <FileText size={17} />
-                  <strong>{project.title}</strong>
+                  <strong>
+                    {project.title}
+                    {tagsOf(project).map((name) => (
+                      <em key={name}>{name}</em>
+                    ))}
+                  </strong>
                   <span>{place(project)}</span>
                   <span>
                     {project.updatedAt
@@ -124,7 +270,19 @@ export function ProjectHome(p: {
           ))}
         </ul>
         {!shown.length && !p.loading && (
-          <p className="project-home-note">{t("Kein Projekt mit diesem Namen.")}</p>
+          <p className="project-home-note">{wanted
+              ? t("Kein Projekt mit diesem Namen.")
+              : section === "trash"
+                ? t("Der Papierkorb ist leer.")
+                : t("Hier liegt kein Projekt.")}</p>
+        )}
+        {shown.length > 0 && (section === "trash" || section === "archive") && (
+          <p className="project-home-note">
+            {section === "trash"
+              ? t("Diese Projekte sind noch gespeichert. Endgültig löschst du sie über die drei Punkte.")
+              : t("Archivierte Projekte bleiben erhalten und lassen sich wie gewohnt öffnen.")}{" "}
+            {t("Die Ordnung der Liste gilt in diesem Browser.")}
+          </p>
         )}
         {p.loading && (
           <p className="project-home-note" role="status">

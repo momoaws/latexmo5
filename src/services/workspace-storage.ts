@@ -27,7 +27,13 @@ export type SavedWorkspace = {
   /** The project's id in the list of local projects; null for a cloud project or a first one. */
   localId?: string | null;
 };
-export type SavedLayout = { dock: "bottom" | "right"; swapped: boolean; sidebar: boolean };
+export type SavedLayout = {
+  dock: "bottom" | "right";
+  swapped: boolean;
+  sidebar: boolean;
+  /** Text and preview side by side, or only one of them. */
+  view: "split" | "editor" | "pdf";
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -213,7 +219,7 @@ export async function clearBrowserData(): Promise<void> {
 }
 
 export function loadLayout(): SavedLayout {
-  const layout: SavedLayout = { dock: "bottom", swapped: false, sidebar: true };
+  const layout: SavedLayout = { dock: "bottom", swapped: false, sidebar: true, view: "split" };
   try {
     const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
     if (!raw) return layout;
@@ -223,6 +229,7 @@ export function loadLayout(): SavedLayout {
       dock: parsed["dock"] === "right" ? "right" : "bottom",
       swapped: Boolean(parsed["swapped"]),
       sidebar: parsed["sidebar"] !== false,
+      view: parsed["view"] === "editor" || parsed["view"] === "pdf" ? parsed["view"] : "split",
     };
   } catch {
     return layout;

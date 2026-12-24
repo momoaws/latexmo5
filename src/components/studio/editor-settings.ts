@@ -10,7 +10,31 @@ export type EditorSettings = {
   brackets: boolean;
   check: boolean;
   mathPreview: boolean;
+  /** Shows .tex files as a written page instead of their source. */
+  visual: boolean;
+  theme: EditorTheme;
+  font: EditorFont;
 };
+
+/** "studio" follows the app's own light and dark design. */
+export const EDITOR_THEMES = {
+  studio: "Wie die App",
+  github: "GitHub",
+  eclipse: "Eclipse",
+  solarized: "Solarized",
+  dracula: "Dracula",
+  monokai: "Monokai",
+  nord: "Nord",
+  tokyo: "Tokyo Night",
+} as const;
+export type EditorTheme = keyof typeof EDITOR_THEMES;
+export const EDITOR_FONTS = {
+  standard: { label: "Standard", family: "var(--font-code)" },
+  source: { label: "Source Code Pro", family: '"Source Code Pro", var(--font-code)' },
+  lucida: { label: "Lucida Console", family: '"Lucida Console", "Lucida Sans Typewriter", var(--font-code)' },
+  dyslexic: { label: "OpenDyslexic", family: '"OpenDyslexic Mono", "OpenDyslexic", var(--font-code)' },
+} as const;
+export type EditorFont = keyof typeof EDITOR_FONTS;
 export const FONT_SIZES = [11, 12, 13, 14, 16, 18, 20, 24];
 export const LINE_HEIGHTS: Record<EditorSettings["lineHeight"], number> = {
   compact: 1.5,
@@ -26,6 +50,9 @@ const DEFAULTS: EditorSettings = {
   brackets: true,
   check: true,
   mathPreview: true,
+  visual: false,
+  theme: "studio",
+  font: "standard",
 };
 const KEY = "latex-studio-editor";
 
@@ -38,7 +65,7 @@ export function readSettings(raw: string | null): EditorSettings {
   } catch {
     /* Damaged entry: the defaults apply. */
   }
-  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "mathPreview") =>
+  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "visual") =>
     typeof saved[name] === "boolean" ? saved[name] : DEFAULTS[name];
   return {
     fontSize: FONT_SIZES.find((size) => size === saved.fontSize) ?? DEFAULTS.fontSize,
@@ -50,6 +77,9 @@ export function readSettings(raw: string | null): EditorSettings {
     brackets: flag("brackets"),
     check: flag("check"),
     mathPreview: flag("mathPreview"),
+    visual: flag("visual"),
+    theme: Object.hasOwn(EDITOR_THEMES, String(saved.theme)) ? (saved.theme as EditorTheme) : "studio",
+    font: Object.hasOwn(EDITOR_FONTS, String(saved.font)) ? (saved.font as EditorFont) : "standard",
   };
 }
 
@@ -89,3 +119,6 @@ export function useEditorSettings(): EditorSettings {
     () => DEFAULTS,
   );
 }
+
+/** A file dragged from the project's file list carries its name under this type. */
+export const DRAGGED_FILE = "application/x-studio-file";
