@@ -144,6 +144,7 @@
 - [x] Eine einzelne Datei aus einer Version zurückholen, alte Version als ZIP laden.
 - [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung (nur in diesem Browser).
 - [x] Farbschemata und Schriften im Editor, Dateien und Bilder hineinziehen.
+- [x] Kompilieren und Herunterladen zeigen immer das echte PDF; der Entwurf nennt sich vereinfachte Vorschau.
 - [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
 - [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
 - [ ] Team-Chat: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0009_team_chat.sql`).
