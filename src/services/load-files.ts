@@ -1,10 +1,20 @@
 import { t } from "@/lib/i18n";
-import { MAX_IMAGE_BYTES, isImageFile, readImageFile, safeImageName } from "./assets";
+import {
+  MAX_IMAGE_BYTES,
+  isConvertedImage,
+  isImageFile,
+  readImageFile,
+  safeImageName,
+  toPng,
+} from "./assets";
 import { TEXT_FILE, readSource } from "./migrate";
 import { blankProject } from "./starter";
 
 /** Text is saved with every pause in typing, so it has to stay small. */
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+
+/** BMP files are not compressed; what counts is the size of the PNG they become. */
+const MAX_CONVERTED_BYTES = 100 * 1024 * 1024;
 
 /** A name that is still free: "kapitel.tex", then "kapitel-2.tex". */
 function freeName(wanted: string, existing: Record<string, string>): string {
@@ -27,8 +37,16 @@ export async function readProjectFiles(
   const added: Record<string, string> = {};
   const problems: string[] = [];
   const blank = blankProject();
-  for (const file of uploads) {
-    const image = isImageFile(file.name);
+  for (const upload of uploads) {
+    let file = upload;
+    if (isConvertedImage(upload.name) && upload.size <= MAX_CONVERTED_BYTES)
+      try {
+        file = await toPng(upload);
+      } catch {
+        problems.push(t("{0} konnte nicht gelesen werden.", upload.name));
+        continue;
+      }
+    const image = isImageFile(file.name) || isConvertedImage(file.name);
     if (!image && !TEXT_FILE.test(file.name)) {
       problems.push(t("{0}: Dieses Dateiformat wird nicht unterstützt.", file.name));
       continue;

@@ -1,6 +1,8 @@
 import { t } from "@/lib/i18n";
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "svg", "webp"] as const;
-export const IMAGE_ACCEPT = IMAGE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
+/** Formats browsers can read but LaTeX cannot print; an upload becomes a PNG. */
+export const CONVERTED_EXTENSIONS = ["bmp", "gif", "avif"] as const;
+export const IMAGE_ACCEPT = [...IMAGE_EXTENSIONS, ...CONVERTED_EXTENSIONS].map((ext) => `.${ext}`).join(",");
 /**
  * One image of a project. The PDF service was tested with 25 MB, and the cloud's file storage
  * (docs/datenbank/0007) refuses more.
@@ -82,6 +84,22 @@ export function readImageFile(file: File): Promise<string> {
     reader.onerror = () => reject(new Error(t("Bild konnte nicht gelesen werden.")));
     reader.readAsDataURL(file);
   });
+}
+
+export const isConvertedImage = (name: string): boolean =>
+  CONVERTED_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(`.${ext}`));
+
+/** The same picture as a PNG, pixel for pixel; of an animation, its first frame. */
+export async function toPng(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error(t("Bild konnte nicht verarbeitet werden."));
+  return new File([blob], file.name.replace(/\.[^.]+$/, ".png"), { type: "image/png" });
 }
 
 /** A file name that is safe inside \includegraphics{} and unique within the project. */
