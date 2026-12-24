@@ -3,6 +3,7 @@ import {
   Copy,
   Download,
   FileUp,
+  FolderInput,
   FolderOpen,
   LayoutList,
   LogOut,
@@ -56,6 +57,8 @@ export function ProjectMenu(p: {
   onRename: () => void;
   /** Opens the list of all projects; only offered beside the main title. */
   onProjects?: () => void;
+  /** Opens an existing project from the computer; only offered beside the main title. */
+  onImport?: () => void;
 }) {
   const { project } = p;
   const [confirm, setConfirm] = useState(false);
@@ -111,6 +114,12 @@ export function ProjectMenu(p: {
             <DropdownMenuItem onSelect={p.onProjects}>
               <LayoutList />
               {t("Projekt wechseln")}
+            </DropdownMenuItem>
+          )}
+          {p.onImport && (
+            <DropdownMenuItem onSelect={p.onImport}>
+              <FolderInput />
+              {t("Projekt importieren")}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

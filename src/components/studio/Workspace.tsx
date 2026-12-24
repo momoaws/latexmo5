@@ -1314,6 +1314,7 @@ export default function Workspace() {
       if (!(await local.release())) return;
       applyProject({ title: next.title, files: next.files, active: next.active, messages: [] });
       setImportChoices([]);
+      setAccountDialog(null);
       const notice = importNotice(next);
       if (notice) toast.warning(notice, { duration: 12_000 });
       else toast.success(t("Projekt importiert"));
@@ -1823,6 +1824,7 @@ export default function Workspace() {
       projects={projectEntries}
       projectsBusy={cloud.busy || local.busy || restoring}
       onNewProject={() => void (user ? cloud.create() : local.create())}
+      onImportProject={() => importInput.current?.click()}
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
@@ -2187,6 +2189,7 @@ export default function Workspace() {
         onSaveLocal={() => void cloud.saveCurrent()}
         onDismissOffer={cloud.dismissOffer}
         onOpenProject={(id) => void cloud.open(id).then(() => setAccountDialog(null))}
+        onImportProject={() => importInput.current?.click()}
         onCreateProject={() => void cloud.create().then(() => setAccountDialog(null))}
         onRenameProject={renameCloud}
         onDeleteProject={(id) => void deleteCloud(id)}

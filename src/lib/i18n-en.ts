@@ -1766,6 +1766,9 @@ export const en: Record<string, string> = {
   "KI & Datenschutz": "AI & privacy",
   "Geöffnet": "Open",
   "Aktionen für {0}": "Actions for {0}",
+  "Projekt importieren (ZIP oder LaTeX-Dateien)": "Import project (ZIP or LaTeX files)",
+  "Eine ZIP-Datei, zum Beispiel aus Overleaf oder Prism, oder einzelne LaTeX-Dateien. Der Import öffnet sich als eigenes Projekt.":
+    "A ZIP file, for example from Overleaf or Prism, or single LaTeX files. The import opens as a project of its own.",
   "Projektaktionen": "Project actions",
   "Öffnen": "Open",
   "Dateien laden": "Load files",

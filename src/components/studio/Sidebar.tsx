@@ -8,6 +8,7 @@ import {
   FileCode2,
   FileImage,
   Folder,
+  FolderInput,
   FolderOpen,
   MessageSquare,
   PanelLeftClose,
@@ -58,6 +59,8 @@ export function Sidebar(p: {
   projects: ProjectEntry[];
   projectsBusy: boolean;
   onNewProject: () => void;
+  /** Asks for a ZIP or loose files and opens them as a project of their own. */
+  onImportProject: () => void;
   onNewFile: () => void;
   onAddCitation: (item: LiteratureResult) => void;
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
@@ -246,6 +249,7 @@ export function Sidebar(p: {
               busy={p.projectsBusy}
               onRename={() => titleInput.current?.select()}
               onProjects={p.onProjects}
+              onImport={p.onImportProject}
             />
           )}
         </div>
@@ -303,6 +307,16 @@ export function Sidebar(p: {
         <button title={t("Meine Projekte")} onClick={p.onProjects}>
           {t("PERSÖNLICHER ARBEITSBEREICH")}
           <ChevronRight size={10} />
+        </button>
+        <span className="status-spacer" />
+        <button
+          className="icon-button"
+          aria-label={t("Projekt importieren")}
+          title={t("Projekt importieren (ZIP oder LaTeX-Dateien)")}
+          disabled={p.projectsBusy}
+          onClick={p.onImportProject}
+        >
+          <FolderInput size={14} />
         </button>
         <button
           className="icon-button"
