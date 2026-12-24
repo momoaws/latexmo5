@@ -147,6 +147,6 @@
 - [x] Kompilieren und Herunterladen zeigen immer das echte PDF; der Entwurf nennt sich vereinfachte Vorschau.
 - [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
 - [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
-- [ ] Team-Chat: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0009_team_chat.sql`).
+- [x] Team-Chat in Cloud-Projekten, live, mit Formeln und Links.
 - [ ] Freigabe per Link, Projekt übergeben (Datenbank).
 - [ ] Dropbox, Google Drive, Anmeldung mit Google oder ORCID (Entwicklerkonten nötig).
