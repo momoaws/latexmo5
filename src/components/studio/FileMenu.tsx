@@ -48,7 +48,7 @@ export function FileMenu(p: { name: string; actions: FileActions; onRename: () =
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="w-52"
+          className="w-60"
           onCloseAutoFocus={(event) => {
             // The text field takes the focus, not the three dots.
             if (!renaming.current) return;
