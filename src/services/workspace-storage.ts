@@ -45,7 +45,7 @@ export function loadWorkspace(): Partial<SavedWorkspace> | null {
     if (isRecord(savedFiles)) {
       const files: Record<string, string> = {};
       for (const [name, text] of Object.entries(savedFiles))
-        if (typeof text === "string") files[name] = text;
+        if (typeof text === "string") files[name] = isImageFile(name) ? text : text.replace(/\r\n?/g, "\n");
       if (Object.keys(files).length > 0) {
         result.files = { ...files, ...loadAssets() };
         const active = parsed["active"];

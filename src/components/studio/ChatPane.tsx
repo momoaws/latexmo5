@@ -1,5 +1,5 @@
 import { t } from "@/lib/i18n";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   ChevronDown,
@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { missingCitations } from "@/services/citations";
 import {
+  applyDiff,
   isApplied,
   parseAssistant,
   type Message,
@@ -47,6 +48,7 @@ export function DiffCard({
   onApply,
   onRevert,
   onCrossref,
+  onRetry,
 }: {
   diff: ProposedDiff;
   bib: string;
@@ -54,11 +56,22 @@ export function DiffCard({
   onApply: (diff: ProposedDiff) => boolean;
   onRevert: (diff: ProposedDiff) => boolean;
   onCrossref: (query: string) => void;
+  /** Asks the AI for the same change again; offered when this one does not fit the file. */
+  onRetry?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [discarded, setDiscarded] = useState(false);
   // Read from the file itself, so edits the assistant put in on its own show as applied too.
   const decision = isApplied(files, diff) ? "kept" : discarded ? "discarded" : "pending";
+  const problem = useMemo(() => {
+    if (decision !== "pending") return "";
+    try {
+      applyDiff(files, diff);
+      return "";
+    } catch (error) {
+      return error instanceof Error ? error.message : "";
+    }
+  }, [files, diff, decision]);
   const missing = missingCitations(diff.replacement, bib);
   return (
     <div className={`diff-card ${decision !== "pending" ? "diff-resolved" : ""}`}>
@@ -95,15 +108,23 @@ export function DiffCard({
         <button className="citation-alert" onClick={() => onCrossref(missing.join(" "))}>
           <ShieldAlert size={12} />{t("Quelle fehlt in .bib · In Crossref suchen")}</button>
       )}
+      {problem && <p className="inline-warning">{t("Nicht eingesetzt.")} {problem}</p>}
       <div className="diff-actions">
         {decision === "pending" ? (
           <>
-            <button
-              onClick={() => {
-                onApply(diff);
-              }}
-            >
-              <Check size={12} />{t("Übernehmen")}</button>
+            {!problem ? (
+              <button
+                onClick={() => {
+                  onApply(diff);
+                }}
+              >
+                <Check size={12} />{t("Übernehmen")}</button>
+            ) : (
+              onRetry && (
+                <button onClick={onRetry}>
+                  <Sparkles size={12} />{t("Mit aktuellem Text neu anfragen")}</button>
+              )
+            )}
             <button onClick={() => setDiscarded(true)}>
               <Undo2 size={12} />{t("Verwerfen")}</button>
           </>
@@ -138,7 +159,8 @@ export function ChatPane(p: {
   /** What the app adds to a message so that the AI understands it fully. */
   onBrief: (text: string, withImage: boolean) => Brief;
   onStop: () => void;
-  onApply: (d: ProposedDiff) => boolean;
+  /** `place` says which edit of which message it is. */
+  onApply: (d: ProposedDiff, place?: { message: number; edit: number }) => boolean;
   onRevert: (d: ProposedDiff) => boolean;
   onCrossref: (query: string) => void;
   onCollapse: () => void;
@@ -286,9 +308,18 @@ export function ChatPane(p: {
                     diff={d}
                     bib={bib}
                     files={p.files}
-                    onApply={p.onApply}
+                    onApply={(diff) => p.onApply(diff, { message: index, edit: i })}
                     onRevert={p.onRevert}
                     onCrossref={p.onCrossref}
+                    onRetry={() =>
+                      submit(
+                        t(
+                          "Deine Änderung „{0}“ an {1} passte nicht zum aktuellen Text. Bitte setze sie noch einmal um, auf Grundlage der Datei, wie sie jetzt ist.",
+                          d.title || d.reason || d.file,
+                          d.file,
+                        ),
+                      )
+                    }
                   />
                 ))}
                 {parsed.incomplete && !(p.busy && index === p.messages.length - 1) && (

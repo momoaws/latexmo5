@@ -43,7 +43,7 @@ import type { RemoteMarks } from "./collab-editor";
 import { locateComment, type Thread } from "@/services/comments";
 import { commentRequest } from "@/services/comment-ai";
 import { BRIEF_ROOM, briefFor, withBrief, type Brief } from "@/services/prompt-brief";
-import { LOCAL, type LiveDoc } from "@/services/live-doc";
+import { LOCAL, hunks as textHunks, normalizeText, type LiveDoc } from "@/services/live-doc";
 import type { Json } from "@/integrations/supabase/types";
 import { saveLiveMarker } from "@/services/live-store";
 import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
@@ -437,7 +437,11 @@ export default function Workspace() {
     ready: !restoring,
     read: () => projectRef.current,
     show: (project, id) => {
-      applyProject(project);
+      // Stored before imports were read with single line breaks.
+      const files = Object.fromEntries(
+        Object.entries(project.files).map(([name, text]) => [name, isImageFile(name) ? text : normalizeText(text)]),
+      );
+      applyProject({ ...project, files });
       setLocalId(id);
     },
     onStored: setLocalId,
@@ -668,6 +672,20 @@ export default function Workspace() {
   const view = filesBeside && mobileTab === "Dateien" ? "Editor & KI" : mobileTab;
   const editorVisible = !compact || view === "Editor & KI";
 
+  /**
+   * Puts a text set by the app into the open editor at once. Left to the next render, a keystroke
+   * in between would write the editor's old text back over the change.
+   */
+  const fillEditor = (text: string | undefined) => {
+    const view = editor.current;
+    if (text === undefined || !view?.dom.isConnected || editorFile.current !== active) return;
+    const changes = textHunks(view.state.doc.toString(), normalizeText(text));
+    if (changes.length)
+      view.dispatch({
+        changes: changes.map(({ from, to, replacement }) => ({ from, to, insert: replacement })),
+      });
+  };
+
   /** Every change that does not come from typing goes through here. False when it is not allowed. */
   const updateFiles = (next: Record<string, string>): boolean => {
     if (locked) {
@@ -704,6 +722,7 @@ export default function Workspace() {
       }
       filesRef.current = next;
       setFiles(next);
+      fillEditor(text[active]);
     }
     setDirty(true);
     return true;
@@ -738,6 +757,36 @@ export default function Workspace() {
       pendingJump.current = location;
       onFile(location.file);
     }
+  };
+
+  /** Shows a change that was just made, unless the visitor is writing in the editor right now. */
+  const [changed, setChanged] = useState<SourceLocation | null>(null);
+  useEffect(() => {
+    if (!changed) return;
+    setChanged(null);
+    if (shownRef.current[changed.file] === undefined || editor.current?.hasFocus) return;
+    const view = editor.current;
+    if (active === changed.file && view?.dom.isConnected) {
+      const { doc } = view.state;
+      const at = doc.line(Math.max(1, Math.min(changed.line, doc.lines))).from;
+      view.dispatch({
+        selection: { anchor: at },
+        effects: EditorView.scrollIntoView(at, { y: "center" }),
+      });
+    } else {
+      pendingJump.current = changed;
+      setActive(changed.file);
+    }
+    // Runs once per change, with the files and the editor of that render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changed]);
+  const showChange = (hunks: Hunk[]): string => {
+    // Packages added to the preamble are not what was asked for.
+    const first = hunks.find((hunk) => !hunk.after.every((line) => /^\s*(\\usepackage|$)/.test(line))) ?? hunks[0];
+    if (!first) return "";
+    const line = first.line + Math.max(0, first.after.findIndex((text) => text.trim()));
+    setChanged({ file: first.file, line });
+    return t("{0}: {1}, Zeile {2}", hunks.length === 1 ? t("1 Änderung eingesetzt") : t("{0} Änderungen eingesetzt", hunks.length), first.file, line);
   };
 
   const editorFile = useRef("");
@@ -852,10 +901,26 @@ export default function Workspace() {
     return true;
   };
 
-  const apply = (diff: ProposedDiff): boolean => {
+  const apply = (diff: ProposedDiff, place?: { message: number; edit: number }): boolean => {
     try {
-      if (!commit(applyDiff(working(), diff))) return false;
-      toast.success(t("Änderung übernommen"));
+      const before = working();
+      const next = applyDiff(before, diff);
+      if (!commit(next)) return false;
+      const hunks = hunksBetween(before, next);
+      // From now on the change is shown and undone like those that fitted right away.
+      if (place)
+        setMessages((all) =>
+          all.map((m, index) =>
+            index === place.message && m.failed
+              ? {
+                  ...m,
+                  changes: [...(m.changes ?? []), ...hunks],
+                  failed: m.failed.filter((edit) => edit !== place.edit),
+                }
+              : m,
+          ),
+        );
+      toast.success(showChange(hunks) || t("Änderung übernommen"));
       return true;
     } catch (error) {
       toast.error(
@@ -908,7 +973,7 @@ export default function Workspace() {
     // The change waits in the chat, but the image has to be there once it is accepted.
     if (image && plan.used && !placed && prefs.reviewFirst && now[image.name] === undefined && updateFiles(before))
       toast.success(t("{0} liegt jetzt bei deinen Dateien", image.name));
-    const done = plan.hunks.length === 1 ? t("1 Änderung eingesetzt") : t("{0} Änderungen eingesetzt", plan.hunks.length);
+    const done = placed ? showChange(plan.hunks) : "";
     if (plan.failed.length)
       toast.warning(
         t("{0}{1} von {2} Vorschlägen passten nicht zur Datei und stehen noch im Chat.", placed ? `${done}. ` : "", plan.failed.length, diffs.length),
@@ -1485,7 +1550,9 @@ export default function Workspace() {
       key={`${active}:${editorKey}`}
       file={active}
       content={shown[active] ?? ""}
-      onChange={(value) => updateFiles({ ...filesRef.current, [active]: value })}
+      onChange={(value) => {
+        if (filesRef.current[active] !== value) updateFiles({ ...filesRef.current, [active]: value });
+      }}
       live={
         editorDoc
           ? { doc: editorDoc, ...(draftDoc && live.doc ? { original: live.doc } : {}) }
@@ -1610,7 +1677,9 @@ export default function Workspace() {
       onAuto={(on) => setPrefs({ ...prefs, autoContext: on })}
       reviewFirst={prefs.reviewFirst}
       onReviewFirst={(on) => setPrefs({ ...prefs, reviewFirst: on })}
-      onSetHunks={setHunks}
+      onSetHunks={(list, applied) => {
+        if (setHunks(list, applied) && applied) showChange(list);
+      }}
       onJump={(file, line) => jumpTo({ file, line })}
       checking={checking}
       onAddSource={(check: CiteCheck) => {
