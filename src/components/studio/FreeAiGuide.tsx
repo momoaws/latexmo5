@@ -1,6 +1,7 @@
 import { t } from "@/lib/i18n";
 import { ExternalLink } from "lucide-react";
 import { FREE_START, PROVIDERS } from "@/services/ai";
+import { FREE_AI, type FreeAiState } from "@/services/free-ai";
 
 /** Leads someone without an API key to a free one of their own. */
 export function FreeAiGuide({ open }: { open: boolean }) {
@@ -33,5 +34,58 @@ export function FreeAiGuide({ open }: { open: boolean }) {
         )}
       </p>
     </details>
+  );
+}
+
+/** Switches the app's own free AI on and off; shown only while the owner offers it. */
+export function StudioAi({
+  free,
+  ownKey,
+  onSignIn,
+  onStart,
+}: {
+  free: FreeAiState;
+  ownKey: boolean;
+  onSignIn: () => void;
+  onStart: () => void;
+}) {
+  if (!free.on) return null;
+  return (
+    <section className="free-guide studio-ai" aria-label={t("Kostenlose KI ohne Schlüssel")}>
+      <strong>{t("Kostenlose KI ohne Schlüssel")}</strong>
+      <p>
+        {t(
+          "{0} Anfragen am Tag, solange das gemeinsame Tageskontingent aller Nutzer reicht. Deine Frage, markierter Text und der Kontext aus deinem Projekt gehen über unseren Server an {1} in den USA. {1} trainiert laut Vertrag nicht damit. Bilder liest sie nicht.",
+          free.limit,
+          FREE_AI.company,
+        )}
+      </p>
+      {free.active ? (
+        <>
+          <p role="status">
+            {ownKey
+              ? t("Eingeschaltet. Zurzeit antwortet dein eigener Schlüssel.")
+              : t("Eingeschaltet, heute noch {0} Anfragen.", free.left ?? free.limit)}
+          </p>
+          <button className="secondary-button" onClick={() => free.agree(false)}>
+            {t("Ausschalten")}
+          </button>
+        </>
+      ) : free.signedIn ? (
+        <button
+          className="primary-button"
+          onClick={() => {
+            free.agree(true);
+            onStart();
+          }}
+        >
+          {t("Ich bin mindestens 18 und einverstanden: einschalten")}
+        </button>
+      ) : (
+        <button className="primary-button" onClick={onSignIn}>
+          {t("Anmelden und kostenlos nutzen")}
+        </button>
+      )}
+    </section>
   );
 }

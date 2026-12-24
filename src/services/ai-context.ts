@@ -1,7 +1,8 @@
 import { parseBib, type BibEntry } from "./bibliography";
 import { citedKeys } from "./cite-guard";
 import { findMainFile } from "./migrate";
-import type { ProviderId } from "./ai";
+import type { AiSource } from "./ai";
+import { FREE_AI } from "./free-ai";
 
 /** One stretch of a source file, cut at headings so it can be sent on its own. */
 export type Section = { file: string; from: number; to: number; title: string; text: string };
@@ -31,7 +32,8 @@ export type ContextRequest = {
  * Characters of context per provider. Free plans of Groq and Cerebras refuse long requests. Groq
  * counts question and answer against 8,000 tokens a minute, and 24,000 characters used up nearly all.
  */
-export function contextBudget(provider: ProviderId): number {
+export function contextBudget(provider: AiSource): number {
+  if (provider === "studio") return FREE_AI.budget;
   if (provider === "groq") return 16_000;
   if (provider === "cerebras") return 24_000;
   if (provider === "gemini") return 160_000;

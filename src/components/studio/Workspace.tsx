@@ -56,6 +56,7 @@ import { currentLine, typeset, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
+import { useFreeAi } from "@/services/free-ai";
 import { useOnline } from "@/hooks/use-online";
 import { readableError } from "@/lib/readable-error";
 import { loadProject, type ProjectData } from "@/services/cloud";
@@ -89,7 +90,7 @@ import {
   type Message,
   type ProposedDiff,
 } from "@/services/gemini";
-import { PROVIDERS, askOnce, streamChat, streamWithContext } from "@/services/ai";
+import { PROVIDERS, companyOf, type AiSource, askOnce, streamChat, streamWithContext } from "@/services/ai";
 import { buildContext, contextBudget } from "@/services/ai-context";
 import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
 import {
@@ -289,9 +290,14 @@ export default function Workspace() {
   /** Counts opened projects, so a late result never lands in another one. */
   const opened = useRef(0);
   const [ai, setAi] = useState(loadAiConfig);
-  const provider = ai.provider;
-  const apiKey = ai.keys[provider] ?? "";
-  const model = ai.models[provider] ?? "";
+  const { user, ready: authReady } = useAuth();
+  const free = useFreeAi(user?.id ?? null);
+  const apiKey = ai.keys[ai.provider] ?? "";
+  const model = ai.models[ai.provider] ?? "";
+  const ownAi = Boolean(apiKey && model);
+  /** A key of one's own always goes first; the free AI steps in without one. */
+  const provider: AiSource = !ownAi && free.active ? "studio" : ai.provider;
+  const aiReady = ownAi || free.active;
   const [accountDialog, setAccountDialog] = useState<AccountDialog>(null);
   const [searchRequest, setSearchRequest] = useState(0);
   const [literatureQuery, setLiteratureQuery] = useState("");
@@ -314,7 +320,7 @@ export default function Workspace() {
 
   // Opens the connection to the AI provider ahead of the first question, which saves its setup time.
   useEffect(() => {
-    if (!apiKey || !provider) return;
+    if (!apiKey || provider === "studio") return;
     const link = document.createElement("link");
     link.rel = "preconnect";
     link.href = new URL(PROVIDERS[provider].base ?? "https://generativelanguage.googleapis.com").origin;
@@ -420,7 +426,6 @@ export default function Workspace() {
     },
     [build],
   );
-  const { user, ready: authReady } = useAuth();
   const online = useOnline();
   const projectData = useMemo(
     () => ({ title, files, active, messages }),
@@ -1209,7 +1214,7 @@ export default function Workspace() {
     typed = false,
   ): Promise<Proposal | null> => {
     if (busy || abort.current) return null;
-    if (!apiKey || !model) {
+    if (!aiReady) {
       setDialog("settings");
       return null;
     }
@@ -1386,7 +1391,7 @@ export default function Workspace() {
 
   /** Repairs every error of the real LaTeX run and checks the result until it is right. */
   const fixAll = () => {
-    if (!apiKey || !model) setDialog("settings");
+    if (!aiReady) setDialog("settings");
     else pdf.withConsent(() => void latest.current.runPdfCheck());
   };
 
@@ -1549,7 +1554,7 @@ export default function Workspace() {
 
   /** Lets the AI carry out a comment. Returns the changes it made, null when nothing was asked. */
   const solveComment = async (thread: Thread): Promise<ProposedDiff[] | null> => {
-    if (!apiKey || !model) {
+    if (!aiReady) {
       setCollabView(null);
       setDialog("settings");
       return null;
@@ -1708,7 +1713,7 @@ export default function Workspace() {
           : undefined
       }
       files={shown}
-      aiReady={Boolean(apiKey && model)}
+      aiReady={aiReady}
       onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
       onAiSettings={() => setDialog("settings")}
       onCite={citeSource}
@@ -1762,8 +1767,10 @@ export default function Workspace() {
       onRevert={revert}
       onCrossref={openLiterature}
       onCollapse={() => setChatOpen(false)}
-      apiReady={Boolean(apiKey && model)}
+      apiReady={aiReady}
       onSettings={() => setDialog("settings")}
+      freeOffer={free.on}
+      free={provider === "studio" ? free : null}
       selection={chatSelection}
       auto={autoContext}
       onAuto={(on) => setPrefs({ ...prefs, autoContext: on })}
@@ -2128,7 +2135,7 @@ export default function Workspace() {
           >
             <ShieldCheck size={13} />
             <span className="key-label">{t("API-Schlüssel")}</span>
-            <span className={apiKey ? "online-dot" : "offline-dot"} />
+            <span className={aiReady ? "online-dot" : "offline-dot"} />
           </button>
           {!home && (
             <button className="header-share" onClick={() => setDialog("share")}>{t("Exportieren")}<ArrowUpRight size={12} />
@@ -2238,6 +2245,11 @@ export default function Workspace() {
         files={shown}
         document={compiled}
         ai={ai}
+        free={free}
+        onSignIn={() => {
+          setDialog(null);
+          setAccountDialog("auth");
+        }}
         onConfig={(next) => {
           setAi(next);
           saveAiConfig(next);
@@ -2258,7 +2270,7 @@ export default function Workspace() {
         onExport={exportAs}
         onConference={(format) => {
           setDialog(null);
-          if (!apiKey) {
+          if (!aiReady) {
             setDialog("settings");
             toast.info(t("Trag einen API-Schlüssel ein, um einen Formatvorschlag zu erstellen."));
           } else
@@ -2425,8 +2437,8 @@ export default function Workspace() {
       <SketchDialog
         open={dialog === "sketch"}
         onClose={() => setDialog((current) => (current === "sketch" ? null : current))}
-        ready={Boolean(apiKey && model)}
-        company={PROVIDERS[provider].company}
+        ready={aiReady}
+        company={companyOf(provider)}
         onSettings={() => setDialog("settings")}
         onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
         onInsert={insertLatex}

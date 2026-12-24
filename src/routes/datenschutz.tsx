@@ -9,6 +9,7 @@ import {
   ANALYTICS_RECIPIENT,
   CLOUD_CONTRACT,
   CLOUD_RECIPIENT,
+  FREE_AI_RECIPIENT,
   GIT_RECIPIENTS,
   HOSTING_RECIPIENT,
   INVITE_RECIPIENT,
@@ -116,9 +117,11 @@ function PrivacyPage() {
 
       <section>
         <h2>{t("KI-Anfragen")}</h2>
-        <p>{t("Es gibt keine eingebaute KI. Fragen gehen direkt aus deinem Browser an den Anbieter, dessen Schlüssel du eingetragen hast, und dort gelten dessen Bedingungen. Übertragen werden deine Frage, markierter Text, der jüngste Gesprächsverlauf, angehängte Bilder, der Schlüssel dieses Anbieters und der Kontext aus deinem Projekt.")}</p>
+        <p>{t("Mit eigenem Schlüssel gehen Fragen direkt aus deinem Browser an dessen Anbieter, und dort gelten dessen Bedingungen. Übertragen werden deine Frage, markierter Text, der jüngste Gesprächsverlauf, angehängte Bilder, der Schlüssel dieses Anbieters und der Kontext aus deinem Projekt.")}</p>
         <p>{t("Der Kontext kann bei kurzen Arbeiten der gesamte Text sein. Bei langen sind es passende Abschnitte aus allen Kapiteln, dazu Gliederung, Labels und Literaturliste. Unter dem Chat siehst du, was mitgeht, und kannst es selbst auswählen.")}</p>
         <p>{t("Ist ein Schlüssel gespeichert, baut die App beim Öffnen schon eine leere Verbindung zu diesem Anbieter auf; Inhalte gehen erst mit deiner Frage hinaus.")}</p>
+        <p>{t("Wird die kostenlose KI angeboten und schaltest du sie ein, laufen Fragen ohne eigenen Schlüssel über den Server dieser App. Dort zählen wir nur, wie viele Anfragen dein Konto an einem Tag gestellt hat; die Texte werden nicht gespeichert.")}</p>
+        <Recipients list={[FREE_AI_RECIPIENT]} />
         <Recipients list={AI_RECIPIENTS} brief />
       </section>
 
@@ -184,6 +187,8 @@ function PrivacyPage() {
             <strong>{t("Hinweise, wer gerade mitarbeitet:")}</strong>{" "}{t("etwa drei Tage.")}</li>
           <li>
             <strong>{t("Protokolle der Datenbank und der Anmeldung:")}</strong>{" "}{t("für uns einen Tag einsehbar.")}</li>
+          <li>
+            <strong>{t("Anzahl deiner kostenlosen KI-Anfragen:")}</strong>{" "}{t("je Tag, höchstens etwa 40 Tage nach dem Tag; mit dem Konto wird sie sofort gelöscht.")}</li>
           <li>
             <strong>{t("Daten in deinem Browser:")}</strong>{" "}{t("bis du sie dort löschst.")}</li>
         </ul>

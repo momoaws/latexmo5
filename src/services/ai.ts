@@ -10,9 +10,13 @@ import {
   type ImageInput,
   type Message,
 } from "./gemini";
+import { FREE_AI, askFree, explainFree } from "./free-ai";
 import { FREE_MODELS, busy, explain, freeModel, minuteLimit } from "./openrouter";
 
 export type ProviderId = "gemini" | "groq" | "cerebras" | "openrouter" | "mistral" | "deepseek";
+
+/** Who answers: a provider with the visitor's key, or the app's own free AI. */
+export type AiSource = ProviderId | "studio";
 
 type Provider = {
   label: string;
@@ -92,6 +96,9 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
   },
 };
 
+export const companyOf = (source: AiSource): string =>
+  source === "studio" ? FREE_AI.company : PROVIDERS[source].company;
+
 export const isProvider = (value: unknown): value is ProviderId =>
   typeof value === "string" && value in PROVIDERS;
 
@@ -154,7 +161,7 @@ export async function fetchModels(provider: ProviderId, apiKey: string): Promise
 }
 
 export type ChatOptions = {
-  provider: ProviderId;
+  provider: AiSource;
   apiKey: string;
   model: string;
   mode: string;
@@ -213,16 +220,14 @@ function pause(seconds: number, signal: AbortSignal): Promise<void> {
 
 /** Streams an answer from the chosen provider; `onToken` always receives the whole text so far. */
 export async function streamChat(options: ChatOptions): Promise<void> {
-  const provider = PROVIDERS[options.provider];
+  const provider: Pick<Provider, "label" | "base" | "vision"> =
+    options.provider === "studio" ? { label: FREE_AI.label, base: "studio" } : PROVIDERS[options.provider];
   if (!provider.base) return streamGemini(options);
 
   const recent = options.messages.slice(-8);
   const ask = (model: string) => {
     const known = options.provider === "openrouter" ? freeModel(model) : undefined;
-    return fetch(`${provider.base}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.apiKey}` },
-      body: JSON.stringify({
+    const body = {
         model,
         stream: true,
         max_tokens: known ? OPENROUTER_TOKENS : (options.maxTokens ?? 2048),
@@ -247,7 +252,12 @@ export async function streamChat(options: ChatOptions): Promise<void> {
                 : message.content,
           })),
         ],
-      }),
+    };
+    if (options.provider === "studio") return askFree(body, Boolean(options.image), options.signal);
+    return fetch(`${provider.base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.apiKey}` },
+      body: JSON.stringify(body),
       signal: options.signal,
     });
   };
@@ -268,7 +278,8 @@ export async function streamChat(options: ChatOptions): Promise<void> {
       model = provider.vision;
     else {
       const seconds = error.status === 429 && !tooLong(error) ? retrySeconds(retryAfter, error.detail) : null;
-      if (seconds === null || seconds > MAX_WAIT || waits >= MAX_WAITS) throw error;
+      if (seconds === null || seconds > MAX_WAIT || waits >= MAX_WAITS)
+        throw options.provider === "studio" ? explainFree(error.status, error.detail) : error;
       waits++;
       const wait = Math.ceil(seconds) + 1;
       options.onWait?.(wait);
