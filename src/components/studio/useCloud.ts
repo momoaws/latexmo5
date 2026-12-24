@@ -729,7 +729,7 @@ export function useCloud(options: {
         // Disconnected first, so the deletion is not reported as a project that disappeared.
         link(null);
         try {
-          await deleteAccount();
+          await deleteAccount(current.id);
         } catch (error) {
           if (id) {
             link(id, before.version, true);

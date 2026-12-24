@@ -356,7 +356,7 @@ export function StudioDialogs(p: {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <p className="field-hint">{t("Unterstützt .tex und .bib. Ordner mit / anlegen.")}</p>
+            <p className="field-hint">{t("Zum Beispiel .tex, .bib, .sty, .cls oder .csv; ohne Endung wird es eine .tex-Datei. Ordner mit / anlegen.")}</p>
             <button className="primary-button full-width" disabled={!name.trim()}>
               <FilePlus2 size={14} />{t("Datei erstellen")}</button>
           </form>

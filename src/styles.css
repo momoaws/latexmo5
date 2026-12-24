@@ -546,6 +546,22 @@ button:not([class]) {
 .tree-folder {
   gap: 6px;
 }
+.tree-file-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.tree-file-row > .tree-file {
+  flex: 1;
+  min-width: 0;
+}
+.tree-file-row > .icon-button {
+  flex-shrink: 0;
+}
+.tree-rename {
+  width: 100%;
+  min-height: 29px;
+}
 .tree-file.nested {
   padding-left: 33px;
 }
@@ -2294,6 +2310,7 @@ button:not([class]) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tree-file-row .icon-button,
 .tree-image .icon-button {
   width: 22px;
   height: 22px;

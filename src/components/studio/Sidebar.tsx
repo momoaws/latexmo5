@@ -7,6 +7,7 @@ import {
   ChevronRight,
   FileCode2,
   FileImage,
+  FileUp,
   Folder,
   FolderInput,
   FolderOpen,
@@ -18,9 +19,7 @@ import {
   ArrowUpRight,
   LoaderCircle,
   CornerDownRight,
-  ImagePlus,
   CornerDownLeft,
-  Trash2,
   Sparkles,
 } from "lucide-react";
 import { IMAGE_ACCEPT, isImageFile, isPrintOnlyFigure } from "@/services/assets";
@@ -35,7 +34,8 @@ import type { Message } from "@/services/gemini";
 import { searchFiles } from "@/services/search";
 import { readableError } from "@/lib/readable-error";
 import { StudioLogo } from "@/components/StudioLogo";
-import { ProjectMenu, type ProjectEntry } from "./ProjectMenu";
+import { FileMenu, FileNameField, type FileActions } from "./FileMenu";
+import { PROJECT_FILES, ProjectMenu, type ProjectEntry } from "./ProjectMenu";
 import { LibraryPanel } from "./LibraryPanel";
 import type { LibrarySync } from "./useLibrarySync";
 export function Sidebar(p: {
@@ -65,9 +65,10 @@ export function Sidebar(p: {
   onAddCitation: (item: LiteratureResult) => void;
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
   onImportBib: (bibtex: string) => { added: number; skipped: number };
-  onUploadImages: (files: File[]) => void;
+  /** Adds sources and figures from the computer to the open project. */
+  onUpload: (files: File[]) => void;
   onInsertImage: (name: string) => void;
-  onDeleteImage: (name: string) => void;
+  fileActions: FileActions;
   messages: Message[];
   literatureQuery: string;
   /** Counts the requests (shortcut) to search in all files. */
@@ -98,7 +99,9 @@ export function Sidebar(p: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const openProject = p.projects.find((project) => project.open);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const [renamingFile, setRenamingFile] = useState<string | null>(null);
   const matches = (name: string) =>
     !searchOpen || name.toLowerCase().includes(filter.trim().toLowerCase());
   const sources = Object.keys(p.files).filter((name) => !isImageFile(name));
@@ -130,21 +133,34 @@ export function Sidebar(p: {
         <Sparkles size={10} />
       </span>
     );
+  const nameField = (name: string) => (
+    <FileNameField
+      key={name}
+      name={name}
+      onRename={(next) => p.fileActions.rename(name, next)}
+      onClose={() => setRenamingFile(null)}
+    />
+  );
+  const sourceRow = (name: string, nested: boolean) =>
+    renamingFile === name ? (
+      nameField(name)
+    ) : (
+      <div className={`tree-file-row ${p.active === name ? "active" : ""}`} key={name}>
+        <button
+          onClick={() => p.onFile(name)}
+          title={name}
+          className={`tree-file ${nested ? "nested" : ""} ${p.active === name ? "active" : ""}`}
+        >
+          <FileCode2 size={14} />
+          <span>{nested ? name.split("/").pop() : name}</span>
+          {aiMark(name)}
+        </button>
+        <FileMenu name={name} actions={p.fileActions} onRename={() => setRenamingFile(name)} />
+      </div>
+    );
   const fileTree = (
     <div className="file-tree">
-      {sources
-        .filter((f) => !f.includes("/") && matches(f))
-        .map((name) => (
-          <button
-            key={name}
-            onClick={() => p.onFile(name)}
-            className={`tree-file ${p.active === name ? "active" : ""}`}
-          >
-            <FileCode2 size={14} />
-            <span>{name}</span>
-            {aiMark(name)}
-          </button>
-        ))}
+      {sources.filter((f) => !f.includes("/") && matches(f)).map((name) => sourceRow(name, false))}
       {folders.map((folder) => {
         const inside = sources.filter(
           (f) => f.slice(0, Math.max(0, f.lastIndexOf("/"))) === folder && matches(f),
@@ -166,43 +182,29 @@ export function Sidebar(p: {
               <Folder size={14} />
               {folder}
             </button>
-            {open &&
-              inside.map((name) => (
-                <button
-                  key={name}
-                  className={`tree-file nested ${p.active === name ? "active" : ""}`}
-                  onClick={() => p.onFile(name)}
-                >
-                  <FileCode2 size={14} />
-                  <span>{name.split("/").pop()}</span>
-                  {aiMark(name)}
-                </button>
-              ))}
+            {open && inside.map((name) => sourceRow(name, true))}
           </Fragment>
         );
       })}
-      {images.filter(matches).map((name) => (
-        <div className="tree-image" key={name}>
-          {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
-          <span title={name}>{name.split("/").pop()}</span>
-          <button
-            className="icon-button"
-            aria-label={t("{0} in Editor einfügen", name)}
-            title={t("In Editor einfügen")}
-            onClick={() => p.onInsertImage(name)}
-          >
-            <CornerDownLeft size={13} />
-          </button>
-          <button
-            className="icon-button"
-            aria-label={t("{0} löschen", name)}
-            title={t("Bild löschen")}
-            onClick={() => p.onDeleteImage(name)}
-          >
-            <Trash2 size={12} />
-          </button>
-        </div>
-      ))}
+      {images.filter(matches).map((name) =>
+        renamingFile === name ? (
+          nameField(name)
+        ) : (
+          <div className="tree-image" key={name}>
+            {isPrintOnlyFigure(name) ? null : <img src={p.files[name]} alt="" />}
+            <span title={name}>{name.split("/").pop()}</span>
+            <button
+              className="icon-button"
+              aria-label={t("{0} in Editor einfügen", name)}
+              title={t("In Editor einfügen")}
+              onClick={() => p.onInsertImage(name)}
+            >
+              <CornerDownLeft size={13} />
+            </button>
+            <FileMenu name={name} actions={p.fileActions} onRename={() => setRenamingFile(name)} />
+          </div>
+        ),
+      )}
       {images.length === 0 && !filter && (
         <button
           className="tree-placeholder"
@@ -280,12 +282,25 @@ export function Sidebar(p: {
           </button>
           <button
             className="icon-button"
-            aria-label={t("Bild hochladen")}
-            title={t("Bild hochladen (PNG, JPG, SVG, WebP)")}
-            onClick={() => imageInput.current?.click()}
+            aria-label={t("Dateien hochladen")}
+            title={t("Dateien hochladen (LaTeX, Literatur, Daten, Bilder)")}
+            onClick={() => uploadInput.current?.click()}
           >
-            <ImagePlus size={14} />
+            <FileUp size={14} />
           </button>
+          <input
+            ref={uploadInput}
+            type="file"
+            accept={PROJECT_FILES}
+            multiple
+            className="hidden"
+            aria-label={t("Dateien für das offene Projekt auswählen")}
+            onChange={(e) => {
+              const list = [...(e.target.files ?? [])];
+              e.target.value = "";
+              if (list.length) p.onUpload(list);
+            }}
+          />
           <input
             ref={imageInput}
             type="file"
@@ -294,8 +309,9 @@ export function Sidebar(p: {
             className="hidden"
             aria-label={t("Bilddateien auswählen")}
             onChange={(e) => {
-              p.onUploadImages([...(e.target.files ?? [])]);
+              const list = [...(e.target.files ?? [])];
               e.target.value = "";
+              if (list.length) p.onUpload(list);
             }}
           />
           <button className="icon-button" aria-label={t("Neue Datei")} onClick={p.onNewFile}>

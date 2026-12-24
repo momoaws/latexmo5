@@ -1,5 +1,6 @@
 import { isImageFile } from "./assets";
 import type { ProjectData } from "./cloud";
+import { findMainFile } from "./migrate";
 
 /** Marks in a cloud link's dirty list that are not file names. */
 export const TITLE_PART = "#title";
@@ -102,9 +103,7 @@ export function mergeProject(
   const active =
     mergedFiles[local.active] !== undefined
       ? local.active
-      : mergedFiles["main.tex"] !== undefined
-        ? "main.tex"
-        : (Object.keys(mergedFiles)[0] ?? "main.tex");
+      : findMainFile(mergedFiles);
 
   return {
     merged: { title, files: mergedFiles, active, messages },

@@ -375,6 +375,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      move_file_comments: {
+        Args: { p_from: string; p_project: string; p_to: string }
+        Returns: undefined
+      }
       owned_project_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       project_role: { Args: { p_project: string }; Returns: string }
       pull_project_doc: {

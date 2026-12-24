@@ -177,7 +177,7 @@ function PrivacyPage() {
         <h2>{t("Wie lange Daten bleiben")}</h2>
         <ul className="legal-list">
           <li>
-            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt.")}</li>
+            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
           <li>
             <strong>{t("Einladungen:")}</strong>{" "}{t("bis die Person entfernt, das Projekt oder das Konto gelöscht wird. Der Nachweis einer versandten Einladungs-E-Mail bleibt bis zur Löschung eines der beiden Konten.")}</li>
           <li>

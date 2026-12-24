@@ -7,9 +7,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.fn();
 const signInWithPassword = vi.fn();
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { rpc, auth: { signInWithPassword } },
-}));
+const removeImages = vi.fn();
+vi.mock("@/integrations/supabase/client", () => {
+  const projects = [
+    { id: "own", user_id: "u1" },
+    { id: "shared", user_id: "u2" },
+  ];
+  const query = {
+    select: () => query,
+    order: () => query,
+    then: (done: (value: unknown) => unknown) => done({ data: projects, error: null }),
+  };
+  let held = ["bild"];
+  const bucket = {
+    list: async () => ({ data: held.map((name) => ({ name })), error: null }),
+    remove: async (paths: string[]) => {
+      removeImages(paths);
+      held = [];
+      return { data: paths, error: null };
+    },
+  };
+  return {
+    supabase: {
+      rpc,
+      auth: { signInWithPassword },
+      from: () => query,
+      storage: { from: () => bucket },
+    },
+  };
+});
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
@@ -133,11 +159,13 @@ describe("deleting the account", () => {
   it("explains a wrong password and reports a failed deletion", async () => {
     signInWithPassword.mockResolvedValue({ error: { message: "Invalid login credentials" } });
     await expect(confirmPassword("a@b.de", "x")).rejects.toThrow("Das Passwort ist falsch.");
-    await deleteAccount();
+    await deleteAccount("u1");
     expect(rpc).toHaveBeenCalledWith("delete_my_account");
+    // Only the images of the person's own projects go along.
+    expect(removeImages.mock.calls).toEqual([[["own/bild"]]]);
     rpc.mockResolvedValue({ error: { message: "Password needed" } });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    await expect(deleteAccount()).rejects.toThrow(/Konto löschen fehlgeschlagen/);
+    await expect(deleteAccount("u1")).rejects.toThrow(/Konto löschen fehlgeschlagen/);
   });
 
   it("clears only this app's data from the browser", async () => {
