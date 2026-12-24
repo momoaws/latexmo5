@@ -5126,3 +5126,13 @@ dl.paper-list dd {
   border-radius: 2px;
   vertical-align: -1px;
 }
+.studio-ai {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.free-left {
+  margin: 0 0 6px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}

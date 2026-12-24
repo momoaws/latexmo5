@@ -1,4 +1,5 @@
 import { PROVIDERS, PROVIDER_IDS, type ProviderId } from "./ai";
+import { FREE_AI } from "./free-ai";
 import { PDF_SERVICE } from "./pdf";
 
 /**
@@ -60,6 +61,17 @@ export const AI_RECIPIENTS: Recipient[] = PROVIDER_IDS.map((id) => ({
   what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf, der Kontext aus deinem Projekt, angehängte Bilder und dein API-Schlüssel",
   ...AI[id],
 }));
+
+/** Worded to hold before and after the owner turns it on (see supabase/functions/free-ai). */
+export const FREE_AI_RECIPIENT: Recipient = {
+  name: `${FREE_AI.company} (kostenlose KI)`,
+  hosts: ["api.groq.com"],
+  when: "Wenn die kostenlose KI angeboten wird, du sie eingeschaltet hast und eine Frage ohne eigenen Schlüssel stellst",
+  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf und der Kontext aus deinem Projekt. Nicht dabei sind Name und E-Mail-Adresse deines Kontos und Bilder",
+  place: { kind: "outside", label: "USA" },
+  note: "Die Anfrage läuft über den Server dieser App bei Supabase, der den Text nur weiterreicht und nicht speichert. Groq nutzt Anfragen laut Vertrag nicht zum Training und speichert sie im Normalfall nicht. Bei Störungen oder Missbrauchsverdacht bleiben Protokolle bis zu 30 Tage in den USA. Das Angebot gilt erst ab 18 Jahren.",
+  source: "https://console.groq.com/docs/your-data",
+};
 
 /** True once the real PDF is typeset in the EU: then the page leads with it. */
 export const PDF_IN_EU = PDF_SERVICE.location === "eu";
@@ -203,6 +215,7 @@ export const RECIPIENTS: Recipient[] = [
   CLOUD_RECIPIENT,
   INVITE_RECIPIENT,
   PDF_RECIPIENT,
+  FREE_AI_RECIPIENT,
   ...AI_RECIPIENTS,
   ...LITERATURE_RECIPIENTS,
   ...GIT_RECIPIENTS,

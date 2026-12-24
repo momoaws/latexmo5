@@ -41,7 +41,8 @@ import { readableError } from "@/lib/readable-error";
 import type { AiConfig } from "@/services/workspace-storage";
 import { scanCitations, verifyDoi } from "@/services/citations";
 import { BibliographyCheck } from "./BibliographyCheck";
-import { FreeAiGuide } from "./FreeAiGuide";
+import { FreeAiGuide, StudioAi } from "./FreeAiGuide";
+import type { FreeAiState } from "@/services/free-ai";
 import { ExportPanel, type ExportFormat } from "./ExportPanel";
 import { TEMPLATES, TEMPLATE_GROUPS, type Template } from "@/services/templates";
 import type { CompiledDocument } from "@/services/compiler";
@@ -51,6 +52,8 @@ export function StudioDialogs(p: {
   files: Record<string, string>;
   document: CompiledDocument;
   ai: AiConfig;
+  free: FreeAiState;
+  onSignIn: () => void;
   onConfig: (config: AiConfig) => void;
   onNewFile: (name: string) => void;
   onExport: (format: ExportFormat) => Promise<void>;
@@ -178,6 +181,12 @@ export function StudioDialogs(p: {
         </DialogHeader>
         {p.dialog === "settings" && (
           <>
+            <StudioAi
+              free={p.free}
+              ownKey={Boolean(p.ai.keys[p.ai.provider] && p.ai.models[p.ai.provider])}
+              onSignIn={p.onSignIn}
+              onStart={p.onClose}
+            />
             <div className="auth-tabs provider-tabs" role="tablist" aria-label={t("KI-Anbieter")}>
               {PROVIDER_IDS.map((id) => (
                 <button
@@ -199,7 +208,7 @@ export function StudioDialogs(p: {
               )}
             </p>
             {provider === FREE_START ? (
-              <FreeAiGuide open={!Object.values(p.ai.keys).some(Boolean)} />
+              <FreeAiGuide open={!p.free.on && !Object.values(p.ai.keys).some(Boolean)} />
             ) : (
               <button className="text-button" onClick={() => choose(FREE_START)}>{t("Noch kein Zugang? Kostenlos starten mit {0}", PROVIDERS[FREE_START].label)}</button>
             )}

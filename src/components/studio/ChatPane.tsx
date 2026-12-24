@@ -165,6 +165,10 @@ export function ChatPane(p: {
   onCrossref: (query: string) => void;
   onCollapse: () => void;
   apiReady: boolean;
+  /** The app offers a free AI that needs no key. */
+  freeOffer: boolean;
+  /** Set while the app's free AI answers. */
+  free: { limit: number; left: number | null } | null;
   onSettings: () => void;
   selection: string;
   /** Sections the assistant picks by itself; null while the visitor picks files. */
@@ -236,7 +240,11 @@ export function ChatPane(p: {
             <p className="welcome-secondary">{t("Ich unterstütze dich bei Argumentation, Methodik und LaTeX — vom ersten Gedanken bis zum fertigen Paper.")}</p>
             {!p.apiReady && (
               <div className="ai-start">
-                <p>{t("Die KI läuft mit deinem eigenen Zugang. Einen kostenlosen hast du in drei Schritten.")}</p>
+                <p>
+                  {p.freeOffer
+                    ? t("Du kannst die KI jeden Tag ein paar Mal kostenlos benutzen, ohne eigenen Schlüssel.")
+                    : t("Die KI läuft mit deinem eigenen Zugang. Einen kostenlosen hast du in drei Schritten.")}
+                </p>
                 <button className="primary-button" onClick={p.onSettings}>{t("KI kostenlos einrichten")}</button>
               </div>
             )}
@@ -352,6 +360,12 @@ export function ChatPane(p: {
         {p.check && <PdfCheckProgress check={p.check} onStop={p.onStop} />}
       </div>
       <div className="chat-composer-area">
+        {p.free && (
+          <p className="free-left" role="status">
+            {t("Kostenlose KI: noch {0} von {1} Anfragen heute.", p.free.left ?? p.free.limit, p.free.limit)}{" "}
+            <button className="text-button" onClick={p.onSettings}>{t("Eigenen Schlüssel eintragen")}</button>
+          </p>
+        )}
         <div className="context-row">
           <span>{t("Kontext")}</span>
           <button

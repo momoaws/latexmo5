@@ -36,7 +36,7 @@
 
 ## Boundaries
 
-- AI answers only with the visitor's own provider key; there is no built-in AI. The leftover `ai_usage` table and `claim_ai_request` function do not exist in the current Supabase project; only the former Lovable Cloud database still has them (and the drizzle history, which stays unchanged).
+- AI answers with the visitor's own provider key. The free AI without a key (`supabase/functions/free-ai`, Groq) is built but off until its table is created, the function is deployed and `FREE_AI_KEY` is set. The leftover `ai_usage` table and `claim_ai_request` function do not exist in the current Supabase project; only the former Lovable Cloud database still has them (and the drizzle history, which stays unchanged).
 - Invitations are not emailed by the app: the owner copies the invitation text or opens it in their own mail program until a sender domain is configured. Live collaboration still needs validation with two accounts.
 - New accounts confirm their email before they are signed in. Password reset is implemented but depends on the deployed Supabase email configuration.
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.

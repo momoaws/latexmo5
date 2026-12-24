@@ -118,7 +118,7 @@ export const COPY: Record<Language, Copy> = {
         ["Cloud", "Nur mit Konto. Die Datenbank steht in Irland."],
         [
           "KI",
-          "Nur wenn du fragst. Du trägst den Schlüssel eines Anbieters ein, und deine Anfrage geht vom Browser direkt dorthin.",
+          "Nur wenn du fragst. Mit deinem eigenen Schlüssel geht die Anfrage vom Browser direkt an dessen Anbieter.",
         ],
         [
           "Echtes PDF",
@@ -216,7 +216,7 @@ export const COPY: Record<Language, Copy> = {
         ["Cloud", "Only with an account. The database is in Ireland."],
         [
           "AI",
-          "Only when you ask. You enter a key from a provider, and your request goes from the browser straight to them.",
+          "Only when you ask. With your own key, the request goes from the browser straight to its provider.",
         ],
         [
           "Real PDF",
