@@ -515,7 +515,7 @@ export function EditorPane(p: EditorProps) {
               <DropdownMenuItem onSelect={() => p.onTool("git")}>
                 <GitBranch />{t("Mit GitHub oder GitLab abgleichen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("export")}>
-                <Download />{t("Exportieren: Abgabe, arXiv, Word")}</DropdownMenuItem>
+                <Download />{t("Exportieren: PDF, Abgabe, arXiv, Word")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

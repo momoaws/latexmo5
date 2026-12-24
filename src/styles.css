@@ -2386,19 +2386,39 @@ button.tree-placeholder:hover {
     display: none;
   }
 }
-@container (max-width: 480px) {
-  .preview-tools .download-button span {
+.download-button .short-label {
+  display: none;
+}
+/* The button keeps a word, except on the narrowest phones: a bare icon is easily missed. */
+@container (max-width: 520px) {
+  .preview-tools .download-button .long-label {
+    display: none;
+  }
+  .preview-tools .download-button .short-label {
+    display: inline;
+  }
+}
+@container (max-width: 440px) {
+  .preview-tools .zoom-controls button:nth-child(2) {
     display: none;
   }
 }
 @container (max-width: 385px) {
   .preview-toolbar .compile-button svg,
-  .preview-tools .zoom-controls button:nth-child(2) {
+  .preview-tools .download-button svg {
     display: none;
   }
   .preview-tools .zoom-controls button {
     min-width: 20px;
     padding: 0 4px;
+  }
+}
+@container (max-width: 350px) {
+  .preview-tools .download-button svg {
+    display: block;
+  }
+  .preview-tools .download-button .short-label {
+    display: none;
   }
 }
 .log-badge {
@@ -2727,7 +2747,6 @@ dl.paper-list dd {
   vertical-align: super;
 }
 @media (max-width: 1250px) {
-  .download-button span,
   .sync-button span {
     display: none;
   }
@@ -3546,6 +3565,12 @@ dl.paper-list dd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+/* Stays in sight while the formats scroll. */
+.export-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
 }
 .export-check {
   margin: 10px 0;

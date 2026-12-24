@@ -333,7 +333,7 @@ export const en: Record<string, string> = {
   "Zitations-Firewall": "Citation firewall",
   "Konferenz-Konverter": "Conference converter",
   "Vorlagen für Hochschule und Verlag": "University and publisher templates",
-  "Exportieren: Abgabe, arXiv, Word": "Export: submission, arXiv, Word",
+  "Exportieren: PDF, Abgabe, arXiv, Word": "Export: PDF, submission, arXiv, Word",
   "Kommentar umschalten (⌘/ · Strg+/)": "Toggle comment (⌘/ · Ctrl+/)",
   "In Vorschau zeigen": "Show in preview",
   "Cursor-Position in der Vorschau zeigen": "Show the cursor position in the preview",
@@ -590,8 +590,8 @@ export const en: Record<string, string> = {
     "No supported models found. Enter your own model ID.",
   "Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext.":
     "Enter the API key of your AI provider. It stays in this browser, and you stay in control of the context.",
-  "Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.":
-    "For submission, for arXiv, for Word or as a complete backup.",
+  "Als PDF, für die Abgabe, für arXiv, für Word oder als vollständige Sicherung.":
+    "As a PDF, for submission, for arXiv, for Word or as a complete backup.",
   "Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu.":
     "Add a source file to your research project.",
   "Prüft Zitate im Text und jeden Eintrag der Literaturdatei.":
@@ -1417,6 +1417,11 @@ export const en: Record<string, string> = {
   "TikZ-Grafik": "TikZ graphic",
   Formel: "Formula",
   Diagramm: "Diagram",
+  PDF: "PDF",
+  "Das fertige Dokument, von LaTeX gesetzt, zum Lesen, Drucken und Verschicken.":
+    "The finished document, typeset by LaTeX, to read, print and send.",
+  "Dafür gehen alle Projektdateien an den externen Dienst {0}.":
+    "For this, all project files go to the external service {0}.",
   "Abgabe-ZIP": "Submission ZIP",
   "Nur die Dateien, die dein Dokument braucht. Ohne Kommentare, KI-Notizen und Hilfsdateien.":
     "Only the files your document needs. Without comments, AI notes and auxiliary files.",

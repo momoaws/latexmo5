@@ -134,8 +134,8 @@ export function StudioDialogs(p: {
   const descriptions: Record<string, string> = {
     settings:
       t("Trag den API-Schlüssel deines KI-Anbieters ein. Er bleibt in diesem Browser, und du behältst die Kontrolle über den Kontext."),
-    share: t("Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung."),
-    export: t("Für die Abgabe, für arXiv, für Word oder als vollständige Sicherung."),
+    share: t("Als PDF, für die Abgabe, für arXiv, für Word oder als vollständige Sicherung."),
+    export: t("Als PDF, für die Abgabe, für arXiv, für Word oder als vollständige Sicherung."),
     newfile: t("Füge deinem wissenschaftlichen Projekt eine Quelldatei hinzu."),
     firewall: t("Prüft Zitate im Text und jeden Eintrag der Literaturdatei."),
     conference:
