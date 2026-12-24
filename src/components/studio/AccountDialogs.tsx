@@ -601,7 +601,7 @@ function DeleteAccountForm(p: {
               ? t("Dein Projekt „{0}“ wird gelöscht, auch für alle, die du eingeladen hast.", own[0]?.title)
               : t("Deine {0} Projekte werden gelöscht, auch für alle, die du eingeladen hast.", own.length)}
         </li>
-        <li>{t("In Projekten anderer bleiben deine Beiträge stehen, Kommentare und Vorschläge ohne deinen Namen.")}</li>
+        <li>{t("In Projekten anderer bleiben deine Beiträge und Chat-Nachrichten stehen, aber ohne deinen Namen.")}</li>
         {own.length > 0 && (
           <li>{t("Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.")}</li>
         )}

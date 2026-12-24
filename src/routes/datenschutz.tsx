@@ -180,7 +180,7 @@ function PrivacyPage() {
         <h2>{t("Wie lange Daten bleiben")}</h2>
         <ul className="legal-list">
           <li>
-            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
+            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Nachrichten im Team-Chat bleiben, bis du oder die Person, der das Projekt gehört, sie löscht. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
           <li>
             <strong>{t("Einladungen:")}</strong>{" "}{t("bis die Person entfernt, das Projekt oder das Konto gelöscht wird. Der Nachweis einer versandten Einladungs-E-Mail bleibt bis zur Löschung eines der beiden Konten.")}</li>
           <li>
@@ -196,8 +196,8 @@ function PrivacyPage() {
 
       <section id="konto-loeschen">
         <h2>{t("Konto löschen")}</h2>
-        <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen und Kommentaren und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
-        <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare und Vorschläge stehen, Kommentare und Vorschläge aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
+        <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
+        <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge und Chat-Nachrichten stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
       </section>
 
       <section>

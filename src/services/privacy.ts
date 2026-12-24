@@ -96,7 +96,7 @@ export const CLOUD_RECIPIENT: Recipient = {
   name: "Supabase (Konto und Cloud)",
   hosts: ["supabase.co"],
   when: "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist",
-  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Versionen und eingeladene Adressen",
+  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen",
   place: { kind: "eu", label: "Irland (EU)" },
   note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen; Metadaten, Protokolle und Supportdaten können laut Anbieter auch außerhalb der EU verarbeitet werden.",
   source: "https://supabase.com/privacy",

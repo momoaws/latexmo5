@@ -146,5 +146,6 @@
 - [x] Farbschemata und Schriften im Editor, Dateien und Bilder hineinziehen.
 - [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
 - [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
-- [ ] Team-Chat, Freigabe per Link, Projekt übergeben (Datenbank).
+- [ ] Team-Chat: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0009_team_chat.sql`).
+- [ ] Freigabe per Link, Projekt übergeben (Datenbank).
 - [ ] Dropbox, Google Drive, Anmeldung mit Google oder ORCID (Entwicklerkonten nötig).
