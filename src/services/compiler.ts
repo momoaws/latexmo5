@@ -11,6 +11,7 @@ import {
   readPalette,
   type Palette,
 } from "./latex-colors";
+import { expandMacros, noMacros, readMacros, type Macros } from "./macros";
 import { angleHtml, numberHtml, quantityHtml, unitHtml } from "./siunitx";
 import { formatBibEntry, parseBib, type BibEntry } from "./bibliography";
 import {
@@ -162,6 +163,8 @@ type Context = {
   figure: number;
   table: number;
   theorems: Record<string, number>;
+  /** The kinds of theorem the document defines itself. */
+  ownTheorems: Macros["theorems"];
   algorithm: number;
   /** The float whose parts (a), (b) … are being counted. */
   part: { number: string; id: string; count: number } | null;
@@ -428,7 +431,8 @@ function blank(text: string, from: number, to: number): string {
 }
 
 function math(ctx: Context, expression: string, displayMode: boolean): string {
-  return katex.renderToString(mathColors(expression, ctx.colors.names), { displayMode, throwOnError: false, trust: false });
+  const code = expression.replace(/\\ensuremath(?![a-zA-Z])\s*/g, "");
+  return katex.renderToString(mathColors(code, ctx.colors.names), { displayMode, throwOnError: false, trust: false });
 }
 
 function attrs(ctx: Context, offset: number, id?: string): string {
@@ -937,6 +941,9 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         group();
         const optional = readOptional(text, i);
         if (name === "begin" && optional) i = optional.end;
+      } else if (name === "ensuremath") {
+        const formula = group();
+        if (formula) out += math(ctx, formula.content, false);
       } else if (name === "newline" || name === "linebreak") {
         i = skipSpace(text, i);
         out += "<br/>";
@@ -1361,7 +1368,14 @@ function renderBox(ctx: Context, content: string, base: number): string {
 }
 
 function renderTheorem(ctx: Context, env: string, content: string, base: number): string {
-  const kind: (typeof THEOREMS)[string] = THEOREMS[env.replace(/\*$/, "")] ?? { name: env, italic: false, numbered: true };
+  const known = THEOREMS[env.replace(/\*$/, "")];
+  const own = ctx.ownTheorems.get(env);
+  const kind: (typeof THEOREMS)[string] = {
+    ...(known ?? { italic: !/^(def|bem|rem|bei|exa|anm|not)/i.test(env), numbered: true }),
+    // The document's own words for it, whatever language they are in.
+    ...(own ? { name: inline(own.name, ctx, base, false), english: "", numbered: own.numbered } : {}),
+    ...(known || own ? {} : { name: env }),
+  } as (typeof THEOREMS)[string];
   const numbered = kind.numbered && !env.endsWith("*");
   const key = env.replace(/\*$/, "");
   const n = numbered ? (ctx.theorems[key] = (ctx.theorems[key] ?? 0) + 1) : 0;
@@ -1377,7 +1391,7 @@ function renderTheorem(ctx: Context, env: string, content: string, base: number)
   }
   if (numbered) ctx.current = target;
   const inner = renderBlocks(body, offset, ctx);
-  const head = `${ctx.english ? (kind.english ?? kind.name) : kind.name}${numbered ? ` ${n}` : ""}${title ? ` (${title})` : ""}.`;
+  const head = `${ctx.english ? kind.english || kind.name : kind.name}${numbered ? ` ${n}` : ""}${title ? ` (${title})` : ""}.`;
   return `<div class="paper-theorem${kind.italic ? " italic" : ""}"${attrs(ctx, base, numbered ? target.id : undefined)}><span class="paper-theorem-head">${head}</span> ${inner}${key === "proof" ? '<span class="paper-qed">∎</span>' : ""}</div>`;
 }
 
@@ -1468,7 +1482,7 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
         block = `<pre class="paper-code"${attrs(ctx, offset)}><code>${escapeHtml(code.replace(/\s+$/, ""))}</code></pre>`;
       } else if (name === "tikzpicture")
         block = `<span class="paper-missing-image paper-print-only"${attrs(ctx, offset)}>${t("TikZ-Grafik – erscheint im echten PDF")}</span>`;
-      else if (THEOREMS[name]) block = renderTheorem(ctx, env, content, offset);
+      else if (THEOREMS[name] || ctx.ownTheorems.has(env)) block = renderTheorem(ctx, env, content, offset);
       else if (name === "titlepage")
         block = `<div class="paper-center paper-titlepage">${renderBlocks(content, offset, ctx)}</div>`;
       else if (name === "center")
@@ -1565,10 +1579,17 @@ export function compileProject(
   const main = findMainFile(files);
   const flat = { lines: [] as string[], origins: [] as Origin[], verbatim: false, diagnostics: [] as Diagnostic[] };
   flatten(main, files, new Set([main]), flat);
-  const source = flat.lines.join("\n");
+  // Styles lying in the project may define commands as well.
+  const macros = noMacros();
+  const written = flat.lines.join("\n");
+  for (const [name, text] of Object.entries(files))
+    if (/\.(sty|cls)$/i.test(name) && written.includes(name.replace(/^.*\/|\.\w+$/g, "")))
+      readMacros(text, macros);
+  const expanded = expandMacros(written, macros);
+  const source = expanded.text;
   const starts: number[] = [];
   let cursor = 0;
-  for (const line of flat.lines) {
+  for (const line of source.split("\n")) {
     starts.push(cursor);
     cursor += line.length + 1;
   }
@@ -1580,7 +1601,7 @@ export function compileProject(
       if ((starts[middle] ?? 0) <= offset) low = middle;
       else high = middle - 1;
     }
-    return flat.origins[low] ?? { file: main, line: 1 };
+    return flat.origins[expanded.lines[low] ?? 0] ?? { file: main, line: 1 };
   };
 
   const ctx: Context = {
@@ -1610,6 +1631,7 @@ export function compileProject(
     figure: 0,
     table: 0,
     theorems: {},
+    ownTheorems: macros.theorems,
     algorithm: 0,
     part: null,
     colors: readPalette(source),

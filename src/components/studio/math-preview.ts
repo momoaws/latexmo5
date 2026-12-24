@@ -2,6 +2,7 @@ import { showTooltip, type EditorView, type Tooltip } from "@codemirror/view";
 import { StateField, type EditorState, type Extension } from "@codemirror/state";
 import katex from "katex";
 import { scanLatexModes } from "codemirror-lang-latex";
+import { expandMacros, readMacros } from "@/services/macros";
 import { mathColors, readPalette } from "@/services/latex-colors";
 
 /** A formula longer than this is not worked out on every movement of the cursor. */
@@ -69,7 +70,10 @@ function tooltip(state: EditorState, preamble: () => string, last?: Shown | null
       const dom = document.createElement("div");
       dom.className = "cm-math-preview";
       try {
-        const code = found.code.replace(/\\(?:nonumber|notag)(?![a-zA-Z])/g, "");
+        const code = expandMacros(found.code, readMacros(preamble())).text.replace(
+          /\\(?:nonumber|notag|ensuremath)(?![a-zA-Z])/g,
+          "",
+        );
         const colored = code.includes("color")
           ? mathColors(code, readPalette(preamble()).names)
           : code;
