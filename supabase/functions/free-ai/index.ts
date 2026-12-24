@@ -1,11 +1,12 @@
 // Free AI requests for signed-in people without a key of their own. Switched off until the owner
-// has set the secret FREE_AI_KEY in Supabase. Needs docs/datenbank/0008. Texts are passed on and
+// has set the secret FREE_AI_KEY (or FREE_API_KEY) in Supabase. Needs docs/datenbank/0008. Texts are passed on and
 // neither stored nor logged.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handle, type Claim, type Settings } from "./handler.ts";
 
 const env = (name: string, fallback: string) => Deno.env.get(name) || fallback;
-const key = Deno.env.get("FREE_AI_KEY");
+// The owner stored the key as FREE_API_KEY; both names work.
+const key = Deno.env.get("FREE_AI_KEY") || Deno.env.get("FREE_API_KEY");
 const settings: Settings | null = key
   ? {
       key,
