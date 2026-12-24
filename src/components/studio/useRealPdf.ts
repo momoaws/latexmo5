@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { toast } from "sonner";
 import { locateComment } from "@/services/comments";
 import { parseLatexLog, type LatexProblem } from "@/services/latex-log";
+import { NORMAL_RUN, type CompileOptions } from "@/services/compile-settings";
 import { findMainFile } from "@/services/migrate";
 import {
   PdfError,
@@ -17,7 +18,7 @@ import type { RunResult } from "@/services/pdf-check";
 import type { SourceLocation } from "./PreviewPane";
 
 type Files = Record<string, string>;
-type Built = RealPdf & { files: Files };
+type Built = RealPdf & { files: Files; draft: boolean };
 /** What the last run reported: `failed` when it brought no new PDF. */
 export type PdfReport = RunResult;
 export type PdfRun = PdfReport & { built: Built | null };
@@ -30,9 +31,13 @@ const sameFiles = (a: Files, b: Files) => {
 };
 
 /** One LaTeX run on the given files. Only stopping it throws; everything else is reported. */
-export async function typeset(files: Files, signal: AbortSignal): Promise<PdfRun> {
+export async function typeset(
+  files: Files,
+  signal: AbortSignal,
+  options: CompileOptions = NORMAL_RUN,
+): Promise<PdfRun> {
   try {
-    const built = { ...(await compilePdf(files, signal)), files };
+    const built = { ...(await compilePdf(files, signal, options)), files, draft: options.draft };
     const problems = parseLatexLog(built.log, files, findMainFile(files));
     return {
       built,
@@ -61,7 +66,9 @@ export async function typeset(files: Files, signal: AbortSignal): Promise<PdfRun
  * The real, typeset PDF of the open project: compiling, its errors and the way back to the source.
  * `read` gives the files as they are right now, `files` those of this render.
  */
-export function useRealPdf(read: RefObject<() => Files>, files: Files) {
+export function useRealPdf(read: RefObject<() => Files>, files: Files, options: CompileOptions) {
+  const chosen = useRef(options);
+  chosen.current = options;
   const [mode, setMode] = useState<PreviewMode>("draft");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -89,15 +96,16 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
     setReport(result);
   }, []);
 
-  /** Typesets the project as it is now; `done` gets the finished PDF. */
+  /** Typesets the project as it is now; `done` gets the finished PDF. `full` leaves no picture out. */
   const compile = useCallback(
-    (done: (pdf: Built) => void = () => undefined) =>
+    (done: (pdf: Built) => void = () => undefined, full = false) =>
       withConsent(() => {
         running.current?.abort();
         const run = new AbortController();
         running.current = run;
         setBusy(true);
-        void typeset(read.current(), run.signal)
+        const { draft, halt } = chosen.current;
+        void typeset(read.current(), run.signal, { draft: draft && !full, halt })
           .then((result) => {
             if (run.signal.aborted) return;
             accept(result);
@@ -149,6 +157,12 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files) {
     decline() {
       setAsking(false);
       if (!built) setMode("draft");
+    },
+    /** Ends a running compilation; the last PDF stays. */
+    stop() {
+      running.current?.abort();
+      running.current = null;
+      setBusy(false);
     },
     /** Takes the consent back: nothing goes out until the visitor agrees again. */
     withdraw() {

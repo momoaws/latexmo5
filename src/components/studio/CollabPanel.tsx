@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   CornerDownRight,
+  Download,
   History,
   LoaderCircle,
   MessageSquare,
@@ -23,6 +24,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { deliverFile } from "@/services/project";
+import { zipSubmission } from "@/services/submission";
 import { locateComment, threads, type ProjectComment, type Thread } from "@/services/comments";
 import type { ProposedDiff } from "@/services/gemini";
 import type { PlacedSuggestion } from "@/services/suggestions";
@@ -30,6 +33,8 @@ import {
   diffLines,
   listVersions,
   loadVersion,
+  restoreFile,
+  restoredFiles,
   restoreVersion,
   saveVersion,
   textFiles,
@@ -545,6 +550,48 @@ function Versions(p: {
             {t("Diese Version entspricht dem aktuellen Stand.")}
           </p>
         )}
+        <div className="flex flex-wrap gap-2">
+          {shownFile && selected.files[shownFile] !== undefined && (
+            <button
+              className="secondary-button"
+              disabled={busy || !p.canRestore}
+              onClick={() =>
+                void run(async () => {
+                  const restored = await restoreFile({
+                    projectId: p.projectId,
+                    title: p.title,
+                    current: p.files,
+                    version: selected.files,
+                    file: shownFile,
+                  });
+                  p.onRestore(restored);
+                  toast.success(t("{0} wiederhergestellt. Der vorherige Stand wurde gesichert.", shownFile));
+                  setSelected(null);
+                  await load();
+                })
+              }
+            >
+              <RotateCcw size={14} />
+              {t("Nur {0} wiederherstellen", shownFile)}
+            </button>
+          )}
+          <button
+            className="secondary-button"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const name = `${p.title} ${selected.meta.created_at.slice(0, 16).replace(/[T:]/g, "-")}`;
+                await deliverFile(
+                  await zipSubmission(restoredFiles(p.files, selected.files)),
+                  `${name.replace(/[^\p{L}\p{N}_-]+/gu, "-")}.zip`,
+                );
+              })
+            }
+          >
+            <Download size={14} />
+            {t("Version als ZIP herunterladen")}
+          </button>
+        </div>
         <button
           className="primary-button full-width"
           disabled={busy || !changed.length || !p.canRestore}

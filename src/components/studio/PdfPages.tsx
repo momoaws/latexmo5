@@ -15,8 +15,8 @@ export function PdfPages(p: {
   scale: number;
   scroller: RefObject<HTMLDivElement | null>;
   focus: PdfFocus | null;
-  /** Page count and the width of the first page at 100 %. */
-  onLoad: (pages: number, width: number) => void;
+  /** Page count and the size of the first page at 100 %. */
+  onLoad: (pages: number, width: number, height: number) => void;
   onPick: (at: SyncPoint) => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -38,10 +38,8 @@ export function PdfPages(p: {
         );
         if (stale) return;
         setLoaded({ doc, pages });
-        onLoad.current(
-          pages.length,
-          (pages[0]?.getViewport({ scale: 1 }).width ?? 595) * PDF_PIXELS,
-        );
+        const size = pages[0]?.getViewport({ scale: 1 }) ?? { width: 595, height: 842 };
+        onLoad.current(pages.length, size.width * PDF_PIXELS, size.height * PDF_PIXELS);
       } catch {
         if (!stale) setError(true);
       }

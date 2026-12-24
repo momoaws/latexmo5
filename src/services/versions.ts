@@ -116,6 +116,28 @@ export async function restoreVersion(
   return restoredFiles(options.current, await io.load(options.versionId));
 }
 
+/**
+ * Goes back to a version for one file only; null when the version did not have it. The state of
+ * right now is saved first here as well.
+ */
+export async function restoreFile(
+  options: {
+    projectId: string;
+    title: string;
+    current: Record<string, string>;
+    version: Record<string, string>;
+    file: string;
+  },
+  save: typeof saveVersion = saveVersion,
+): Promise<Record<string, string>> {
+  const { current, version, file } = options;
+  const text = version[file];
+  if (text === undefined) throw new Error(t("Diese Datei gab es in der Version noch nicht."));
+  const backup = await save(options.projectId, options.title, current, BEFORE_RESTORE);
+  if (!backup) throw new Error(t("Der aktuelle Stand konnte nicht gesichert werden. Es wurde nichts geändert."));
+  return { ...current, [file]: text };
+}
+
 export type DiffLine = { type: "same" | "add" | "del"; text: string };
 
 /** Line by line: what the version had ("del") and what is there now ("add"). */

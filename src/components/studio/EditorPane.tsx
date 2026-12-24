@@ -2,7 +2,6 @@ import { t, useLanguage } from "@/lib/i18n";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex } from "codemirror-lang-latex";
-import { vscodeDark, vscodeLight } from "@uiw/codemirror-theme-vscode";
 import { useTheme } from "@/lib/theme";
 import { autocompletion, completionKeymap, startCompletion } from "@codemirror/autocomplete";
 import { deleteLine } from "@codemirror/commands";
@@ -36,7 +35,6 @@ import {
   Sigma,
   SquareFunction,
   List,
-  Image,
   Quote,
   Percent,
   LocateFixed,
@@ -60,7 +58,14 @@ import { ColorMenu } from "./ColorMenu";
 import { TableMenu } from "./TableMenu";
 import { SymbolPalette } from "./SymbolPalette";
 import { EditorSettingsMenu } from "./EditorSettingsMenu";
-import { LINE_HEIGHTS, useEditorSettings } from "./editor-settings";
+import { DRAGGED_FILE, EDITOR_FONTS, LINE_HEIGHTS, changeSettings, useEditorSettings } from "./editor-settings";
+import { STUDIO_THEME, loadFont, loadTheme } from "./editor-themes";
+import { FigureMenu } from "./FigureMenu";
+import { refreshVisual, startOfText, visualEditor } from "./visual-editor";
+import { definitionsOf } from "@/services/visual-parse";
+import { FIGURE_EXTENSIONS, TEX_EXTENSIONS, folderOf, graphicsFolders, resolveFile } from "@/services/tex-refs";
+import { imageSignature, isImageFile, isPrintOnlyFigure } from "@/services/assets";
+import { findMainFile } from "@/services/migrate";
 import { mathPreview } from "./math-preview";
 import { colorSample, completionSource, type CiteOption } from "./latex-complete";
 import {
@@ -71,12 +76,14 @@ import {
   insertLink,
   insertList,
   insertSymbol,
+  put,
+  toggleFormat,
   setHeading,
   tableSnippet,
   wrap,
   type Place,
 } from "./editor-actions";
-import { sourceWords } from "@/services/spell-text";
+import { countWords } from "@/services/word-count";
 import { commentQuote } from "@/services/comments";
 import {
   DropdownMenu,
@@ -134,6 +141,12 @@ export type EditorProps = {
   onCite: (item: LiteratureResult) => string;
   /** Adds lines to another file, such as packages to the preamble of the main file. */
   onPatch: (file: string, at: number, insert: string) => void;
+  onFile: (name: string) => void;
+  /** Address of a picture of the project, for showing it in the visual editor. */
+  imageUrl: (name: string) => string | undefined;
+  onInsertImage: (name: string) => void;
+  /** Files from the computer that go into the project and, at the cursor, into the text. */
+  onInsertFiles: (files: File[]) => void;
 };
 
 /** Replaces a range with generated LaTeX and loads what it needs in the preamble, as one undo step. */
@@ -144,6 +157,8 @@ export function acceptLatex(
   range: { from: number; to: number },
   latex: string,
   onPatch: (file: string, at: number, insert: string) => void,
+  /** Line breaks around it, where the text beside it goes on in the same line. */
+  around = { before: "", after: "" },
 ): void {
   if (view.state.readOnly) return;
   const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex);
@@ -153,7 +168,7 @@ export function acceptLatex(
   const empty = range.from === range.to;
   const from = empty && block ? (line.text.trim() ? line.to : line.from) : range.from;
   const to = empty && block ? line.to : range.to;
-  const insert = empty && block && line.text.trim() ? `\n${pre.snippet}` : pre.snippet;
+  const insert = empty && block && line.text.trim() ? `\n${pre.snippet}` : around.before + pre.snippet + around.after;
   const here = pre.insert && pre.file === file && (pre.at <= from || pre.at >= to);
   if (pre.insert && pre.file !== file) onPatch(pre.file, pre.at, pre.insert);
   const shift = here && pre.at <= from ? pre.insert.length : 0;
@@ -225,6 +240,29 @@ export function EditorPane(p: EditorProps) {
   const [created, setCreated] = useState<View | null>(null);
   const [shortcut, setShortcut] = useState(0);
 
+  const visual = settings.visual && /\.(tex|ltx)$/i.test(p.file);
+  const dark = theme !== "light";
+  // A written page keeps the colours of the app; themes are for source code.
+  const themed = settings.theme !== "studio" && !visual;
+  const [colors, setColors] = useState(STUDIO_THEME);
+  useEffect(() => {
+    let gone = false;
+    loadTheme(settings.theme)
+      .then((pair) => gone || setColors(pair))
+      .catch(() => gone || toast.error(t("Das Design des Editors konnte nicht geladen werden.")));
+    return () => {
+      gone = true;
+    };
+  }, [settings.theme]);
+  useEffect(() => {
+    // Without the font the next one in the list is used.
+    void loadFont(settings.font).catch(() => undefined);
+  }, [settings.font]);
+
+  const definitions = useMemo(() => definitionsOf(p.files), [p.files]);
+  const definitionsRef = useRef(definitions);
+  definitionsRef.current = definitions;
+
   const live = useRef(p.live).current;
   const spell = useSpellCheck(created, p.file, p.files, p.readOnly);
   const { handlers: spellHandlers } = spell;
@@ -248,11 +286,80 @@ export function EditorPane(p: EditorProps) {
     return [
       latex({
         enableAutocomplete: false,
-        enableLinting: settings.check,
+        enableLinting: settings.check && !visual,
         autoCloseBrackets: settings.brackets,
         fileName: p.file,
       }),
-      settings.wrap ? EditorView.lineWrapping : [],
+      settings.wrap || visual ? EditorView.lineWrapping : [],
+      EditorView.domEventHandlers({
+        paste(event, view) {
+          const data = event.clipboardData;
+          const pictures = [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
+          // Word and Excel add a picture of the text to the text itself.
+          if (view.state.readOnly || !pictures.length || data?.getData("text/plain")) return false;
+          event.preventDefault();
+          latest.current.onInsertFiles(pictures);
+          return true;
+        },
+        dragover(event) {
+          if (event.dataTransfer?.types.some((type) => type === DRAGGED_FILE || type === "Files"))
+            event.preventDefault();
+        },
+        drop(event, view) {
+          const data = event.dataTransfer;
+          const own = data?.getData(DRAGGED_FILE);
+          const list = [...(data?.files ?? [])];
+          if (!own && !list.length) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          if (view.state.readOnly) return true;
+          const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+          if (at !== null) view.dispatch({ selection: { anchor: at } });
+          if (list.length) latest.current.onInsertFiles(list);
+          else if (own && isImageFile(own)) latest.current.onInsertImage(own);
+          else if (own && /\.tex$/i.test(own) && own !== latest.current.file)
+            {
+            const { head: from } = view.state.selection.main;
+            const insert = `\\input{${own.replace(/\.tex$/i, "")}}`;
+            const end = insert.length;
+            put(view, place(), { from, to: from, insert }, { from: end, to: end });
+          }
+          return true;
+        },
+      }),
+      visual
+        ? visualEditor({
+            preamble: () => definitionsRef.current,
+            main: () => {
+              const { files } = latest.current;
+              return files[findMainFile(files)] ?? "";
+            },
+            image: (path) => {
+              const { files, file, imageUrl } = latest.current;
+              const folders = graphicsFolders(definitionsRef.current);
+              const name = resolveFile(files, path, FIGURE_EXTENSIONS, ["", ...folders, folderOf(file)]);
+              return name && !isPrintOnlyFigure(name) ? imageUrl(name) : undefined;
+            },
+            cite: (key) =>
+              latest.current.citeOptions.find((option) => option.key === key)?.detail ?? "",
+            onOpenFile: (path) => {
+              const { files, file, onFile } = latest.current;
+              const name = resolveFile(files, path, TEX_EXTENSIONS, ["", folderOf(file)]);
+              if (name) onFile(name);
+              else toast.error(t("Datei fehlt: {0}", path));
+            },
+            onPaste: (view, latex) => {
+              const { from, to } = view.state.selection.main;
+              const { file, files, onPatch } = latest.current;
+              const { doc } = view.state;
+              // Headings, lists and paragraphs need lines of their own.
+              const blocks = /\n\n|^\\(?:begin\{|(?:sub)*section|chapter)/.test(latex);
+              const before = doc.sliceString(doc.lineAt(from).from, from).trim() ? "\n\n" : "";
+              const after = doc.sliceString(to, doc.lineAt(to).to).trim() ? "\n\n" : "";
+              acceptLatex(view, file, files, { from, to }, latex, onPatch, blocks ? { before, after } : undefined);
+            },
+          })
+        : [],
       settings.mathPreview
         ? mathPreview(() =>
             Object.entries(latest.current.files)
@@ -298,12 +405,12 @@ export function EditorPane(p: EditorProps) {
                 {
                   key: "Mod-b",
                   preventDefault: true,
-                  run: edit((view) => wrap(view, place(), "\\textbf{", "}", t("Text"))),
+                  run: edit((view) => toggleFormat(view, place(), "textbf", t("Text"))),
                 },
                 {
                   key: "Mod-i",
                   preventDefault: true,
-                  run: edit((view) => wrap(view, place(), "\\textit{", "}", t("Text"))),
+                  run: edit((view) => toggleFormat(view, place(), "textit", t("Text"))),
                 },
                 { key: "Mod-d", preventDefault: true, run: deleteLine },
                 { key: "Mod-Shift-l", preventDefault: true, run: gotoLine },
@@ -318,22 +425,30 @@ export function EditorPane(p: EditorProps) {
         ]),
       ),
       EditorView.theme({
-        "&": { backgroundColor: "var(--background)", height: "100%", fontSize: `${settings.fontSize}px` },
-        ".cm-scroller": { fontFamily: "var(--font-code)", overflow: "auto" },
+        "&": {
+          height: "100%",
+          fontSize: `${settings.fontSize}px`,
+          ...(themed ? {} : { backgroundColor: "var(--background)" }),
+        },
+        ".cm-scroller": { fontFamily: EDITOR_FONTS[settings.font].family, overflow: "auto" },
         ".cm-content": { padding: "22px 0" },
         ".cm-line": { padding: "0 18px 0 12px", lineHeight: String(LINE_HEIGHTS[settings.lineHeight]) },
-        ".cm-gutters": {
-          backgroundColor: "var(--background)",
-          border: "none",
-          color: "var(--line-number)",
-          paddingRight: "10px",
-        },
-        ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--editor-line)" },
         "&.cm-focused": { outline: "none" },
-        ".cm-selectionBackground": { backgroundColor: "var(--selection) !important" },
+        ...(themed
+          ? { ".cm-gutters": { border: "none", paddingRight: "10px" } }
+          : {
+              ".cm-gutters": {
+                backgroundColor: "var(--background)",
+                border: "none",
+                color: "var(--line-number)",
+                paddingRight: "10px",
+              },
+              ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--editor-line)" },
+              ".cm-selectionBackground": { backgroundColor: "var(--selection) !important" },
+            }),
       }),
     ];
-  }, [p.file, live, spellHandlers, settings]);
+  }, [p.file, live, spellHandlers, settings, visual, themed]);
 
   const [keys, setKeys] = useState<Extension>([]);
   useEffect(() => {
@@ -349,14 +464,15 @@ export function EditorPane(p: EditorProps) {
 
   const setup = useMemo(
     () => ({
-      foldGutter: true,
-      highlightActiveLine: true,
+      foldGutter: !visual,
+      lineNumbers: !visual,
+      highlightActiveLine: !visual,
       autocompletion: false,
       closeBrackets: settings.brackets,
       // The shared document brings its own undo, which leaves other people's changes alone.
       ...(live ? { history: false, historyKeymap: false } : {}),
     }),
-    [live, settings.brackets],
+    [live, settings.brackets, visual],
   );
 
   // Its own list, so that changing the language leaves the other extensions as they are.
@@ -371,6 +487,28 @@ export function EditorPane(p: EditorProps) {
   useEffect(() => {
     view.current?.dispatch({ effects: setErrorMarks.of(p.errors) });
   }, [p.errors]);
+
+  // What the page shows of other files: commands, title, pictures and sources.
+  const elsewhere = useDeferredValue(
+    visual
+      ? [
+          definitions,
+          imageSignature(p.files),
+          p.citeOptions.map((option) => `${option.key} ${option.detail}`).join("\n"),
+        ].join("\n")
+      : "",
+  );
+  useEffect(() => {
+    if (!elsewhere) return;
+    // The effect of a render in which the visual editor was just added comes before its field.
+    const timer = window.setTimeout(() => created?.dispatch({ effects: refreshVisual.of(null) }), 50);
+    return () => window.clearTimeout(timer);
+  }, [created, elsewhere]);
+  useEffect(() => {
+    if (!visual || !created) return;
+    const at = startOfText(created.state);
+    if (at !== null) created.dispatch({ selection: { anchor: at } });
+  }, [created, visual]);
 
   // Only a new set of keys redraws the marks, not every change to the bibliography's text.
   const keyList = p.citeOptions.map((option) => option.key).join("\n");
@@ -419,7 +557,11 @@ export function EditorPane(p: EditorProps) {
   // What a reader sees, not commands and formulas; counted when there is time for it.
   const settled = useDeferredValue(p.content);
   const words = useMemo(
-    () => (p.file.endsWith(".tex") ? sourceWords(settled).length : null),
+    () => {
+      if (!p.file.endsWith(".tex")) return null;
+      const { text, headings, outside } = countWords(settled);
+      return text + headings + outside;
+    },
     [settled, p.file],
   );
 
@@ -445,6 +587,24 @@ export function EditorPane(p: EditorProps) {
             <Check size={11} className="subtle" />
           )}
         </div>
+        {/\.(tex|ltx)$/i.test(p.file) && (
+          <div className="mode-switch editor-mode" role="group" aria-label={t("Ansicht des Editors")}>
+            <button
+              aria-pressed={!visual}
+              title={t("LaTeX-Quelltext bearbeiten")}
+              onClick={() => changeSettings({ visual: false })}
+            >
+              {t("Code")}
+            </button>
+            <button
+              aria-pressed={visual}
+              title={t("Schreiben wie in Word, ohne LaTeX-Befehle zu sehen")}
+              onClick={() => changeSettings({ visual: true })}
+            >
+              {t("Visuell")}
+            </button>
+          </div>
+        )}
         <div className="toolbar-right">
           {p.onComment && (
             <button
@@ -556,13 +716,13 @@ export function EditorPane(p: EditorProps) {
           label: t("Fett"),
           hint: t("Strg/⌘ + {0}", "B"),
           icon: <Bold size={13} />,
-          run: edit((v) => wrap(v, place, "\\textbf{", "}", t("Text"))),
+          run: edit((v) => toggleFormat(v, place, "textbf", t("Text"))),
         })}
         {button({
           label: t("Kursiv"),
           hint: t("Strg/⌘ + {0}", "I"),
           icon: <Italic size={13} />,
-          run: edit((v) => wrap(v, place, "\\textit{", "}", t("Text"))),
+          run: edit((v) => toggleFormat(v, place, "textit", t("Text"))),
         })}
         <span className="format-item gap">
           <ColorMenu
@@ -600,11 +760,15 @@ export function EditorPane(p: EditorProps) {
         })}
         {button({ label: t("Verweis"), icon: <Tag size={13} />, run: ask("ref") })}
         {button({ label: t("Zitat"), icon: <Quote size={13} />, run: ask("cite"), gap: true })}
-        {button({
-          label: t("Abbildung"),
-          icon: <Image size={13} />,
-          run: edit((v) => insertBlock(v, place, t(FIGURE_SNIPPET), t("dateiname"))),
-        })}
+        <span className="format-item">
+          <FigureMenu
+            files={p.files}
+            disabled={p.readOnly}
+            onImage={p.onInsertImage}
+            onUpload={p.onInsertFiles}
+            onFrame={edit((v) => insertBlock(v, place, t(FIGURE_SNIPPET), t("dateiname")))}
+          />
+        </span>
         {button({
           label: t("Bild in LaTeX umwandeln"),
           icon: <ScanLine size={13} />,
@@ -670,11 +834,11 @@ export function EditorPane(p: EditorProps) {
           <span>{t("In Vorschau zeigen")}</span>
         </button>
       </div>
-      <div className="editor-content">
+      <div className={themed ? "editor-content themed" : "editor-content"}>
         <CodeMirror
           value={initial ?? p.content}
           readOnly={p.readOnly}
-          theme={theme === "light" ? vscodeLight : vscodeDark}
+          theme={(themed ? colors : STUDIO_THEME)[dark ? 1 : 0]}
           extensions={allExtensions}
           height="100%"
           {...(live ? {} : { onChange: p.onChange })}
@@ -740,9 +904,13 @@ export function EditorPane(p: EditorProps) {
         {spell.active && <SpellMenu spell={spell} view={created} />}
         <span>{t("{0} Zeilen", p.content.split("\n").length)}</span>
         {words !== null && (
-          <span title={t("Wörter im Text, ohne Befehle, Formeln und Kommentare")}>
+          <button
+            className="word-count"
+            title={t("Wörter in dieser Datei. Klick zählt das ganze Dokument.")}
+            onClick={() => p.onTool("words")}
+          >
             {t("{0} Wörter", words)}
-          </span>
+          </button>
         )}
       </div>
     </section>

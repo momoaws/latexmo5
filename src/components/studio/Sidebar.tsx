@@ -30,9 +30,10 @@ import {
   type LiteratureSource,
 } from "@/services/citations";
 import type { Message } from "@/services/gemini";
-import { searchFiles } from "@/services/search";
+import { PLAIN_SEARCH, searchFiles } from "@/services/search";
 import { readableError } from "@/lib/readable-error";
 import { StudioLogo } from "@/components/StudioLogo";
+import { DRAGGED_FILE } from "./editor-settings";
 import { FileMenu, FileNameField, type FileActions } from "./FileMenu";
 import { PROJECT_FILES, ProjectMenu, type ProjectEntry } from "./ProjectMenu";
 import { ImageViewer } from "./ImageViewer";
@@ -65,7 +66,7 @@ export function Sidebar(p: {
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
   onImportBib: (bibtex: string) => { added: number; skipped: number };
   /** Adds sources and figures from the computer to the open project. */
-  onUpload: (files: File[]) => void;
+  onUpload: (files: File[], folder?: string) => void;
   onInsertImage: (name: string) => void;
   fileActions: FileActions;
   messages: Message[];
@@ -86,7 +87,22 @@ export function Sidebar(p: {
     searchInput.current?.select();
   }, [p.searchRequest]);
   const searched = useDeferredValue(searchOpen ? filter : "");
-  const found = useMemo(() => searchFiles(p.files, searched), [p.files, searched]);
+  const [searchOptions, setSearchOptions] = useState(PLAIN_SEARCH);
+  const found = useMemo(
+    () => searchFiles(p.files, searched, 200, searchOptions),
+    [p.files, searched, searchOptions],
+  );
+  const searchSwitch = (name: keyof typeof PLAIN_SEARCH, sign: string, label: string) => (
+    <button
+      className="search-switch"
+      aria-label={label}
+      title={label}
+      aria-pressed={searchOptions[name]}
+      onClick={() => setSearchOptions({ ...searchOptions, [name]: !searchOptions[name] })}
+    >
+      {sign}
+    </button>
+  );
   const [query, setQuery] = useState(p.literatureQuery);
   const [results, setResults] = useState<LiteratureResult[]>([]);
   const [busy, setBusy] = useState(false);
@@ -131,6 +147,39 @@ export function Sidebar(p: {
         <Sparkles size={10} />
       </span>
     );
+  /** The folder a dragged file is over; "" is the top level, null nothing. */
+  const [dropFolder, setDropFolder] = useState<string | null>(null);
+  const takesDrop = (folder: string) => ({
+    onDragOver: (event: React.DragEvent) => {
+      if (!event.dataTransfer.types.some((type) => type === DRAGGED_FILE || type === "Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setDropFolder(folder);
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropFolder(null);
+    },
+    onDrop: (event: React.DragEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setDropFolder(null);
+      const target = folder ? `${folder}/` : "";
+      const own = event.dataTransfer.getData(DRAGGED_FILE);
+      const list = [...event.dataTransfer.files];
+      if (own) {
+        const next = target + own.split("/").pop();
+        if (next !== own) p.fileActions.rename(own, next);
+      } else if (list.length) p.onUpload(list, target);
+    },
+  });
+  const dragged = (name: string) => ({
+    draggable: true,
+    onDragStart: (event: React.DragEvent) => {
+      event.dataTransfer.setData(DRAGGED_FILE, name);
+      event.dataTransfer.effectAllowed = "copyMove";
+    },
+    onDragEnd: () => setDropFolder(null),
+  });
   const nameField = (name: string) => (
     <FileNameField
       key={name}
@@ -145,6 +194,7 @@ export function Sidebar(p: {
     ) : (
       <div className={`tree-file-row ${p.active === name ? "active" : ""}`} key={name}>
         <button
+          {...dragged(name)}
           onClick={() => p.onFile(name)}
           title={name}
           className={`tree-file ${nested ? "nested" : ""} ${p.active === name ? "active" : ""}`}
@@ -157,7 +207,7 @@ export function Sidebar(p: {
       </div>
     );
   const fileTree = (
-    <div className="file-tree">
+    <div className={dropFolder === "" ? "file-tree drop-target" : "file-tree"} {...takesDrop("")}>
       {sources.filter((f) => !f.includes("/") && matches(f)).map((name) => sourceRow(name, false))}
       {folders.map((folder) => {
         const inside = sources.filter(
@@ -168,7 +218,8 @@ export function Sidebar(p: {
         return (
           <Fragment key={folder}>
             <button
-              className="tree-folder"
+              className={dropFolder === folder ? "tree-folder drop-target" : "tree-folder"}
+              {...takesDrop(folder)}
               aria-expanded={open}
               onClick={() =>
                 setClosedFolders((list) =>
@@ -191,6 +242,7 @@ export function Sidebar(p: {
           <div className="tree-image" key={name}>
             <button
               className="tree-image-open"
+              {...dragged(name)}
               aria-label={t("{0} ansehen", name)}
               title={name}
               onClick={() => setViewing(name)}
@@ -334,6 +386,13 @@ export function Sidebar(p: {
       </div>
       <div className={p.tab === "Dateien" ? "workspace-tree" : "workspace-tree shared"}>
         {searchOpen && (
+          <div className="search-switches" role="group" aria-label={t("Suchoptionen")}>
+            {searchSwitch("matchCase", "Aa", t("Groß- und Kleinschreibung beachten"))}
+            {searchSwitch("wholeWord", "W", t("Nur ganze Wörter"))}
+            {searchSwitch("regex", ".*", t("Regulärer Ausdruck"))}
+          </div>
+        )}
+        {searchOpen && (
           <input
             ref={searchInput}
             autoFocus
@@ -350,10 +409,12 @@ export function Sidebar(p: {
           />
         )}
         {fileTree}
-        {searched.trim().length > 1 && (
+        {searched.trim().length > (searchOptions.regex ? 0 : 1) && (
           <div className="search-results">
             <p className="search-summary" role="status">
-              {found.total
+              {found.invalid
+                ? t("Dieser reguläre Ausdruck ist nicht vollständig oder ungültig.")
+                : found.total
                 ? t(
                     "{0} Treffer in {1} {2}{3}",
                     found.total,

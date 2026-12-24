@@ -32,8 +32,15 @@ function freeName(wanted: string, existing: Record<string, string>): string {
  */
 export async function readProjectFiles(
   uploads: File[],
-  existing: Record<string, string>,
+  project: Record<string, string>,
+  /** Where they go, such as "kapitel/"; empty for the top level. */
+  folder = "",
 ): Promise<{ added: Record<string, string>; problems: string[] }> {
+  const existing = Object.fromEntries(
+    Object.entries(project)
+      .filter(([name]) => name.startsWith(folder))
+      .map(([name, content]) => [name.slice(folder.length), content]),
+  );
   const added: Record<string, string> = {};
   const problems: string[] = [];
   const blank = blankProject();
@@ -73,5 +80,8 @@ export async function readProjectFiles(
       problems.push(t("{0} konnte nicht gelesen werden.", file.name));
     }
   }
-  return { added, problems };
+  return {
+    added: Object.fromEntries(Object.entries(added).map(([name, content]) => [folder + name, content])),
+    problems,
+  };
 }

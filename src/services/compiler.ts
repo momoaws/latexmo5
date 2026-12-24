@@ -299,13 +299,13 @@ function environmentDiagnostics(lines: string[], origins: Origin[]): Diagnostic[
 // Small parsing helpers
 // ---------------------------------------------------------------------------
 
-function skipSpace(text: string, i: number): number {
+export function skipSpace(text: string, i: number): number {
   while (i < text.length && /\s/.test(text[i] ?? "")) i++;
   return i;
 }
 
 /** Reads a balanced {group} that starts at text[i]; returns its content and the index after it. */
-function readGroup(text: string, i: number): { content: string; end: number; start: number } | null {
+export function readGroup(text: string, i: number): { content: string; end: number; start: number } | null {
   if (text[i] !== "{") return null;
   let depth = 0;
   for (let j = i; j < text.length; j++) {
@@ -340,7 +340,7 @@ function withoutFrontMatter(source: string): string {
   return text;
 }
 
-function readOptional(text: string, i: number): { content: string; end: number } | null {
+export function readOptional(text: string, i: number): { content: string; end: number } | null {
   if (text[i] !== "[") return null;
   let depth = 0;
   for (let j = i + 1; j < text.length; j++) {
@@ -353,7 +353,7 @@ function readOptional(text: string, i: number): { content: string; end: number }
 }
 
 /** Splits at separators that are not inside {groups} or nested environments. */
-function splitTopLevel(
+export function splitTopLevel(
   text: string,
   separator: (text: string, i: number) => number,
 ): Array<{ text: string; offset: number }> {
@@ -391,14 +391,14 @@ function splitTopLevel(
   return parts;
 }
 
-const rowSeparator = (text: string, i: number): number => {
+export const rowSeparator = (text: string, i: number): number => {
   if (text[i] !== "\\" || text[i + 1] !== "\\") return 0;
   let j = i + 2;
   if (text[j] === "*") j++;
   const optional = readOptional(text, j);
   return (optional ? optional.end : j) - i;
 };
-const cellSeparator = (text: string, i: number): number => (text[i] === "&" ? 1 : 0);
+export const cellSeparator = (text: string, i: number): number => (text[i] === "&" ? 1 : 0);
 const itemSeparator = (text: string, i: number): number =>
   text.startsWith("\\item", i) && !/[a-zA-Z]/.test(text[i + 5] ?? "") ? 5 : 0;
 
@@ -1746,4 +1746,19 @@ export function compileProject(
     warnings: checkLayout(source),
   };
   return { ...result, diagnostics: diagnostics() };
+}
+
+const snippets = new Map<string, string>();
+/** A few words of LaTeX as HTML, for a table cell or a title; `preamble` brings colours and commands. */
+export function renderSnippet(latex: string, preamble = ""): string {
+  if (!/[\\${}~%&`'"-]/.test(latex)) return escapeHtml(latex);
+  const key = `${latex}\u0000${preamble}`;
+  const known = snippets.get(key);
+  if (known !== undefined) return known;
+  const head = preamble.includes("\\documentclass") ? preamble : `\\documentclass{article}\n${preamble}`;
+  const { body } = compileProject({ "main.tex": `${head}\n\\begin{document}\n${latex}\n\\end{document}` });
+  const html = body.replace(/^<p[^>]*>([\s\S]*)<\/p>$/, "$1");
+  if (snippets.size > 2000) snippets.clear();
+  snippets.set(key, html);
+  return html;
 }

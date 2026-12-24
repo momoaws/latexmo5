@@ -1,3 +1,4 @@
+import { chosenMain } from "./compile-settings";
 import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { imageMime, isImageFile } from "./assets";
@@ -74,8 +75,10 @@ const hasDocumentClass = (text: string) => /^[^%\n]*\\documentclass\b/m.test(tex
 const isPartDocument = (text: string) =>
   /^[^%\n]*\\documentclass\s*(\[[^\]]*\]\s*)?\{(subfiles|standalone)\}/m.test(text);
 
-/** The file the document starts in: main.tex, else the top-most file with \documentclass. */
+/** The file the document starts in: the one chosen in it, then main.tex, else the top-most file with \documentclass. */
 export function findMainFile(files: Record<string, string>): string {
+  const chosen = chosenMain(files);
+  if (chosen) return chosen;
   if (files["main.tex"] !== undefined) return "main.tex";
   const tex = Object.keys(files).filter((name) => /\.tex$/i.test(name));
   const depth = (name: string) => name.split("/").length;

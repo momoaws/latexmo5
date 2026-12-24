@@ -2,6 +2,8 @@ import { Settings2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { t } from "@/lib/i18n";
 import {
+  EDITOR_FONTS,
+  EDITOR_THEMES,
   FONT_SIZES,
   changeSettings,
   useEditorSettings,
@@ -36,6 +38,36 @@ export function EditorSettingsMenu() {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="editor-popover w-72">
+        <label className="setting-row">
+          {t("Farben")}
+          <select
+            value={settings.theme}
+            onChange={(event) =>
+              changeSettings({ theme: event.target.value as EditorSettings["theme"] })
+            }
+          >
+            {Object.entries(EDITOR_THEMES).map(([name, label]) => (
+              <option key={name} value={name}>
+                {name === "studio" ? t(label) : label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="setting-row">
+          {t("Schriftart")}
+          <select
+            value={settings.font}
+            onChange={(event) =>
+              changeSettings({ font: event.target.value as EditorSettings["font"] })
+            }
+          >
+            {Object.entries(EDITOR_FONTS).map(([name, { label }]) => (
+              <option key={name} value={name}>
+                {name === "standard" ? t(label) : label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="setting-row">
           {t("Schriftgröße")}
           <select
@@ -91,6 +123,7 @@ export function EditorSettingsMenu() {
               [t("Groß, klein schreiben"), "U, ⇧U"],
               [t("Gehe zu Zeile"), "⇧L"],
               [t("Suchen und ersetzen"), "F"],
+              [t("Befehlspalette"), "P"],
             ] as const
           ).map(([label, keys]) => (
             <div key={label}>

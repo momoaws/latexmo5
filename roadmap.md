@@ -134,6 +134,15 @@
 - [x] xcolor: Farben in Text, Tabellen und Formeln in der Vorschau, Farbmenü, Vorschläge mit Farbmuster, Paket wird selbst ergänzt. Mit dem echten PDF verglichen.
 - [x] Werkzeugleiste mit Überschriften, Rückgängig, Tabellengröße, Symbolen, Links und Verweisen; Overleafs Tastenkürzel; Formel am Cursor; Schrift, Umbruch, Vim und Emacs einstellbar.
 - [x] Häufige Pakete in der Browser-Vorschau: siunitx, soul, ulem, subcaption, algorithmicx, tcolorbox, mhchem.
-- [ ] Visueller Editor, in dem man ohne LaTeX-Code schreibt.
-- [ ] Compiler und TeX-Live-Version von Hand wählen.
-- [ ] Eigene Befehle (`\newcommand`) in der Browser-Vorschau.
+- [x] Visueller Editor, in dem man ohne LaTeX-Code schreibt, mit Tabellen, Formeln und formatiertem Einfügen.
+- [x] Compiler, Hauptdatei, Entwurf und Halt beim ersten Fehler von Hand wählen.
+- [x] Eigene Befehle (`\newcommand`) in der Browser-Vorschau.
+- [x] Befehlspalette, Ansichten, Fokusmodus, PDF in eigenem Tab, Präsentation.
+- [x] Suche mit Groß/klein, ganzen Wörtern und regulären Ausdrücken; Wörter des ganzen Projekts zählen.
+- [x] Eine einzelne Datei aus einer Version zurückholen, alte Version als ZIP laden.
+- [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung (nur in diesem Browser).
+- [x] Farbschemata und Schriften im Editor, Dateien und Bilder hineinziehen.
+- [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
+- [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
+- [ ] Team-Chat, Freigabe per Link, Projekt übergeben (Datenbank).
+- [ ] Dropbox, Google Drive, Anmeldung mit Google oder ORCID (Entwicklerkonten nötig).
