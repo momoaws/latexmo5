@@ -2,6 +2,7 @@ import { t, useLanguage } from "@/lib/i18n";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
+  ChevronLeft,
   Cloud,
   CloudAlert,
   CloudOff,
@@ -15,7 +16,7 @@ import {
   History,
   PencilLine,
 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { ThemeMenu } from "@/components/ThemeMenu";
 import { useTheme } from "@/lib/theme";
@@ -24,6 +25,7 @@ import { Toaster, toast } from "sonner";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import { EditorPane, acceptLatex } from "./EditorPane";
 import { PreviewPane, type SourceLocation } from "./PreviewPane";
+import { ProjectHome } from "./ProjectHome";
 import { Sidebar } from "./Sidebar";
 import type { ProjectEntry } from "./ProjectMenu";
 import type { FileActions } from "./FileMenu";
@@ -191,6 +193,18 @@ type SentImage = { name: string; file: string; wish: ImageWish };
 export default function Workspace() {
   const theme = useTheme();
   const language = useLanguage();
+  // The list of all projects comes first; the address says when the open one is in view, so
+  // "back" leads to the list and a reload stays in the editor.
+  const navigate = useNavigate();
+  const home = useRouterState({
+    select: (state) => (state.location.search as Record<string, unknown>)["ansicht"] !== "editor",
+  });
+  const showEditor = () => {
+    if (home) void navigate({ to: "/studio", search: { ansicht: "editor" } as never });
+  };
+  const showHome = () => {
+    if (!home) void navigate({ to: "/studio" });
+  };
   // Read synchronously (this component only renders in the browser) so the editor
   // mounts with the saved project instead of the starter files.
   // A project handed over by the move page ("/umzug") opens instead of the saved one.
@@ -308,7 +322,7 @@ export default function Workspace() {
     return () => link.remove();
   }, [provider, apiKey]);
 
-  // An invitation link opens the sign-in for guests and the project list for signed-in people.
+  // An invitation link opens the sign-in for guests; signed-in people see it in the project list.
   const invited = useRef(new URLSearchParams(window.location.search).has("einladung"));
 
   // Persist files, active file, title, mode & chat history on every change (not for every word
@@ -466,8 +480,16 @@ export default function Workspace() {
     void local.open(id).then((done) => {
       if (!done) return;
       setAccountDialog(null);
+      showEditor();
       if (user) void cloud.saveCurrentSoon();
     });
+  const openCloud = (id: string) =>
+    void cloud.open(id).then((done) => {
+      setAccountDialog(null);
+      if (done) showEditor();
+    });
+  const createProject = () =>
+    void (user ? cloud.create() : local.create()).then((done) => done && showEditor());
   // The texts of an open cloud project live in a shared document (Yjs); `files` mirrors it.
   const live = useLive({
     projectId: cloud.projectId,
@@ -592,7 +614,7 @@ export default function Workspace() {
     if (!authReady || !invited.current) return;
     invited.current = false;
     window.history.replaceState(null, "", window.location.pathname);
-    setAccountDialog(user ? "projects" : "auth");
+    if (!user) setAccountDialog("auth");
   }, [authReady, user]);
 
   // Problems and placeholders in the preview are written in the language of the interface.
@@ -655,7 +677,9 @@ export default function Workspace() {
     const keydown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        recompile();
+        if (!home) recompile();
+      } else if (home) {
+        return;
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setSidebarTab("Dateien");
@@ -666,7 +690,7 @@ export default function Workspace() {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [recompile]);
+  }, [recompile, home]);
 
   const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
@@ -692,7 +716,7 @@ export default function Workspace() {
   );
   const filesBeside = compact && roomy;
   const view = filesBeside && mobileTab === "Dateien" ? "Editor & KI" : mobileTab;
-  const editorVisible = !compact || view === "Editor & KI";
+  const editorVisible = !home && (!compact || view === "Editor & KI");
 
   /**
    * Puts a text set by the app into the open editor at once. Left to the next render, a keystroke
@@ -1433,6 +1457,7 @@ export default function Workspace() {
       applyProject({ title: next.title, files: next.files, active: next.active, messages: [] });
       setImportChoices([]);
       setAccountDialog(null);
+      showEditor();
       const notice = importNotice(next);
       if (notice) toast.warning(notice, { duration: 12_000 });
       else toast.success(t("Projekt importiert"));
@@ -1856,6 +1881,7 @@ export default function Workspace() {
     const wasOpen = id === cloud.projectId;
     const deleted = await cloud.remove(id);
     if (!deleted || !wasOpen) return;
+    showHome();
     const next = cloud.projects.find((project) => project.id !== id);
     if (!next) {
       await localRef.current.replaceDeleted();
@@ -1868,12 +1894,15 @@ export default function Workspace() {
     await cloud.open(next.id);
   };
   const loadInto = (id: string, open: boolean, list: File[]) => {
-    if (open) void loadFiles(list);
-    else {
+    if (open) {
+      showEditor();
+      void loadFiles(list);
+    } else {
       waitingFiles.current = { id, files: list };
       void (cloud.projects.some((item) => item.id === id) ? cloud.open(id) : local.open(id)).then(
         (done) => {
-          if (!done) waitingFiles.current = null;
+          if (done) showEditor();
+          else waitingFiles.current = null;
         },
       );
     }
@@ -1883,6 +1912,7 @@ export default function Workspace() {
     title: name,
     open: false,
     shared: false,
+    inCloud: false,
     onOpen: () => openLocal(id),
     onRename: (next) => void local.rename(id, next),
     onLoadFiles: (list) => loadInto(id, own.open === true, list),
@@ -1903,9 +1933,14 @@ export default function Workspace() {
       : [
           entry(OPEN_PROJECT, title, {
             open: true,
+            onOpen: showEditor,
             onRename: setTitle,
             onDelete: () =>
-              void local.replaceDeleted().then((done) => done && toast.success(t("Projekt gelöscht"))),
+              void local.replaceDeleted().then((done) => {
+                if (!done) return;
+                showHome();
+                toast.success(t("Projekt gelöscht"));
+              }),
           }),
         ]),
     ...cloud.projects
@@ -1914,15 +1949,22 @@ export default function Workspace() {
         return entry(project.id, open ? title : project.title, {
           open,
           shared: project.user_id !== user?.id,
-          onOpen: () => void cloud.open(project.id),
+          inCloud: true,
+          updatedAt: project.updated_at,
+          onOpen: open ? showEditor : () => openCloud(project.id),
           onRename: (next) => renameCloud(project.id, next),
           onDuplicate: () => withProject(project.id, cloud.copy),
           onDelete: () => void deleteCloud(project.id),
         });
-      })
-      .sort((a, b) => Number(b.open) - Number(a.open)),
-    ...local.projects.map((project) => entry(project.id, project.title, {})),
-  ];
+      }),
+    ...local.projects.map((project) =>
+      entry(project.id, project.title, { updatedAt: project.updated_at }),
+    ),
+  ].sort(
+    (a, b) =>
+      Number(b.open) - Number(a.open) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
+  );
+  const projectsBusy = cloud.busy || local.busy || restoring || starting;
 
   const sidebarPane = (
     <Sidebar
@@ -1943,10 +1985,9 @@ export default function Workspace() {
         setMobileTab("Editor & KI");
       }}
       onShare={() => setAccountDialog("share")}
-      onProjects={() => setAccountDialog("projects")}
-      projects={projectEntries}
-      projectsBusy={cloud.busy || local.busy || restoring}
-      onNewProject={() => void (user ? cloud.create() : local.create())}
+      onProjects={showHome}
+      project={projectEntries.find((project) => project.open)}
+      projectsBusy={projectsBusy}
       onImportProject={() => importInput.current?.click()}
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
@@ -2007,20 +2048,25 @@ export default function Workspace() {
           </Link>
           <span className="version-label">BETA</span>
         </div>
-        <div className="header-project">
-          <span className="header-slash">/</span>
-          <button
-            className="header-project-switch"
-            title={t("Projekt wechseln")}
-            onClick={() => setAccountDialog("projects")}
-          >
-            <FileCode2 size={13} />
-            <span>{title}</span>
-            <ChevronDown size={11} />
-          </button>
-        </div>
+        {!home && (
+          <>
+            <button
+              className="header-project-switch"
+              title={t("Alle Projekte anzeigen")}
+              onClick={showHome}
+            >
+              <ChevronLeft size={13} />
+              <span>{t("Meine Projekte")}</span>
+            </button>
+            <div className="header-project">
+              <span className="header-slash">/</span>
+              <FileCode2 size={13} />
+              <span>{title}</span>
+            </div>
+          </>
+        )}
         <div className="header-actions">
-          <span className="session-note" role="status">
+          {!home && <span className="session-note" role="status">
             {!online ? (
               <>
                 <CloudOff size={13} />{t("Offline · lokal gespeichert")}</>
@@ -2037,8 +2083,8 @@ export default function Workspace() {
               <>
                 <CloudOff size={13} />{t("Lokal gespeichert")}</>
             )}
-          </span>
-          {cloud.projectId && (
+          </span>}
+          {!home && cloud.projectId && (
             <>
               {here.length > 0 && (
                 <span className="peer-stack" aria-label={t("Gerade im Projekt: {0}", here.map((peer) => peer.name).join(", "))}>
@@ -2074,17 +2120,34 @@ export default function Workspace() {
             <span className="key-label">{t("API-Schlüssel")}</span>
             <span className={apiKey ? "online-dot" : "offline-dot"} />
           </button>
-          <button className="header-share" onClick={() => setDialog("share")}>{t("Exportieren")}<ArrowUpRight size={12} />
-          </button>
+          {!home && (
+            <button className="header-share" onClick={() => setDialog("share")}>{t("Exportieren")}<ArrowUpRight size={12} />
+            </button>
+          )}
           <AccountMenu
             user={user}
             ready={authReady}
             profile={cloud.profile}
             onOpen={setAccountDialog}
+            onProjects={showHome}
+            inProject={!home}
             onSignOut={() => void cloud.signOut()}
           />
         </div>
       </header>
+      {home ? (
+        <ProjectHome
+          projects={projectEntries}
+          busy={projectsBusy}
+          loading={!authReady || (user !== null && !cloud.started)}
+          signedIn={authReady ? user !== null : null}
+          onNew={createProject}
+          onImport={() => importInput.current?.click()}
+          onTemplates={() => setDialog("templates")}
+          onSignIn={() => setAccountDialog("auth")}
+        />
+      ) : (
+      <>
       <nav className="mobile-tabs" aria-label={t("Arbeitsbereich")}>
         {(filesBeside ? ["Editor & KI", "Vorschau"] : ["Dateien", "Editor & KI", "Vorschau"]).map((tab) => (
           <button
@@ -2157,6 +2220,8 @@ export default function Workspace() {
           </div>
         )}
       </main>
+      </>
+      )}
       <StudioDialogs
         dialog={dialog === "sketch" || dialog === "git" ? null : dialog}
         onClose={() => setDialog(null)}
@@ -2204,6 +2269,7 @@ export default function Workspace() {
               messages: [],
             });
             setDialog(null);
+            showEditor();
             toast.success(t("Vorlage „{0}“ geöffnet", template.name));
             if (user) void cloud.saveCurrentSoon();
           });
@@ -2307,23 +2373,7 @@ export default function Workspace() {
         localTitle={title}
         onSaveLocal={() => void cloud.saveCurrent()}
         onDismissOffer={cloud.dismissOffer}
-        onOpenProject={(id) => void cloud.open(id).then(() => setAccountDialog(null))}
-        onImportProject={() => importInput.current?.click()}
-        onCreateProject={() => void cloud.create().then(() => setAccountDialog(null))}
-        onRenameProject={renameCloud}
-        onDeleteProject={(id) => void deleteCloud(id)}
-        local={{
-          projects: local.projects,
-          openTitle: cloud.projectId ? null : title,
-          busy: local.busy || restoring,
-          onOpen: openLocal,
-          onCreate: () => void local.create().then((done) => done && setAccountDialog(null)),
-          onRename: (id, next) => {
-            if (id === OPEN_PROJECT) setTitle(next.trim() || t(DEFAULT_TITLE));
-            else void local.rename(id, next);
-          },
-          onDelete: (id) => void local.remove(id),
-        }}
+        onOpenProject={openCloud}
         onDeleteAccount={async (password, wipe) => {
           await cloud.deleteAccount(password);
           setAccountDialog(null);

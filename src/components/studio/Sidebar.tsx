@@ -4,13 +4,12 @@ import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   FileCode2,
   FileImage,
   FileUp,
   Folder,
-  FolderInput,
-  FolderOpen,
   MessageSquare,
   PanelLeftClose,
   Plus,
@@ -53,12 +52,11 @@ export function Sidebar(p: {
   onSettings: () => void;
   onCollapse: () => void;
   onShare: () => void;
-  /** Opens the list of projects. */
+  /** Leads to the list of all projects. */
   onProjects: () => void;
-  /** Always in view, whichever tab is open; the open project comes first. */
-  projects: ProjectEntry[];
+  /** The open project; its files are in view whichever tab is open. */
+  project: ProjectEntry | undefined;
   projectsBusy: boolean;
-  onNewProject: () => void;
   /** Asks for a ZIP or loose files and opens them as a project of their own. */
   onImportProject: () => void;
   onNewFile: () => void;
@@ -96,9 +94,7 @@ export function Sidebar(p: {
   const sourceLabel = LITERATURE_SOURCES.find((item) => item.id === source)?.label ?? "Crossref";
   const [outlineOpen, setOutlineOpen] = useState(true);
   const [closedFolders, setClosedFolders] = useState<string[]>([]);
-  const [renaming, setRenaming] = useState<string | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const openProject = p.projects.find((project) => project.open);
   const uploadInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const [renamingFile, setRenamingFile] = useState<string | null>(null);
@@ -237,6 +233,10 @@ export function Sidebar(p: {
           <PanelLeftClose size={15} />
         </button>
       </div>
+      <button className="sidebar-back" onClick={p.onProjects}>
+        <ChevronLeft size={13} />
+        {t("Meine Projekte")}
+      </button>
       <div className="project-heading">
         <div className="project-name">
           <input
@@ -245,9 +245,9 @@ export function Sidebar(p: {
             value={p.title}
             onChange={(e) => p.onTitle(e.target.value)}
           />
-          {openProject && (
+          {p.project && (
             <ProjectMenu
-              project={openProject}
+              project={p.project}
               busy={p.projectsBusy}
               onRename={() => titleInput.current?.select()}
               onProjects={p.onProjects}
@@ -319,31 +319,6 @@ export function Sidebar(p: {
           </button>
         </>
       </div>
-      <div className="project-meta">
-        <button title={t("Meine Projekte")} onClick={p.onProjects}>
-          {t("PERSÖNLICHER ARBEITSBEREICH")}
-          <ChevronRight size={10} />
-        </button>
-        <span className="status-spacer" />
-        <button
-          className="icon-button"
-          aria-label={t("Projekt importieren")}
-          title={t("Projekt importieren (ZIP oder LaTeX-Dateien)")}
-          disabled={p.projectsBusy}
-          onClick={p.onImportProject}
-        >
-          <FolderInput size={14} />
-        </button>
-        <button
-          className="icon-button"
-          aria-label={t("Neues Projekt")}
-          title={t("Neues Projekt")}
-          disabled={p.projectsBusy}
-          onClick={p.onNewProject}
-        >
-          <Plus size={14} />
-        </button>
-      </div>
       <div className={p.tab === "Dateien" ? "workspace-tree" : "workspace-tree shared"}>
         {searchOpen && (
           <input
@@ -361,50 +336,7 @@ export function Sidebar(p: {
             onChange={(e) => setFilter(e.target.value)}
           />
         )}
-        {p.projects.map((project) => (
-          <Fragment key={project.id}>
-            <div className="tree-project-row">
-              {renaming === project.id ? (
-                <input
-                  className="field"
-                  autoFocus
-                  aria-label={t("Neuer Projektname")}
-                  defaultValue={project.title}
-                  maxLength={120}
-                  onFocus={(e) => e.target.select()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key !== "Escape") return;
-                    e.currentTarget.value = project.title;
-                    e.currentTarget.blur();
-                  }}
-                  onBlur={(e) => {
-                    setRenaming(null);
-                    const title = e.target.value.trim();
-                    if (title && title !== project.title) project.onRename(title);
-                  }}
-                />
-              ) : (
-                <button
-                  className={`tree-project ${project.open ? "active" : ""}`}
-                  aria-current={project.open || undefined}
-                  title={project.title}
-                  disabled={p.projectsBusy}
-                  onClick={() => !project.open && project.onOpen()}
-                >
-                  {project.open ? <FolderOpen size={14} /> : <Folder size={14} />}
-                  <span>{project.title}</span>
-                </button>
-              )}
-              <ProjectMenu
-                project={project}
-                busy={p.projectsBusy}
-                onRename={() => setRenaming(project.id)}
-              />
-            </div>
-            {project.open && fileTree}
-          </Fragment>
-        ))}
+        {fileTree}
         {searched.trim().length > 1 && (
           <div className="search-results">
             <p className="search-summary" role="status">

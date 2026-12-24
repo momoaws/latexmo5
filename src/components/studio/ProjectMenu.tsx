@@ -36,6 +36,10 @@ export type ProjectEntry = {
   open: boolean;
   /** Belongs to somebody else: it can be left, not deleted. */
   shared: boolean;
+  inCloud: boolean;
+  /** When it was last saved; missing for the open project of this browser. */
+  updatedAt?: string;
+  /** Leads to the editor, also for the project that is open already. */
   onOpen: () => void;
   onRename: (title: string) => void;
   /** Adds files from the computer; a project that is not open is opened first. */
@@ -53,9 +57,11 @@ export const PROJECT_FILES =
 export function ProjectMenu(p: {
   project: ProjectEntry;
   busy: boolean;
+  /** Offers "open" for the open project as well, where its editor is not in view. */
+  offerOpen?: boolean;
   /** Turns the title into a text field. */
   onRename: () => void;
-  /** Opens the list of all projects; only offered beside the main title. */
+  /** Leads to the list of all projects; only offered beside the main title. */
   onProjects?: () => void;
   /** Opens an existing project from the computer; only offered beside the main title. */
   onImport?: () => void;
@@ -88,7 +94,7 @@ export function ProjectMenu(p: {
             p.onRename();
           }}
         >
-          {!project.open && (
+          {(p.offerOpen || !project.open) && (
             <DropdownMenuItem onSelect={project.onOpen}>
               <FolderOpen />
               {t("Öffnen")}
