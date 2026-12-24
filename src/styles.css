@@ -2588,6 +2588,12 @@ button.tree-placeholder:hover {
 }
 
 /* ---- Rendered LaTeX elements (shared by preview and print) ---- */
+/* Every common document class sets its headings in bold. */
+.paper-body :is(h2, h3, h4, h5),
+.print-body :is(h2, h3, h4, h5),
+.paper-abstract h4 {
+  font-weight: 700;
+}
 .paper-body h4,
 .print-body h4 {
   font-size: 14px;

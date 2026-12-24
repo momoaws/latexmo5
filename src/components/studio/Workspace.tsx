@@ -693,17 +693,21 @@ export default function Workspace() {
     };
   }, []);
 
-  const pdfMode = pdf.mode;
+  /** "Compile" always means LaTeX; the draft follows the typing by itself. */
   const recompile = useCallback(() => {
     compile();
-    if (pdfMode === "pdf") compilePdf();
-    else toast.success(t("Browser-Vorschau aktualisiert"));
-  }, [compile, compilePdf, pdfMode]);
+    compilePdf();
+  }, [compile, compilePdf]);
+  const refreshDraft = useCallback(() => {
+    compile();
+    toast.success(t("Browser-Vorschau aktualisiert"));
+  }, [compile]);
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!home) recompile();
+        // Many press this out of habit to save: without consent it must not ask every time.
+        if (!home) (hasPdfConsent() ? recompile : refreshDraft)();
       } else if (home) {
         return;
       } else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "p") {
@@ -721,7 +725,7 @@ export default function Workspace() {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [recompile, home, editorSettings.keys]);
+  }, [recompile, refreshDraft, home, editorSettings.keys]);
 
   const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
@@ -730,8 +734,10 @@ export default function Workspace() {
 
   /** Saves the PDF on show, or typesets the project first when there is none or the text changed. */
   const downloadPdf = () => {
-    if (pdf.current && pdf.built && !pdf.built.draft) void savePdf(pdf.built.data);
-    else compilePdf((built) => void savePdf(built.data), true);
+    if (pdf.current && pdf.built && !pdf.built.draft) {
+      pdf.show("pdf");
+      void savePdf(pdf.built.data);
+    } else compilePdf((built) => void savePdf(built.data), true);
   };
 
   const example = exampleDiff(files["main.tex"] ?? "");
@@ -1868,11 +1874,8 @@ export default function Workspace() {
       dirty={dirty}
       onJump={jumpTo}
       focus={previewFocus}
-      onCompile={() => {
-        compile();
-        if (pdf.mode === "pdf") compilePdf();
-        else toast.success(t("Browser-Vorschau aktualisiert"));
-      }}
+      onCompile={recompile}
+      onRefresh={refreshDraft}
       onCheck={() => {
         compile();
         setDialog("layout");

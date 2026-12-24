@@ -492,7 +492,10 @@ export const en: Record<string, string> = {
   "Art der Vorschau": "Kind of preview",
   "LaTeX läuft …": "LaTeX is running …",
   Kompilieren: "Compile",
-  "Kompilieren (⌘S · Strg+S)": "Compile (⌘S · Ctrl+S)",
+  "Echtes PDF erstellen und anzeigen (⌘S · Strg+S)": "Create and show the real PDF (⌘S · Ctrl+S)",
+  "Vereinfachte Vorschau: Schrift, Abstände und Seitenumbrüche weichen vom PDF ab.":
+    "Simplified preview: font, spacing and page breaks differ from the PDF.",
+  "Echtes PDF anzeigen": "Show real PDF",
   "Protokoll: {0} Fehler, {1} Warnungen": "Log: {0} errors, {1} warnings",
   "Seite {0}": "Page {0}",
   "von {0}": "of {0}",

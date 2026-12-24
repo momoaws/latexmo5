@@ -62,6 +62,7 @@ export type PdfView = {
 export function PreviewPane({
   document,
   onCompile,
+  onRefresh,
   onCheck,
   dirty,
   onJump,
@@ -79,7 +80,10 @@ export function PreviewPane({
   talk: boolean;
   onTalk: (on: boolean) => void;
   document: CompiledDocument;
+  /** Typesets the real PDF and shows it. */
   onCompile: () => void;
+  /** Draws the draft again, without LaTeX. */
+  onRefresh: () => void;
   onCheck: () => void;
   dirty: boolean;
   onJump: (location: SourceLocation) => void;
@@ -194,12 +198,12 @@ export function PreviewPane({
         </div>
         <button
           className="compile-button"
-          title={t("Kompilieren (⌘S · Strg+S)")}
-          disabled={real && pdf.busy}
+          title={t("Echtes PDF erstellen und anzeigen (⌘S · Strg+S)")}
+          disabled={pdf.busy}
           onClick={onCompile}
         >
-          <RefreshCw size={13} className={real && pdf.busy ? "animate-spin" : ""} />
-          {real && pdf.busy ? t("LaTeX läuft …") : t("Kompilieren")}
+          <RefreshCw size={13} className={pdf.busy ? "animate-spin" : ""} />
+          {pdf.busy ? t("LaTeX läuft …") : t("Kompilieren")}
         </button>
         <CompileMenu {...settings} />
         <button
@@ -368,6 +372,14 @@ export function PreviewPane({
           )}
         </p>
       )}
+      {!real && (
+        <p className="pdf-notice">
+          <span>
+            {t("Vereinfachte Vorschau: Schrift, Abstände und Seitenumbrüche weichen vom PDF ab.")}
+          </span>
+          <button onClick={() => pdf.onMode("pdf")}>{t("Echtes PDF anzeigen")}</button>
+        </p>
+      )}
       <div
         className="preview-scroll"
         ref={container}
@@ -461,7 +473,7 @@ export function PreviewPane({
         />
       )}
       <div className="preview-floating">
-        <button aria-label={t("Vorschau neu laden")} onClick={onCompile}>
+        <button aria-label={t("Vorschau neu laden")} onClick={real ? onCompile : onRefresh}>
           <RotateCw size={15} />
         </button>
         <span />

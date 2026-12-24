@@ -96,13 +96,17 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
     setReport(result);
   }, []);
 
-  /** Typesets the project as it is now; `done` gets the finished PDF. `full` leaves no picture out. */
+  /**
+   * Typesets the project as it is now and shows the result, so what people see is what they get as
+   * a file. `done` gets the finished PDF. `full` leaves no picture out.
+   */
   const compile = useCallback(
     (done: (pdf: Built) => void = () => undefined, full = false) =>
       withConsent(() => {
         running.current?.abort();
         const run = new AbortController();
         running.current = run;
+        setMode("pdf");
         setBusy(true);
         const { draft, halt } = chosen.current;
         void typeset(read.current(), run.signal, { draft: draft && !full, halt })
@@ -147,7 +151,8 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
     accept,
     show(next: PreviewMode) {
       setMode(next);
-      if (next === "pdf" && !built && !report && !busy) compile();
+      // A PDF of an older text would again differ from the file one downloads.
+      if (next === "pdf" && !busy && (built ? !current : !report)) compile();
     },
     agree() {
       savePdfConsent();
