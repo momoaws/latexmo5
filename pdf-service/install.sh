@@ -6,6 +6,7 @@
 # The name must already lead to this server. Settings can be given as variables:
 #   ORIGINS       addresses of the studio, separated by spaces
 #   TEX_PACKAGES  other TeX Live packages than the complete selection below
+#   COMPILERS     programs to test at the end, when TEX_PACKAGES leaves some out
 set -euo pipefail
 
 host=${1:-}
@@ -26,6 +27,8 @@ packages=${TEX_PACKAGES:-latexmk biber cm-super lmodern ghostscript
   texlive-publishers texlive-humanities texlive-pictures texlive-pstricks texlive-luatex
   texlive-xetex texlive-extra-utils texlive-font-utils texlive-games texlive-music
   texlive-lang-all fonts-liberation fonts-dejavu fonts-noto-core fonts-noto-cjk}
+
+compilers=${COMPILERS:-pdflatex xelatex lualatex}
 
 echo "== Installing programs (the first time this takes a while)"
 export DEBIAN_FRONTEND=noninteractive
@@ -64,6 +67,7 @@ printf 'ORIGINS="%s"\nFONT_CACHE=%s\n' "$origins" "$fonts" > /etc/latex-pdf.env
 
 echo "== Preparing the fonts for LuaLaTeX"
 fc-cache -s
+rm -rf "$fonts"
 install -d -m 755 -o latex-pdf "$fonts"
 if command -v luaotfload-tool >/dev/null; then
   runuser -u latex-pdf -- env HOME="$fonts" TEXMFCACHE="$fonts" TEXMFVAR="$fonts" \
@@ -89,20 +93,23 @@ systemctl daemon-reload
 systemctl enable -q latex-pdf caddy
 systemctl restart latex-pdf caddy
 
-echo "== Making a test PDF"
+echo "== Making test PDFs"
 for _ in $(seq 30); do curl -fs http://127.0.0.1:8090/health >/dev/null && break; sleep 1; done
-request='{"compiler":"pdflatex","resources":[{"main":true,"content":"\\documentclass{article}\\begin{document}It works.\\end{document}"}]}'
 test_pdf() {
+  local document='\\documentclass{article}\\begin{document}It works.\\end{document}'
   curl -sS -m 150 -H "Origin: ${origins%% *}" -H "Content-Type: application/json" \
-    -d "$request" "$@" | head -c 5
+    -d "{\"compiler\":\"$1\",\"resources\":[{\"main\":true,\"content\":\"$document\"}]}" "$2" 2>/dev/null |
+    head -c 5
 }
-if [[ $(test_pdf http://127.0.0.1:8090/builds/sync) != "%PDF-" ]]; then
-  echo "The service made no PDF. Its messages: journalctl -u latex-pdf -n 30" >&2
-  exit 1
-fi
+for compiler in $compilers; do
+  if [[ $(test_pdf "$compiler" http://127.0.0.1:8090/builds/sync) != "%PDF-" ]]; then
+    echo "The service made no PDF with $compiler. Its messages: journalctl -u latex-pdf -n 30" >&2
+    exit 1
+  fi
+done
 echo "The service works on this server."
 for _ in $(seq 12); do
-  if [[ $(test_pdf "https://$host/builds/sync" 2>/dev/null) == "%PDF-" ]]; then
+  if [[ $(test_pdf pdflatex "https://$host/builds/sync") == "%PDF-" ]]; then
     echo "It also answers at https://$host. All done."
     exit 0
   fi

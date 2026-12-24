@@ -194,10 +194,13 @@ def sandbox(folder: str, command: list[str]) -> list[str]:
         "TEXMFHOME": "/tmp/texmf",
         "TEXMFVAR": "/tmp/texmf-var",
         "TEXMFCONFIG": "/tmp/texmf-config",
-        "TEXMFCACHE": "/tmp/fonts",
+        # Newer LuaTeX versions write outside the project only below TEXMFVAR.
+        "TEXMFCACHE": "/tmp/texmf-var",
         # Only the few helpers TeX Live itself trusts may be started, for example for EPS figures.
         "shell_escape": "p",
-        "openin_any": "p",
+        # LuaLaTeX from 2025 on cannot read its own data with the strict setting "p". What a
+        # document must not read is not in the sandbox in the first place.
+        "openin_any": "a",
         "openout_any": "p",
     }
     return [
@@ -283,7 +286,7 @@ def typeset(folder: str, compiler: str, halt: bool, cancelled=lambda: False) -> 
     if compiler == "lualatex":
         # LuaLaTeX only accepts its prepared font list in a folder it may write to. Making the
         # list anew would take ten seconds for every document.
-        command = ["sh", "-c", 'cp -r /fonts /tmp/fonts; exec "$@"', "sh", *command]
+        command = ["sh", "-c", 'cp -r /fonts /tmp/texmf-var; exec "$@"', "sh", *command]
     process = subprocess.Popen(
         sandbox(folder, command),
         stdin=subprocess.DEVNULL,
