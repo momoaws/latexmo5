@@ -1814,4 +1814,46 @@ export const en: Record<string, string> = {
   "Text überarbeiten": "Revise text",
   "Neuen Text schreiben": "Write new text",
   "Frage beantworten": "Answer a question",
+  "Erschließe aus Nachricht, Verlauf und Stelle, was am wahrscheinlichsten gemeint ist, und tu genau das. Nenne deine Annahme in einem Satz, wenn sie nicht offensichtlich ist.":
+    "Work out from the message, the conversation and the place what is most likely meant, and do exactly that. Name your assumption in one sentence if it is not obvious.",
+  "Die Nachricht bezieht sich auf deine letzte Antwort. Führe aus, was dort vorgeschlagen oder begonnen wurde, ohne es zu wiederholen.":
+    "The message refers to your last answer. Carry out what was suggested or started there, without repeating it.",
+  "Finde zuerst die Ursache. Ändere nur, was zur Behebung nötig ist, und lass den übrigen Text unverändert.":
+    "Find the cause first. Change only what is needed to fix it and leave the rest of the text as it is.",
+  "Übersetze sinngetreu in die Fachsprache des Gebiets. Zahlen, Formeln, Belege, Labels und Befehle bleiben gleich; ein Fachbegriff wird überall gleich übersetzt.":
+    "Translate faithfully into the technical language of the field. Numbers, formulas, citations, labels and commands stay the same; a technical term is translated the same way everywhere.",
+  "Streiche Wiederholungen und Füllwörter zuerst. Jede Kernaussage, jede Zahl und jeder Beleg bleibt. Ohne Angabe zur Länge: etwa ein Drittel weniger.":
+    "Cut repetitions and filler words first. Every key statement, every number and every citation stays. If no length is given: about a third shorter.",
+  "Benenne, welche Aussage welchen Beleg hat oder braucht. Prüfe zuerst die Einträge der .bib-Datei. Sage offen, wo du keine sichere Quelle kennst.":
+    "Say which statement has or needs which source. Check the entries of the .bib file first. Say openly where you know no reliable source.",
+  "Erzeuge nur, was verlangt ist. Der Code muss ohne Nacharbeit übersetzen. Tabellen mit booktabs-Linien; Tabelle und Abbildung mit \\caption und \\label. Erkläre neue Formelzeichen. Nimm nur Zeilen, Orte und Werte auf, die in der Nachricht oder im Dokument stehen; eine kleine Tabelle ist richtig, wenn dort nur wenige stehen. Fehlende Werte bleiben sichtbar offen („--“).":
+    "Create only what is asked for. The code must compile without further work. Tables with booktabs rules; tables and figures with \\caption and \\label. Explain new symbols in formulas. Include only rows, places and values that appear in the message or the document; a small table is right when only a few appear there. Missing values stay visibly open (“--”).",
+  "Nenne die höchstens fünf wichtigsten Punkte, den schwerwiegendsten zuerst. Je Punkt: genaue Stelle, Problem, Folge, konkreter Vorschlag. Kein allgemeines Lob. Ändere das Dokument nur, wenn es verlangt ist.":
+    "Name the five most important points at most, the most serious one first. For each point: exact place, problem, consequence, concrete suggestion. No general praise. Change the document only if asked to.",
+  "Gehe von der vorhandenen Gliederung und der Forschungsfrage aus. Begründe die Reihenfolge knapp und sage, was in jeden Teil gehört und was doppelt ist.":
+    "Start from the existing outline and the research question. Briefly give reasons for the order and say what belongs in each part and what is duplicated.",
+  "Überarbeite nur die gemeinte Stelle. Aussage, Zahlen, Belege und Fachbegriffe bleiben; Ton und Zeitform passen zum umgebenden Text.":
+    "Revise only the passage that is meant. Statement, numbers, citations and technical terms stay; tone and tense match the surrounding text.",
+  "Baue auf dem auf, was im Dokument steht, in dessen Ton und Fachbegriffen, ohne es zu wiederholen. Schreibe konkret. Fehlt eine Angabe, die nur der Autor kennt, setze einen sichtbaren Platzhalter in eckigen Klammern.":
+    "Build on what the document says, in its tone and with its technical terms, without repeating it. Write concretely. If a detail is missing that only the author knows, put a visible placeholder in square brackets.",
+  "Beantworte die Frage im ersten Satz, danach die Begründung, bezogen auf dieses Dokument. Steht der Grund oder die Angabe nicht im Dokument, sage das und kennzeichne, was allgemeines Fachwissen ist. Ändere das Dokument nicht.":
+    "Answer the question in the first sentence, then give the reasons, with reference to this document. If the reason or the detail is not in the document, say so and mark what is general knowledge of the field. Do not change the document.",
+  "Füge das angehängte Bild selbst als Abbildung ein, nicht seinen Inhalt als Text.":
+    "Insert the attached image itself as a figure, not its content as text.",
+  "Übertrage den Inhalt des Bildes in LaTeX und setze nur diesen Code ins Dokument. Schreibe keinen Satz davor oder danach.":
+    "Turn the content of the image into LaTeX and put only this code into the document. Write no sentence before or after it.",
+  "Halte die verlangte Länge ein: {0}.":
+    "Keep to the length asked for: {0}.",
+  "Text für das Dokument auf Englisch, sofern nicht anders verlangt.":
+    "Text for the document in English, unless asked otherwise.",
+  "Text für das Dokument auf Deutsch, sofern nicht anders verlangt.":
+    "Text for the document in German, unless asked otherwise.",
+  "Text für das Dokument in der Sprache, in der es geschrieben ist, sofern nicht anders verlangt.":
+    "Text for the document in the language it is written in, unless asked otherwise.",
+  "Abschnitt „{0}“":
+    "section “{0}”",
+  "Absatz ab „{0}“":
+    "paragraph starting “{0}”",
+  "Nennt die Nachricht keine andere Stelle, ist die am Cursor gemeint: {0}.":
+    "If the message names no other place, the one at the cursor is meant: {0}.",
 };

@@ -306,7 +306,11 @@ function isName(word: string): boolean {
 const plain = (source: string) => source.replace(/(^|[^\\])%.*$/gm, "$1");
 
 /** The language the document declares, or the one its words suggest; "other" has no dictionary. */
-export function documentLanguage(main: string, text = main): SpellLanguage | "other" {
+export function documentLanguage(
+  main: string,
+  text = main,
+  undecided: SpellLanguage = "de",
+): SpellLanguage | "other" {
   const source = plain(main);
   const magic = /^%\s*!\s*TeX\s+spellcheck\s*=\s*([a-zA-Z]+)/im.exec(main)?.[1];
   if (magic) return languageOf(magic.slice(0, 2).toLowerCase());
@@ -326,5 +330,6 @@ export function documentLanguage(main: string, text = main): SpellLanguage | "ot
   const count = (pattern: RegExp) => plain(text).match(pattern)?.length ?? 0;
   const german = count(/\b(der|die|das|und|ist|nicht|ein|eine|von|mit|für|werden)\b/gi);
   const english = count(/\b(the|and|of|is|to|that|with|for|are|this|by|on)\b/gi);
+  if (english === german) return undecided;
   return english > german ? "en" : "de";
 }

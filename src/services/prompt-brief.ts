@@ -1,3 +1,4 @@
+import { language, t } from "@/lib/i18n";
 import { splitSections } from "./ai-context";
 import { findMainFile } from "./migrate";
 import { documentLanguage } from "./spell-text";
@@ -13,7 +14,7 @@ export type Brief = {
   label: string;
   /** Heading of the section around the cursor when it goes along, else "". */
   place: string;
-  /** Instructions for the model, one per line. */
+  /** Instructions for the model, one per line, in the language of the interface: the chat shows them. */
   lines: string[];
 };
 export type BriefRequest = {
@@ -149,16 +150,11 @@ const LENGTH =
 
 /** The language the document is written in; texts for it use this one whatever the chat speaks. */
 function documentRule(files: Record<string, string>): string {
-  const spoken = documentLanguage(files[findMainFile(files)] ?? "");
-  const name =
-    spoken === "en"
-      ? "Englisch"
-      : spoken === "de"
-        ? "Deutsch"
-        : "der Sprache, in der es geschrieben ist,";
-  return `Text für das Dokument auf ${name}, sofern nicht anders verlangt.`.replace(
-    "auf der",
-    "in der",
+  const spoken = documentLanguage(files[findMainFile(files)] ?? "", undefined, language());
+  if (spoken === "en") return t("Text für das Dokument auf Englisch, sofern nicht anders verlangt.");
+  if (spoken === "de") return t("Text für das Dokument auf Deutsch, sofern nicht anders verlangt.");
+  return t(
+    "Text für das Dokument in der Sprache, in der es geschrieben ist, sofern nicht anders verlangt.",
   );
 }
 
@@ -185,9 +181,9 @@ function placeOf(source: string, file: string, line: number): { title: string; s
 
 export function briefFor(request: BriefRequest): Brief {
   const kind = kindOf(request.text);
-  const lines = [kind.task];
+  const lines = [t(kind.task)];
   const length = LENGTH.exec(wish(request.text))?.[0];
-  if (length) lines.push(`Halte die verlangte Länge ein: ${length}.`);
+  if (length) lines.push(t("Halte die verlangte Länge ein: {0}.", length));
   let place = "";
   const source = request.files[request.active];
   // A pasted passage is the place itself, and an answer to the last message has its own.
@@ -195,10 +191,16 @@ export function briefFor(request: BriefRequest): Brief {
   if (request.line && source !== undefined && !pasted && kind.id !== "continue") {
     const { title, start } = placeOf(source, request.active, request.line);
     place = title.slice(0, 80);
+    const spot = [
+      t("{0}, Zeile {1}", request.active, request.line),
+      place && t("Abschnitt „{0}“", place),
+      start && t("Absatz ab „{0}“", start),
+    ];
     lines.push(
-      `Nennt die Nachricht keine andere Stelle, ist die am Cursor gemeint: ${request.active}, Zeile ${request.line}${
-        place ? `, Abschnitt „${place}“` : ""
-      }${start ? `, Absatz ab „${start}“` : ""}.`,
+      t(
+        "Nennt die Nachricht keine andere Stelle, ist die am Cursor gemeint: {0}.",
+        spot.filter(Boolean).join(", "),
+      ),
     );
   }
   if (kind !== EXPLAIN) lines.push(documentRule(request.files));
@@ -213,7 +215,7 @@ export function withBrief(text: string, brief: Brief): string {
 /** The same for an instruction given right at the text, where the passage is already known. */
 export function inlineTask(instruction: string, files: Record<string, string>): string {
   const kind = kindOf(instruction);
-  return [instruction, kind.inline ? kind.task : "", documentRule(files)]
+  return [instruction, kind.inline ? t(kind.task) : "", documentRule(files)]
     .filter(Boolean)
     .join("\n");
 }

@@ -6,10 +6,13 @@ import { language, setLanguage, t } from "../lib/i18n";
 import { en } from "../lib/i18n-en";
 import { PROVIDERS } from "../services/ai";
 import { compileProject } from "../services/compiler";
+import { answerLanguage, systemPrompt } from "../services/gemini";
 import { INLINE_ACTIONS, SKETCH_KINDS } from "../services/inline-actions";
+import { IMAGE_TASKS } from "../services/chat-image";
 import { OPERATOR } from "../services/operator";
 import { PRIVACY_CHECKED, RECIPIENTS } from "../services/privacy";
-import { exampleDiff, isStarter, starterFiles, starterProject } from "../services/starter";
+import { KINDS, briefFor } from "../services/prompt-brief";
+import { blankProject, exampleDiff, inInterfaceLanguage, isStarter, starterFiles, starterProject } from "../services/starter";
 import { TEMPLATES } from "../services/templates";
 
 const files = (folder: string): string[] =>
@@ -82,6 +85,7 @@ describe("English interface", () => {
         item.note,
       ]),
       ...[...INLINE_ACTIONS, ...SKETCH_KINDS].map((item) => item.label),
+      ...[...KINDS, ...Object.values(IMAGE_TASKS)].flatMap((item) => [item.label, item.task]),
       PRIVACY_CHECKED,
       OPERATOR.country,
     ].filter((text): text is string => Boolean(text));
@@ -159,5 +163,44 @@ describe("English interface", () => {
     const diff = exampleDiff(example["main.tex"] ?? "");
     expect(example["main.tex"]?.split(diff?.original ?? "–")).toHaveLength(2);
     expect(compileProject(example).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+
+  it("turns only an untouched example or frame into the other language", () => {
+    const example = starterProject();
+    const blank = blankProject();
+    expect(inInterfaceLanguage(example)).toBeNull();
+    setLanguage("en");
+    expect(inInterfaceLanguage(example)).toEqual(starterProject());
+    expect(inInterfaceLanguage(blank)).toEqual(blankProject());
+    expect(inInterfaceLanguage({ ...blank, "main.tex": `${blank["main.tex"]}x` })).toBeNull();
+  });
+});
+
+describe("language of the AI", () => {
+  const german = { "main.tex": "\\usepackage[ngerman]{babel} Die Arbeit ist gut." };
+
+  it("answers in the language of the interface, whatever the document speaks", () => {
+    const count = (text: string, part: string) => text.split(part).length - 1;
+    expect(count(systemPrompt("Co-Autor", german), answerLanguage())).toBe(2);
+    expect(answerLanguage()).toContain("auf Deutsch");
+    setLanguage("en");
+    const prompt = systemPrompt("Co-Autor", german);
+    expect(count(prompt, answerLanguage())).toBe(2);
+    expect(prompt.endsWith(answerLanguage())).toBe(true);
+    expect(answerLanguage()).toContain("in English");
+    expect(prompt).toContain("Question 1?");
+    expect(prompt).not.toContain("auf Deutsch");
+  });
+
+  it("shows and sends its hints in English, and keeps the document's language", () => {
+    setLanguage("en");
+    const hints = (files: Record<string, string>) =>
+      briefFor({ text: "kürze das", files, active: "main.tex", line: 1 }).lines.join("\n");
+    expect(hints(german)).toContain("Text for the document in German");
+    expect(hints(german)).toContain("main.tex, line 1");
+    expect(hints(german)).not.toMatch(/\b(?:der|die|und|nicht|Zeile)\b/);
+    expect(hints({ "main.tex": "" })).toContain("Text for the document in English");
+    setLanguage("de");
+    expect(hints({ "main.tex": "" })).toContain("Text für das Dokument auf Deutsch");
   });
 });

@@ -71,7 +71,7 @@ import {
   safeImageName,
   splitFiles,
 } from "@/services/assets";
-import { exampleDiff, starterProject } from "@/services/starter";
+import { exampleDiff, inInterfaceLanguage, starterProject } from "@/services/starter";
 import {
   AiError,
   applyDiff,
@@ -107,7 +107,7 @@ import { checkPdf, checkSummary, type CheckProgress } from "@/services/pdf-check
 import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
 import { GitDialog } from "./GitDialog";
-import { LOCAL_PROJECT, moveGitLink, saveGitLink } from "@/services/git-sync";
+import { LOCAL_PROJECT, moveGitLink, loadGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
@@ -592,6 +592,19 @@ export default function Workspace() {
   // Problems and placeholders in the preview are written in the language of the interface.
   useEffect(() => {
     setCompiled(build(shownRef.current));
+    // So is an example or an empty frame nobody has written in; the visitor's own text never changes.
+    if (loadCloudLink() || loadGitLink(LOCAL_PROJECT) || messages.length) return;
+    const translated = inInterfaceLanguage(filesRef.current);
+    if (!translated) return;
+    const project = {
+      title: title.replace(/^(?:Neues Projekt|New project)(?=$| \d+$| \(\d+\)$)/, t(DEFAULT_TITLE)),
+      files: translated,
+      active,
+      messages,
+    };
+    applyProject(project);
+    projectRef.current = project;
+    setLocalId(localId);
   }, [language]);
 
   // Auto-compile live preview on edit (debounced 400ms)
@@ -1085,7 +1098,7 @@ export default function Workspace() {
     if (wish === "open") return brief;
     // The first line names the task, which the words alone would take for writing or drawing.
     const { label, task } = IMAGE_TASKS[wish];
-    return { ...brief, label, lines: [task, ...brief.lines.slice(1)] };
+    return { ...brief, label, lines: [t(task), ...brief.lines.slice(1)] };
   };
 
   const contextFor = (

@@ -170,8 +170,8 @@ export const starterProject = (): Record<string, string> => ({
 });
 
 /** What a new project starts with: a frame to write in, without the example's text. */
-export const blankProject = (): Record<string, string> => {
-  const english = language() === "en";
+export const blankProject = (spoken = language()): Record<string, string> => {
+  const english = spoken === "en";
   return {
     "main.tex": String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
@@ -199,6 +199,16 @@ ${english ? "Start writing here." : "Hier beginnt dein Text."}
     "references.bib": "",
   };
 };
+
+/** The same untouched example or empty frame in the language of the interface, or null. */
+export function inInterfaceLanguage(files: Record<string, string>): Record<string, string> | null {
+  const names = Object.keys(files);
+  const same = (other: Record<string, string>) =>
+    names.length === Object.keys(other).length && names.every((name) => files[name] === other[name]);
+  const other = language() === "en" ? "de" : "en";
+  if (same(other === "en" ? starterFilesEn : starterFiles)) return starterProject();
+  return same(blankProject(other)) ? blankProject() : null;
+}
 
 /** Whether these files are still an example nobody has written in. */
 export const isStarter = (files: Record<string, string>): boolean =>
