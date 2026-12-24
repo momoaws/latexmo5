@@ -76,7 +76,7 @@ function MovePage() {
   const open = (project: ImportedProject) => {
     setPendingImport(project);
     saveCloudLink(null); // opens as its own project, never over an existing cloud project
-    void navigate({ to: "/studio" });
+    void navigate({ to: "/studio", search: { ansicht: "editor" } as never });
   };
 
   const pick = async (choice: ExportedProject) => {

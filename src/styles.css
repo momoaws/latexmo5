@@ -329,11 +329,34 @@ button:not([class]) {
   font-size: 11px;
   font-weight: 600;
 }
+.sidebar-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin: 4px 0 0 9px;
+  padding: 5px 8px 5px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.sidebar-back:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+/* On wider screens the header names the way back. */
+@media (min-width: 640px) {
+  .sidebar-back {
+    display: none;
+  }
+}
 .project-heading {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 17px 14px 7px;
+  padding: 9px 14px 7px;
 }
 .project-name {
   display: flex;
@@ -368,28 +391,7 @@ button:not([class]) {
   font-size: 10px;
   font-weight: 550;
 }
-.project-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-  padding: 10px 13px 2px 15px;
-}
-.project-meta > button:first-child {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  font-size: 7.5px;
-  letter-spacing: 1px;
-  color: var(--muted-foreground);
-}
-.project-meta > button:first-child:hover {
-  color: var(--foreground);
-}
-/* Projects with the files of the open one; stays in view beside chats and literature. */
+/* The files of the open project; they stay in view beside chats and literature. */
 .workspace-tree {
   flex: 1;
   min-height: 110px;
@@ -402,59 +404,13 @@ button:not([class]) {
   border-bottom: 1px solid var(--border);
 }
 .workspace-tree .file-tree {
-  margin: 0 0 6px 16px;
-  padding: 2px 0 2px 5px;
-  border-left: 1px solid var(--border);
+  padding: 6px 0;
 }
 .workspace-tree .tree-file,
 .workspace-tree .tree-folder {
   min-height: 29px;
   padding-top: 5px;
   padding-bottom: 5px;
-}
-.tree-project-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.tree-project-row > .field {
-  flex: 1;
-  min-width: 0;
-}
-.tree-project-row > .icon-button {
-  flex-shrink: 0;
-}
-.tree-project {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 31px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  text-align: left;
-}
-.tree-project span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tree-project svg {
-  flex-shrink: 0;
-}
-.tree-project.active {
-  color: var(--foreground);
-  font-weight: 600;
-}
-.tree-project:not(.active):hover {
-  background: var(--secondary);
-  color: var(--foreground);
 }
 .tree-context {
   display: flex;
@@ -2756,19 +2712,174 @@ dl.paper-list dd {
 .header-project-switch {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-width: 0;
-  padding: 4px 7px;
-  margin-left: -7px;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 5px 8px 5px 5px;
+  margin-right: -12px;
   border: 0;
   border-radius: 6px;
   background: none;
-  color: inherit;
-  font: inherit;
+  color: var(--muted-foreground);
+  white-space: nowrap;
 }
 .header-project-switch:hover {
   background: var(--secondary);
   color: var(--foreground);
+}
+@media (max-width: 899px) {
+  .header-project-switch {
+    margin-right: 0;
+  }
+}
+@media (max-width: 639px) {
+  .header-project-switch span {
+    display: none;
+  }
+}
+
+/* ---- The list of all projects ---- */
+.project-home {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 0 24px;
+}
+.project-home-inner {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 44px 0 32px;
+}
+.project-home-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.project-home-top h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.project-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-home-actions button {
+  font-size: 13px;
+}
+.project-home-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted-foreground);
+}
+.project-home-search:focus-within {
+  border-color: var(--ring);
+}
+.project-home-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--foreground);
+  font-size: 14px;
+}
+.project-home-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.project-home-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 57px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.project-home-list li:hover {
+  background: var(--card);
+}
+.project-home-list li > .field {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  font-size: 14px;
+}
+.project-home-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 130px 160px;
+  align-items: center;
+  gap: 12px;
+  padding: 17px 8px 17px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: left;
+}
+.project-home-open:focus-visible {
+  outline-offset: -2px;
+}
+.project-home-open strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+}
+.project-home-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 16px 0 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 639px) {
+  .project-home {
+    padding: 0 16px;
+  }
+  .project-home-inner {
+    padding-top: 26px;
+  }
+  .project-home-actions {
+    width: 100%;
+  }
+  .project-home-actions button {
+    flex: 1 1 auto;
+  }
+  .project-home-open {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 8px;
+  }
+  .project-home-open strong {
+    grid-column: 2 / -1;
+  }
+  .project-home-open strong + span {
+    grid-column: 2;
+  }
 }
 .header-login {
   display: flex;
@@ -2919,23 +3030,6 @@ dl.paper-list dd {
 .project-open span {
   font-size: 10px;
   color: var(--muted-foreground);
-}
-.project-list li form,
-.project-confirm {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-}
-.project-confirm span {
-  min-width: 0;
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.project-confirm button {
-  padding: 6px 9px;
 }
 .share-invite {
   display: grid;

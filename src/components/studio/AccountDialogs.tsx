@@ -6,19 +6,16 @@ import {
   Cloud,
   CloudUpload,
   Copy,
-  FolderInput,
   FolderOpen,
   LoaderCircle,
   LogIn,
   LogOut,
   Mail,
   MailCheck,
-  Pencil,
   Plus,
   Trash2,
   UserRound,
   Users,
-  X,
 } from "lucide-react";
 import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
@@ -40,7 +37,6 @@ import {
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { resizeAvatar } from "@/services/assets";
-import type { LocalProjectMeta } from "@/services/local-projects";
 import {
   addShare,
   changeShareRole,
@@ -55,7 +51,7 @@ import {
   type ShareRole,
 } from "@/services/cloud";
 
-export type AccountDialog = "auth" | "projects" | "profile" | "share" | "delete" | null;
+export type AccountDialog = "auth" | "profile" | "share" | "delete" | null;
 
 export function initials(profile: Profile, user: User): string {
   const source = profile.display_name.trim() || user.email || "?";
@@ -78,6 +74,10 @@ export function AccountMenu(p: {
   ready: boolean;
   profile: Profile;
   onOpen: (dialog: Exclude<AccountDialog, null>) => void;
+  /** Leads to the list of all projects. */
+  onProjects: () => void;
+  /** False in the project list, where no project is in view that "share" could mean. */
+  inProject: boolean;
   onSignOut: () => void;
 }) {
   if (!p.ready) return <span className="account-placeholder" aria-hidden="true" />;
@@ -100,10 +100,12 @@ export function AccountMenu(p: {
           <span>{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => p.onOpen("projects")}>
+        <DropdownMenuItem onSelect={() => p.onProjects()}>
           <FolderOpen />{t("Meine Projekte")}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => p.onOpen("share")}>
-          <Users />{t("Projekt teilen")}</DropdownMenuItem>
+        {p.inProject && (
+          <DropdownMenuItem onSelect={() => p.onOpen("share")}>
+            <Users />{t("Projekt teilen")}</DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => p.onOpen("profile")}>
           <UserRound />{t("Profil bearbeiten")}</DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -277,154 +279,6 @@ function AuthForm({ onDone }: { onDone: () => void }) {
 
 /** Stands for the open local project, which the workspace itself holds. */
 export const OPEN_PROJECT = "open";
-
-type LocalProjects = {
-  /** The projects of this browser that are not open. */
-  projects: LocalProjectMeta[];
-  /** The title of the open project, or null when it is a cloud project. */
-  openTitle: string | null;
-  busy: boolean;
-  onOpen: (id: string) => void;
-  onCreate: () => void;
-  onRename: (id: string, title: string) => void;
-  onDelete: (id: string) => void;
-};
-
-function ProjectList(p: {
-  userId: string;
-  projects: CloudProjectMeta[];
-  activeId: string | null;
-  busy: boolean;
-  onOpen: (id: string) => void;
-  /** Without it the list has no button for a new project. */
-  onCreate?: () => void;
-  onRename: (id: string, title: string) => void;
-  onDelete: (id: string) => void;
-}) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const date = (value: string) =>
-    new Date(value).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
-  return (
-    <>
-      <ul className="project-list">
-        {p.projects.map((project) => {
-          const shared = project.user_id !== p.userId;
-          return (
-            <li key={project.id} className={project.id === p.activeId ? "active" : ""}>
-              {editing === project.id ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    p.onRename(project.id, title);
-                    setEditing(null);
-                  }}
-                >
-                  <input
-                    className="field"
-                    autoFocus
-                    aria-label={t("Neuer Projektname")}
-                    value={title}
-                    maxLength={120}
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                  <button className="icon-button" aria-label={t("Namen speichern")}>
-                    <Check size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t("Umbenennen abbrechen")}
-                    onClick={() => setEditing(null)}
-                  >
-                    <X size={14} />
-                  </button>
-                </form>
-              ) : confirm === project.id ? (
-                <div className="project-confirm">
-                  <span>
-                    {shared
-                      ? t("„{0}“ verlassen? Für die anderen bleibt es erhalten.", project.title)
-                      : t("„{0}“ endgültig löschen?", project.title)}
-                  </span>
-                  <button className="secondary-button" onClick={() => setConfirm(null)}>{t("Abbrechen")}</button>
-                  <button
-                    className="danger-button"
-                    disabled={p.busy}
-                    onClick={() => {
-                      p.onDelete(project.id);
-                      setConfirm(null);
-                    }}
-                  >
-                    {shared ? t("Verlassen") : t("Löschen")}
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <button
-                    className="project-open"
-                    disabled={p.busy || project.id === p.activeId}
-                    onClick={() => p.onOpen(project.id)}
-                  >
-                    <strong>{project.title}</strong>
-                    <span>
-                      {project.id === p.activeId && (project.id === OPEN_PROJECT ? t("Geöffnet") : t("Geöffnet · "))}
-                      {shared ? t("Mit dir geteilt · ") : ""}
-                      {project.updated_at && date(project.updated_at)}
-                    </span>
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label={t("{0} umbenennen", project.title)}
-                    onClick={() => {
-                      setTitle(project.title);
-                      setEditing(project.id);
-                    }}
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  {project.id !== OPEN_PROJECT && (
-                    <button
-                      className="icon-button"
-                      aria-label={shared ? t("{0} verlassen", project.title) : t("{0} löschen", project.title)}
-                      onClick={() => setConfirm(project.id)}
-                    >
-                      {shared ? <LogOut size={13} /> : <Trash2 size={13} />}
-                    </button>
-                  )}
-                </>
-              )}
-            </li>
-          );
-        })}
-        {!p.projects.length && <li className="project-empty">{t("Noch keine Projekte in der Cloud.")}</li>}
-      </ul>
-      {p.onCreate && (
-        <button className="primary-button full-width" disabled={p.busy} onClick={p.onCreate}>
-          {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}{t("Neues Projekt")}</button>
-      )}
-    </>
-  );
-}
-
-function LocalProjectList(p: { local: LocalProjects; create: boolean }) {
-  const { projects, openTitle, onCreate, ...rest } = p.local;
-  const rows = projects.map((project) => ({ ...project, user_id: "" }));
-  return (
-    <ProjectList
-      {...rest}
-      userId=""
-      projects={
-        openTitle === null
-          ? rows
-          : [{ id: OPEN_PROJECT, title: openTitle, updated_at: "", user_id: "" }, ...rows]
-      }
-      activeId={OPEN_PROJECT}
-      {...(p.create ? { onCreate } : {})}
-    />
-  );
-}
 
 /** The text an owner sends to an invited person, by link or from their own mail program. */
 export function invitationText(
@@ -797,11 +651,6 @@ export function AccountDialogs(p: {
   onSaveLocal: () => void;
   onDismissOffer: () => void;
   onOpenProject: (id: string) => void;
-  onCreateProject: () => void;
-  onImportProject: () => void;
-  onRenameProject: (id: string, title: string) => void;
-  onDeleteProject: (id: string) => void;
-  local: LocalProjects;
   onSaveProfile: (profile: Profile) => void;
   /** Rejects with a message to show when the account could not be deleted. */
   onDeleteAccount: (password: string, wipe: boolean) => Promise<void>;
@@ -816,12 +665,6 @@ export function AccountDialogs(p: {
     offer: [
       t("Lokales Projekt in die Cloud?"),
       t("Du bist angemeldet. Was soll mit dem Projekt passieren, das gerade in diesem Browser geöffnet ist?"),
-    ],
-    projects: [
-      t("Meine Projekte"),
-      p.user
-        ? t("Wechsle zwischen deinen Cloud-Projekten, lege neue an oder räume auf.")
-        : t("Diese Projekte liegen nur in diesem Browser. Mit einem Konto hast du sie auf jedem Gerät."),
     ],
     profile: [t("Profil"), t("Dein Name und Bild erscheinen oben rechts in der Kopfzeile.")],
     delete: [t("Konto löschen"), t("Das lässt sich nicht rückgängig machen.")],
@@ -892,42 +735,6 @@ export function AccountDialogs(p: {
               </>
             )}
             <button className="secondary-button full-width" onClick={p.onDismissOffer}>{t("Später – vorerst nur lokal weiterarbeiten")}</button>
-          </>
-        )}
-        {kind === "projects" && p.user && (
-          <ProjectList
-            userId={p.user.id}
-            projects={p.projects}
-            activeId={p.activeId}
-            busy={p.busy}
-            onOpen={p.onOpenProject}
-            onCreate={p.onCreateProject}
-            onRename={p.onRenameProject}
-            onDelete={p.onDeleteProject}
-          />
-        )}
-        {kind === "projects" && p.user && (p.local.projects.length > 0 || p.local.openTitle !== null) && (
-          <>
-            <div className="sidebar-section-label offer-label">{t("NUR IN DIESEM BROWSER")}</div>
-            <LocalProjectList local={p.local} create={false} />
-          </>
-        )}
-        {kind === "projects" && !p.user && (
-          <>
-            <LocalProjectList local={p.local} create />
-            <button className="text-button" onClick={() => p.onOpen("auth")}>
-              <LogIn size={12} />{t("Anmelden oder Konto erstellen")}</button>
-          </>
-        )}
-        {kind === "projects" && (
-          <>
-            <button
-              className="secondary-button full-width"
-              disabled={p.busy || p.local.busy}
-              onClick={p.onImportProject}
-            >
-              <FolderInput size={14} />{t("Projekt importieren")}</button>
-            <p className="field-hint">{t("Eine ZIP-Datei, zum Beispiel aus Overleaf oder Prism, oder einzelne LaTeX-Dateien. Der Import öffnet sich als eigenes Projekt.")}</p>
           </>
         )}
         {kind === "share" && (
