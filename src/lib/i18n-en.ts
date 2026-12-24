@@ -843,6 +843,14 @@ export const en: Record<string, string> = {
   "LaTeX hat das PDF ohne Fehler erstellt.": "LaTeX created the PDF without errors.",
   "PDF erstellt, aber LaTeX hat Fehler gemeldet": "PDF created, but LaTeX reported errors",
   "Das PDF konnte nicht erstellt werden.": "The PDF couldn't be created.",
+  "Das Projekt oder sein PDF ist für den LaTeX-Dienst zu groß.":
+    "The project or its PDF is too large for the LaTeX service.",
+  "Zu viele PDFs in kurzer Zeit. Bitte warte eine Minute.":
+    "Too many PDFs in a short time. Please wait a minute.",
+  "Der LaTeX-Dienst ist gerade ausgelastet. Bitte versuche es gleich noch einmal.":
+    "The LaTeX service is busy right now. Please try again in a moment.",
+  "Das Übersetzen hat zu lange gedauert und wurde abgebrochen. Oft steckt eine Endlosschleife dahinter.":
+    "Typesetting took too long and was stopped. Often an endless loop is the reason.",
   "LaTeX hat Fehler gemeldet": "LaTeX reported errors",
   "Das PDF konnte nicht erstellt werden": "The PDF couldn't be created",
   "arXiv ist gerade nicht erreichbar. Bitte erneut versuchen.":

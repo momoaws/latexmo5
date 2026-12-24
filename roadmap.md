@@ -77,6 +77,8 @@
 - [x] Offline: App startet ohne Verbindung, große Bilder bleiben lokal erhalten, Änderungen ohne Verbindung werden später zusammengeführt statt überschrieben, die Cloud wird von selbst erneut versucht.
 - [x] Suche im Text aller Dateien (Strg+Umschalt+F).
 - [x] Seite „Wohin gehen meine Daten?“ unter /datenschutz.
+- [x] Eigener LaTeX-Dienst vorbereitet und getestet (`pdf-service/`), für einen OVHcloud VPS-1.
+- [ ] Server kaufen, Dienst installieren, Studio umstellen (Schritte in `pdf-service/README.md`).
 - [ ] EU-Compiler: sobald er belegt ist, `PDF_SERVICE.location` auf "eu" setzen; Seite und Einwilligung werben dann damit.
 - [ ] Rechtliche Datenschutzerklärung und Impressum (brauchen Angaben des Betreibers).
 
