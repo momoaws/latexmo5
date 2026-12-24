@@ -3571,6 +3571,8 @@ dl.paper-list dd {
   position: sticky;
   bottom: 0;
   z-index: 1;
+  /* Covers what scrolls past below the button. */
+  box-shadow: 0 0 0 8px var(--card), 0 24px 0 4px var(--card);
 }
 .export-check {
   margin: 10px 0;
