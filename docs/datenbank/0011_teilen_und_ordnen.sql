@@ -1,6 +1,6 @@
 -- Freigabe per Link, Projekt übergeben, Schlagwörter und Archiv auf allen Geräten, Änderungen je
 -- Person, Vorschläge nach dem Umbenennen einer Datei.
--- Noch nicht angewendet. Danach hier vermerken: Migration "sharing_and_order".
+-- Angewendet am 25.12.2026 als Migration "sharing_and_order".
 
 -- Links --------------------------------------------------------------------------------------
 -- Whoever has the link and an account becomes a member with the role of the link. One per role.
