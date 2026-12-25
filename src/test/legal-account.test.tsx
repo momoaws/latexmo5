@@ -122,6 +122,11 @@ describe("deleting the account", () => {
     onOpenProject: vi.fn(),
     onSaveProfile: vi.fn(),
     onDeleteAccount: vi.fn().mockResolvedValue(undefined),
+    onHandedOver: vi.fn(),
+    join: null,
+    onJoin: vi.fn(),
+    onDecline: vi.fn(),
+    linkWaiting: false,
     ...over,
   });
 

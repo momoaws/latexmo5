@@ -228,6 +228,14 @@ export function useLive(options: {
         // Without any access the cloud sync notices and lets the project go.
         if (!next || !roleRef.current || next === roleRef.current) return;
         if (optionsRef.current.projectId !== id) return;
+        if (canWrite(next) && canWrite(roleRef.current)) {
+          // The project changed hands. Both may write as before, so nothing has to reconnect.
+          if (next === "owner") toast.info(t("Dieses Projekt gehört jetzt dir."));
+          roleRef.current = next;
+          setRole(next);
+          saveLiveMarker({ projectId: id, role: next });
+          return;
+        }
         toast.info(
           next === "viewer"
             ? t("Du kannst dieses Projekt jetzt nur noch lesen.")

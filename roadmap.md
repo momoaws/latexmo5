@@ -142,11 +142,14 @@
 - [x] Befehlspalette, Ansichten, Fokusmodus, PDF in eigenem Tab, Präsentation.
 - [x] Suche mit Groß/klein, ganzen Wörtern und regulären Ausdrücken; Wörter des ganzen Projekts zählen.
 - [x] Eine einzelne Datei aus einer Version zurückholen, alte Version als ZIP laden.
-- [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung (nur in diesem Browser).
+- [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung.
 - [x] Farbschemata und Schriften im Editor, Dateien und Bilder hineinziehen.
 - [x] Kompilieren und Herunterladen zeigen immer das echte PDF; der Entwurf nennt sich vereinfachte Vorschau.
 - [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
-- [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
+- [x] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank `0011`).
 - [x] Team-Chat in Cloud-Projekten, live, mit Formeln und Links.
-- [ ] Freigabe per Link, Projekt übergeben (Datenbank).
+- [x] Freigabe per Link (lesen, kommentieren, bearbeiten), abschaltbar; Projekt an eine eingeladene Person übergeben (Datenbank `0011`).
+- [x] Kommentare filtern (Stand, eigene, Datei) und durch alle Dateien durchgehen; Änderungen je Person ansehen (Datenbank `0011`).
+- [x] Dateien mit offenen Vorschlägen umbenennen, die Vorschläge wandern mit (Datenbank `0011`).
+- [ ] Einen Link ohne Konto öffnen (nur lesen).
 - [ ] Dropbox, Google Drive, Anmeldung mit Google oder ORCID (Entwicklerkonten nötig).

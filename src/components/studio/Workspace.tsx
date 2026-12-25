@@ -45,15 +45,33 @@ import { TeamChat } from "./TeamChat";
 import { useCollab, type CollabSignal } from "./useCollab";
 import { useDraft, useLive } from "./useLive";
 import { ModeControl } from "./ModeControl";
+import { CommentTour } from "./CommentTour";
+import { useChangeLog } from "./useChangeLog";
 import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
-import { locateComment, moveFileComments, type Thread } from "@/services/comments";
+import {
+  ALL_OPEN,
+  filterThreads,
+  locateComment,
+  moveFileComments,
+  threads,
+  type CommentFilter,
+  type PlacedThread,
+  type Thread,
+} from "@/services/comments";
 import { commentRequest } from "@/services/comment-ai";
 import { BRIEF_ROOM, briefFor, withBrief, type Brief } from "@/services/prompt-brief";
-import { LOCAL, hunks as textHunks, normalizeText, type LiveDoc } from "@/services/live-doc";
+import { AcceptedFrom, hunks as textHunks, normalizeText, type LiveDoc } from "@/services/live-doc";
 import type { Json } from "@/integrations/supabase/types";
 import { saveLiveMarker } from "@/services/live-store";
-import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
+import {
+  applySuggestion,
+  canMoveSuggestions,
+  movedAnchors,
+  moveFileSuggestions,
+  placeSuggestions,
+  type Suggestion,
+} from "@/services/suggestions";
 import { people, peerInitials, type Peer } from "@/services/presence";
 import { PdfConsentDialog } from "./PdfDialogs";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
@@ -64,7 +82,15 @@ import { changeSettings, useEditorSettings } from "./editor-settings";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { hasPdfConsent } from "@/services/pdf";
 import { loadCompileOptions, saveCompileOptions } from "@/services/compile-settings";
+import {
+  forgetLink,
+  openLink,
+  pendingLink,
+  takeLink,
+  type LinkInfo,
+} from "@/services/project-links";
 import { moveProject } from "@/services/project-shelf";
+import { leaveShelfSync, ShelfSync } from "@/services/shelf-sync";
 import { currentLine, typeset, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
@@ -350,6 +376,16 @@ export default function Workspace() {
     return () => link.remove();
   }, [provider, apiKey]);
 
+  // A share link is taken out of the address at once and waits until somebody is signed in.
+  const [linksArrived, setLinksArrived] = useState(0);
+  useEffect(() => {
+    const look = () => {
+      if (takeLink()) setLinksArrived((count) => count + 1);
+    };
+    look();
+    window.addEventListener("hashchange", look);
+    return () => window.removeEventListener("hashchange", look);
+  }, []);
   // An invitation link opens the sign-in for guests; signed-in people see it in the project list.
   const invited = useRef(new URLSearchParams(window.location.search).has("einladung"));
 
@@ -515,6 +551,43 @@ export default function Workspace() {
     setLocalId(null);
     void forget(adopted).catch(() => undefined);
   }, [adopted, forget, cloudId]);
+  // Tags, archive and trash of the cloud projects are the same on every device.
+  const shelfSync = useRef<ShelfSync | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!authReady) return;
+    if (!userId) {
+      leaveShelfSync();
+      return;
+    }
+    const sync = new ShelfSync(userId);
+    shelfSync.current = sync;
+    return () => {
+      sync.stop();
+      shelfSync.current = null;
+    };
+  }, [authReady, userId]);
+  const cloudIds = cloud.projects.map((project) => project.id).sort().join(" ");
+  useEffect(() => {
+    if (!userId || !cloudIds) return;
+    const look = () => {
+      if (document.visibilityState === "visible") void shelfSync.current?.sync(cloudIds.split(" "));
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [userId, cloudIds, home]);
+  const refreshProjects = cloud.refresh;
+  // The list of projects shows what others shared or handed over meanwhile.
+  useEffect(() => {
+    if (!home) return;
+    const look = () => {
+      if (document.visibilityState === "visible") void refreshProjects();
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [home, refreshProjects]);
   /** Nothing was started here yet: the first page offers ways to begin instead of a list. */
   const blankStart = !cloudId && !localId && isBlankStart(projectData) && !loadCloudLink();
   // Whoever arrives at the editor without a project (an old bookmark) chooses one first.
@@ -585,6 +658,11 @@ export default function Workspace() {
   const [handingIn, setHandingIn] = useState(false);
   const suggesting =
     live.state === "live" && (live.role === "commenter" || (live.canEdit && suggestMode));
+  const noteOwnChanges = useChangeLog({
+    doc: live.doc,
+    projectId: cloud.projectId,
+    canEdit: live.canEdit,
+  });
   const draft = useDraft({
     doc: live.doc,
     enabled: suggesting,
@@ -639,6 +717,9 @@ export default function Workspace() {
   chatSignal.current = teamChat.signal;
   const here = useMemo(() => people(collab.peers), [collab.peers]);
   const [collabView, setCollabView] = useState<CollabView>(null);
+  const [commentFilter, setCommentFilter] = useState<CommentFilter>(ALL_OPEN);
+  /** The comment shown while walking through them. */
+  const [tour, setTour] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
   const openComments = collab.comments.filter((item) => !item.parent_id && !item.resolved_at);
   const activeText = shown[active] ?? "";
@@ -682,6 +763,53 @@ export default function Workspace() {
     window.history.replaceState(null, "", window.location.pathname);
     if (!user) setAccountDialog("auth");
   }, [authReady, user]);
+
+  const [joining, setJoining] = useState<{ token: string; info: LinkInfo } | null>(null);
+  const joinRef = useRef<(token: string, info: LinkInfo) => void>(() => undefined);
+  joinRef.current = (token, info) => {
+    void (async () => {
+      try {
+        if (!(await openLink(token, true))) throw new Error(t("Dieser Link gilt nicht mehr."));
+        forgetLink();
+        await cloud.refresh();
+        if (info.projectId === cloud.projectId) {
+          setAccountDialog(null);
+          showEditor();
+        } else openCloud(info.projectId);
+      } catch (error) {
+        toast.error(readableError(error, t("Beitreten fehlgeschlagen.")));
+      }
+    })();
+  };
+  useEffect(() => {
+    if (!authReady) return;
+    const token = pendingLink();
+    if (!token) return;
+    if (!user) {
+      if (linksArrived) setAccountDialog("auth");
+      return;
+    }
+    if (!cloud.started) return;
+    let cancelled = false;
+    openLink(token, false)
+      .then((info) => {
+        if (cancelled) return;
+        if (!info) {
+          forgetLink();
+          toast.error(t("Dieser Link gilt nicht mehr. Bitte frag die Person, die ihn geschickt hat."));
+        } else if (info.member) joinRef.current(token, info);
+        else {
+          setJoining({ token, info });
+          setAccountDialog("join");
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) toast.error(readableError(error, t("Der Link konnte nicht geöffnet werden.")));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, cloud.started, linksArrived]);
 
   // Problems and placeholders in the preview are written in the language of the interface.
   useEffect(() => {
@@ -963,38 +1091,68 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, settled]);
 
+  const rename = (from: string, typed: string): boolean => {
+    try {
+      const before = normalizeText(working()[from] ?? "");
+      const placed = suggestions.filter((item) => item.file === from);
+      const { files: next, name, changed } = renameFile(working(), from, typed);
+      if (name === from) return true;
+      if (!updateFiles(next)) return false;
+      if (active === from) setActive(name);
+      const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
+      setContext(renamed);
+      setPinned(renamed);
+      setMessages((all) => renameInMessages(all, from, name));
+      const projectId = cloud.projectId;
+      if (projectId && collab.comments.some((item) => item.file === from))
+        void moveFileComments(projectId, from, name).catch((error) =>
+          toast.error(readableError(error, t("Die Kommentare blieben beim alten Dateinamen."))),
+        );
+      if (projectId && placed.length && live.doc) {
+        const anchors = movedAnchors(live.doc, name, before, placed);
+        const move = () =>
+          // The others need the renamed file first, or the new places mean nothing to them.
+          void live
+            .flush()
+            .then(() => moveFileSuggestions(projectId, from, name, anchors))
+            .catch(() =>
+              toast.error(t("Die Vorschläge blieben beim alten Dateinamen."), {
+                duration: 30_000,
+                action: { label: t("Erneut versuchen"), onClick: move },
+              }),
+            );
+        move();
+      }
+      toast.success(
+        changed === 0
+          ? t("{0} heißt jetzt {1}", from, name)
+          : changed === 1
+            ? t("{0} heißt jetzt {1}. Ein Verweis wurde angepasst.", from, name)
+            : t("{0} heißt jetzt {1}. {2} Verweise wurden angepasst.", from, name, changed),
+      );
+      return true;
+    } catch (error) {
+      toast.error(readableError(error, t("Umbenennen fehlgeschlagen.")));
+      return false;
+    }
+  };
+  const renameRef = useRef(rename);
+  renameRef.current = rename;
+
   /** What can be done with one file of the open project. */
   const fileActions: FileActions = {
     rename: (from, typed) => {
-      if (collab.suggestions.some((item) => item.file === from)) {
-        toast.info(t("Zu {0} gibt es offene Vorschläge. Bitte zuerst darüber entscheiden.", from));
-        return false;
-      }
-      try {
-        const { files: next, name, changed } = renameFile(working(), from, typed);
-        if (name === from) return true;
-        if (!updateFiles(next)) return false;
-        if (active === from) setActive(name);
-        const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
-        setContext(renamed);
-        setPinned(renamed);
-        setMessages((all) => renameInMessages(all, from, name));
-        if (cloud.projectId && collab.comments.some((item) => item.file === from))
-          void moveFileComments(cloud.projectId, from, name).catch((error) =>
-            toast.error(readableError(error, t("Die Kommentare blieben beim alten Dateinamen."))),
-          );
-        toast.success(
-          changed === 0
-            ? t("{0} heißt jetzt {1}", from, name)
-            : changed === 1
-              ? t("{0} heißt jetzt {1}. Ein Verweis wurde angepasst.", from, name)
-              : t("{0} heißt jetzt {1}. {2} Verweise wurden angepasst.", from, name, changed),
-        );
-        return true;
-      } catch (error) {
-        toast.error(readableError(error, t("Umbenennen fehlgeschlagen.")));
-        return false;
-      }
+      const projectId = cloud.projectId;
+      if (!projectId || !collab.suggestions.some((item) => item.file === from))
+        return rename(from, typed);
+      // Asked first, because a renamed file could not take its suggestions along afterwards.
+      void canMoveSuggestions(projectId)
+        .then((can) => {
+          if (can) renameRef.current(from, typed);
+          else toast.info(t("Zu {0} gibt es offene Vorschläge. Bitte zuerst darüber entscheiden.", from));
+        })
+        .catch((error: unknown) => toast.error(readableError(error, t("Umbenennen fehlgeschlagen."))));
+      return true;
     },
     duplicate: (from) => {
       const { files: next, name } = duplicateFile(working(), from);
@@ -1682,7 +1840,7 @@ export default function Workspace() {
     // Decide first, so two people accepting at once do not put the text in twice.
     const first = await collab.decide(item.id, accept ? "accepted" : "rejected");
     if (first === false) toast.info(t("Darüber hat schon jemand anderes entschieden."));
-    else if (first && accept && !applySuggestion(doc, item, LOCAL))
+    else if (first && accept && !applySuggestion(doc, item, new AcceptedFrom(item.author_name)))
       toast.error(t("Die Stelle wurde gerade geändert. Vorgeschlagen war: {0}", item.replacement), {
         duration: 20_000,
       });
@@ -1706,6 +1864,44 @@ export default function Workspace() {
     () => (editorDoc ? crypto.randomUUID() : "local"),
     [editorDoc],
   );
+  const visitComment = (item: PlacedThread) => {
+    setCollabView(null);
+    setCommentDraft(null);
+    setTour(item.thread.id);
+    jumpTo({ file: item.thread.file, line: item.line });
+  };
+  const visitThread = (thread: Thread) =>
+    visitComment({ thread, line: locateComment(shown[thread.file] ?? "", thread.line, thread.quote) });
+  const walkComments = () => {
+    const first = filterThreads(threads(collab.comments), ALL_OPEN, user?.id ?? "", shown)[0];
+    setCommentFilter(ALL_OPEN);
+    if (first) visitComment(first);
+    else toast.info(t("Es gibt keine offenen Kommentare."));
+  };
+
+  /** For everything that reads the whole project: the files after a pause in typing. */
+  const settledFiles = useSettled(shown, 600, String(opened.current));
+  const tourItems = useMemo(
+    () =>
+      tour
+        ? filterThreads(threads(collab.comments), commentFilter, user?.id ?? "", settledFiles)
+        : [],
+    [tour, collab.comments, commentFilter, user?.id, settledFiles],
+  );
+
+  const tourBar = tour && tourItems.length > 0 && (
+    <CommentTour
+      items={tourItems}
+      current={tour}
+      canResolve={({ thread }) =>
+        live.canEdit || (live.role === "commenter" && thread.author_id === user?.id)
+      }
+      onGo={visitComment}
+      onResolve={(id) => collab.resolve(id, true)}
+      onList={() => setCollabView("comments")}
+      onClose={() => setTour(null)}
+    />
+  );
   const editorPane = (
     <EditorPane
       key={`${active}:${editorKey}`}
@@ -1720,6 +1916,7 @@ export default function Workspace() {
           : undefined
       }
       readOnly={locked}
+      below={tourBar}
       modeControl={
         cloud.projectId ? (
           <ModeControl
@@ -1791,7 +1988,6 @@ export default function Workspace() {
   );
 
   // Shown under the chat: what a question asked right now would send along.
-  const settledFiles = useSettled(shown, 600, String(opened.current));
   const autoContext = useMemo(
     () =>
       prefs.autoContext
@@ -2194,7 +2390,9 @@ export default function Workspace() {
     ...(cloud.projectId
       ? [
           { group: t("Projekt"), label: t("Versionsverlauf"), run: () => setCollabView("versions") },
+          { group: t("Projekt"), label: t("Änderungen je Person"), run: () => setCollabView("changes") },
           { group: t("Projekt"), label: t("Kommentare"), run: () => setCollabView("comments") },
+          { group: t("Projekt"), label: t("Offene Kommentare durchgehen"), run: walkComments },
         ]
       : []),
     ...(teamChat.available
@@ -2675,6 +2873,14 @@ export default function Workspace() {
           // Starts afresh, so nothing still in memory is saved back.
           window.location.replace(window.location.pathname);
         }}
+        onHandedOver={cloud.refresh}
+        join={joining?.info ?? null}
+        onJoin={() => joining && joinRef.current(joining.token, joining.info)}
+        onDecline={() => {
+          forgetLink();
+          setAccountDialog(null);
+        }}
+        linkWaiting={linksArrived > 0 && !user}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
       />
       <GitDialog
@@ -2747,6 +2953,11 @@ export default function Workspace() {
         onAdd={collab.comment}
         onResolve={collab.resolve}
         onDelete={collab.remove}
+        onView={setCollabView}
+        filter={commentFilter}
+        onFilter={setCommentFilter}
+        onVisit={visitThread}
+        noteChanges={noteOwnChanges}
         onJump={(file, line) => {
           setCollabView(null);
           setCommentDraft(null);

@@ -111,3 +111,36 @@ export async function deleteComment(id: string): Promise<void> {
   const { error } = await supabase.from("project_comments").delete().eq("id", id);
   if (error) throw fail(t("Kommentar löschen"), error);
 }
+
+export type CommentFilter = {
+  state: "open" | "resolved" | "all";
+  /** Only threads this person started or answered in. */
+  mine: boolean;
+  /** One file, or an empty text for all. */
+  file: string;
+};
+export const ALL_OPEN: CommentFilter = { state: "open", mine: false, file: "" };
+export type PlacedThread = { thread: Thread; line: number };
+
+/** The threads a filter leaves, in reading order: file by file, from top to bottom. */
+export function filterThreads(
+  list: Thread[],
+  filter: CommentFilter,
+  userId: string,
+  files: Record<string, string>,
+): PlacedThread[] {
+  return list
+    .filter(
+      (thread) =>
+        (filter.state === "all" || (filter.state === "resolved") === Boolean(thread.resolved_at)) &&
+        (!filter.file || thread.file === filter.file) &&
+        (!filter.mine || [thread, ...thread.replies].some((item) => item.author_id === userId)),
+    )
+    .map((thread) => ({ thread, line: locateComment(files[thread.file] ?? "", thread.line, thread.quote) }))
+    .sort(
+      (a, b) =>
+        a.thread.file.localeCompare(b.thread.file) ||
+        a.line - b.line ||
+        a.thread.created_at.localeCompare(b.thread.created_at),
+    );
+}

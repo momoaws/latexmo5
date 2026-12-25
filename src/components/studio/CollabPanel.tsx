@@ -1,10 +1,11 @@
 import { locale, t } from "@/lib/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Check,
   CornerDownRight,
   Download,
   History,
+  ListChecks,
   LoaderCircle,
   MessageSquare,
   PencilLine,
@@ -26,9 +27,16 @@ import {
 } from "@/components/ui/sheet";
 import { deliverFile } from "@/services/project";
 import { zipSubmission } from "@/services/submission";
-import { locateComment, threads, type ProjectComment, type Thread } from "@/services/comments";
+import {
+  filterThreads,
+  threads,
+  type CommentFilter,
+  type ProjectComment,
+  type Thread,
+} from "@/services/comments";
 import type { ProposedDiff } from "@/services/gemini";
 import type { PlacedSuggestion } from "@/services/suggestions";
+import { ChangesByPerson } from "./ChangesByPerson";
 import {
   diffLines,
   listVersions,
@@ -41,10 +49,10 @@ import {
   type VersionMeta,
 } from "@/services/versions";
 
-export type CollabView = "comments" | "suggestions" | "versions" | null;
+export type CollabView = "comments" | "suggestions" | "versions" | "changes" | null;
 export type CommentDraft = { file: string; line: number; quote: string };
 
-const when = (iso: string) =>
+export const when = (iso: string) =>
   new Date(iso).toLocaleString(locale(), {
     day: "2-digit",
     month: "2-digit",
@@ -53,7 +61,7 @@ const when = (iso: string) =>
   });
 
 /** Old text struck through in red, new text in green. */
-function Change(p: { original: string; replacement: string }) {
+export function Change(p: { original: string; replacement: string }) {
   return (
     <p className="change-text">
       {p.original && <del>{p.original}</del>}
@@ -184,7 +192,10 @@ function Comments(p: {
   ) => Promise<boolean>;
   onResolve: (id: string, resolved: boolean) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
-  onJump: (file: string, line: number) => void;
+  /** Goes to a comment and walks through the others from there. */
+  onVisit: (thread: Thread) => void;
+  filter: CommentFilter;
+  onFilter: (filter: CommentFilter) => void;
   canEdit: boolean;
   canComment: boolean;
   suggesting: boolean;
@@ -198,11 +209,15 @@ function Comments(p: {
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [reply, setReply] = useState("");
-  const [showResolved, setShowResolved] = useState(false);
   const [busy, setBusy] = useState(false);
   const all = useMemo(() => threads(p.comments), [p.comments]);
-  const open = all.filter((thread) => !thread.resolved_at);
-  const shown = showResolved ? all : open;
+  const { filter } = p;
+  const shown = useMemo(
+    () => filterThreads(all, filter, p.userId, p.files),
+    [all, filter, p.userId, p.files],
+  );
+  const names = useMemo(() => [...new Set(all.map((thread) => thread.file))].sort(), [all]);
+  const first = shown[0];
   const run = async (action: () => Promise<boolean>, done?: () => void) => {
     setBusy(true);
     if (await action()) done?.();
@@ -261,36 +276,75 @@ function Comments(p: {
             : t("Du kannst Kommentare lesen, aber keine schreiben.")}
         </p>
       )}
-      {all.length > open.length && (
-        <button className="text-button self-start" onClick={() => setShowResolved(!showResolved)}>
-          {showResolved
-            ? t("Erledigte ausblenden")
-            : t("Erledigte einblenden ({0})", all.length - open.length)}
+      {all.length > 0 && (
+        <div className="collab-filters">
+          <select
+            className="field"
+            aria-label={t("Stand der Kommentare")}
+            value={filter.state}
+            onChange={(event) =>
+              p.onFilter({ ...filter, state: event.target.value as CommentFilter["state"] })
+            }
+          >
+            <option value="open">{t("Nur offene")}</option>
+            <option value="resolved">{t("Nur erledigte")}</option>
+            <option value="all">{t("Offene und erledigte")}</option>
+          </select>
+          <select
+            className="field"
+            aria-label={t("Datei")}
+            value={filter.file}
+            onChange={(event) => p.onFilter({ ...filter, file: event.target.value })}
+          >
+            <option value="">{t("Alle Dateien")}</option>
+            {[...new Set([...names, ...(filter.file ? [filter.file] : [])])].map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          <label title={t("Selbst geschrieben oder beantwortet")}>
+            <input
+              type="checkbox"
+              checked={filter.mine}
+              onChange={(event) => p.onFilter({ ...filter, mine: event.target.checked })}
+            />
+            {t("Meine")}
+          </label>
+        </div>
+      )}
+      {first && (
+        <button className="secondary-button self-start" onClick={() => p.onVisit(first.thread)}>
+          <ListChecks size={13} />
+          {shown.length === 1
+            ? t("Kommentar im Text zeigen")
+            : t("{0} Kommentare nacheinander durchgehen", shown.length)}
         </button>
       )}
       {!shown.length && !p.draft && (
-        <p className="text-muted-foreground">{t("Noch keine offenen Kommentare.")}</p>
+        <p className="text-muted-foreground">
+          {all.length ? t("Dazu gibt es keine Kommentare.") : t("Noch keine Kommentare.")}
+        </p>
       )}
-      {shown.map((thread) => {
-        const line = locateComment(p.files[thread.file] ?? "", thread.line, thread.quote);
+      {shown.map(({ thread, line }, position) => {
+        const heading = shown[position - 1]?.thread.file !== thread.file;
         const changes = solved[thread.id];
         const canResolve = p.canEdit || (p.canComment && thread.author_id === p.userId);
         return (
+          <Fragment key={thread.id}>
+          {heading && (
+            <h3 className="collab-file">
+              {thread.file}
+              <span>{shown.filter((item) => item.thread.file === thread.file).length}</span>
+            </h3>
+          )}
           <article
-            key={thread.id}
             className={`rounded-md border border-border bg-card p-3 ${thread.resolved_at ? "opacity-60" : ""}`}
           >
             <button
               className="mb-1 block w-full truncate text-left text-[11px] text-muted-foreground hover:text-foreground"
               title={t("Zur Stelle springen")}
-              onClick={() => p.onJump(thread.file, line)}
+              onClick={() => p.onVisit(thread)}
             >
-              {t(
-                "{0} · Zeile {1}{2}",
-                thread.file,
-                line,
-                thread.quote ? ` · „${thread.quote}“` : "",
-              )}
+              {t("Zeile {0}{1}", line, thread.quote ? ` · „${thread.quote}“` : "")}
             </button>
             {[thread, ...thread.replies].map((item, index) => (
               <div
@@ -444,6 +498,7 @@ function Comments(p: {
               </div>
             )}
           </article>
+          </Fragment>
         );
       })}
     </div>
@@ -707,36 +762,64 @@ export function CollabPanel(p: {
   onWithdraw: (id: string) => Promise<void>;
   onSolve?: React.ComponentProps<typeof Comments>["onSolve"];
   onRevert: (diff: ProposedDiff) => boolean;
+  onView: (view: CollabView) => void;
+  onVisit: (thread: Thread) => void;
+  filter: CommentFilter;
+  onFilter: (filter: CommentFilter) => void;
+  /** Writes down this person's own latest changes. */
+  noteChanges: () => Promise<void>;
 }) {
+  const history = p.view === "versions" || p.view === "changes";
   return (
     <Sheet open={Boolean(p.view && p.projectId)} onOpenChange={(open) => !open && p.onClose()}>
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-0 bg-background p-0 text-xs sm:max-w-md"
       >
-        <SheetHeader>
+        <SheetHeader className="px-4 pt-4 pb-3 text-left">
           <SheetTitle className="flex items-center gap-2 text-sm">
-            {p.view === "versions" ? (
+            {history ? (
               <History size={15} />
             ) : p.view === "suggestions" ? (
               <PencilLine size={15} />
             ) : (
               <MessageSquare size={15} />
             )}
-            {p.view === "versions"
+            {history
               ? t("Versionsverlauf")
               : p.view === "suggestions"
                 ? t("Vorgeschlagene Änderungen")
                 : t("Kommentare")}
           </SheetTitle>
           <SheetDescription className="text-xs">
-            {p.view === "versions"
+            {p.view === "changes"
+              ? t("Sehen, wer was wann geändert hat.")
+              : p.view === "versions"
               ? t("Frühere Stände ansehen, vergleichen und zurückholen.")
               : p.view === "suggestions"
                 ? t("Einzeln annehmen oder ablehnen.")
                 : t("Am Text diskutieren – sichtbar für alle im Projekt.")}
           </SheetDescription>
         </SheetHeader>
+        {history && (
+          <div className="collab-tabs" role="group" aria-label={t("Versionsverlauf")}>
+            <button aria-pressed={p.view === "versions"} onClick={() => p.onView("versions")}>
+              {t("Gesicherte Stände")}
+            </button>
+            <button aria-pressed={p.view === "changes"} onClick={() => p.onView("changes")}>
+              {t("Änderungen je Person")}
+            </button>
+          </div>
+        )}
+        {p.projectId && p.view === "changes" && (
+          <ChangesByPerson
+            projectId={p.projectId}
+            files={p.files}
+            userId={p.userId}
+            beforeLoad={p.noteChanges}
+            onJump={p.onJump}
+          />
+        )}
         {p.projectId && p.view === "versions" && (
           <Versions
             projectId={p.projectId}

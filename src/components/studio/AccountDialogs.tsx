@@ -7,6 +7,7 @@ import {
   CloudUpload,
   Copy,
   FolderOpen,
+  KeyRound,
   LoaderCircle,
   LogIn,
   LogOut,
@@ -46,13 +47,17 @@ import {
   listShares,
   removeShare,
   sendInvite,
+  transferProject,
   type CloudProjectMeta,
   type Profile,
   type ProjectShare,
   type ShareRole,
 } from "@/services/cloud";
 
-export type AccountDialog = "auth" | "profile" | "share" | "delete" | null;
+import type { LinkInfo } from "@/services/project-links";
+import { JoinForm, ShareLinks } from "./ShareLinks";
+
+export type AccountDialog = "auth" | "profile" | "share" | "delete" | "join" | null;
 
 export function initials(profile: Profile, user: User): string {
   const source = profile.display_name.trim() || user.email || "?";
@@ -331,7 +336,13 @@ function ShareForm(p: {
   busy: boolean;
   onSignIn: () => void;
   onSaveToCloud: () => void;
+  /** The project belongs to somebody else now. */
+  onHandedOver: () => Promise<void>;
 }) {
+  /** Who is about to become the owner. */
+  const [heir, setHeir] = useState<ProjectShare | null>(null);
+  /** Raised when the list may have changed on the server. */
+  const [round, setRound] = useState(0);
   const [shares, setShares] = useState<ProjectShare[] | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ShareRole>("editor");
@@ -340,20 +351,23 @@ function ShareForm(p: {
   const { user, projectId } = p;
   useEffect(() => {
     setShares(null);
+    setHeir(null);
     setError("");
+  }, [user, projectId]);
+  useEffect(() => {
     if (!user || !projectId) return;
     let cancelled = false;
     listShares(projectId)
       .then((list) => !cancelled && setShares(list))
       .catch((e: unknown) => {
         if (cancelled) return;
-        setShares([]);
+        setShares((list) => list ?? []);
         setError(readableError(e, t("Einladungen konnten nicht geladen werden.")));
       });
     return () => {
       cancelled = true;
     };
-  }, [user, projectId]);
+  }, [user, projectId, round]);
 
   if (!user)
     return (
@@ -406,6 +420,22 @@ function ShareForm(p: {
     }
   };
 
+  const handOver = async (share: ProjectShare) => {
+    setError("");
+    setWorking(true);
+    try {
+      await transferProject(projectId, share);
+      setHeir(null);
+      await p.onHandedOver();
+      setRound((count) => count + 1);
+      toast.success(t("Das Projekt gehört jetzt {0}. Du kannst es weiter bearbeiten.", share.email));
+    } catch (e) {
+      setError(readableError(e, t("Übergeben fehlgeschlagen.")));
+    } finally {
+      setWorking(false);
+    }
+  };
+
   return (
     <>
       {p.owner ? (
@@ -430,7 +460,7 @@ function ShareForm(p: {
             {working ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />}{t("Einladen")}</button>
         </form>
       ) : (
-        <p className="field-hint">{t("Du bist zu diesem Projekt eingeladen. Nur die Person, der es gehört, kann weitere einladen.")}</p>
+        <p className="field-hint">{t("Dieses Projekt gehört jemand anderem. Nur diese Person kann weitere einladen.")}</p>
       )}
       {error && (
         <p className="error-text" role="alert">
@@ -443,10 +473,13 @@ function ShareForm(p: {
         {shares?.length === 0 && <li className="project-empty">{t("Noch niemand eingeladen.")}</li>}
         {shares?.map((share) => (
           <li key={share.id}>
-            <span className="share-email">{share.email}</span>
+            <span className="share-email">
+              {share.email}
+              {share.link_id && <em>{t("über Link")}</em>}
+            </span>
             {!p.owner && (
               <span className="share-role">
-                {ROLES.find((item) => item.value === share.role)?.label}
+                {t(ROLES.find((item) => item.value === share.role)?.label ?? "")}
               </span>
             )}
             {p.owner && (
@@ -458,7 +491,7 @@ function ShareForm(p: {
                     void changeShareRole(share.id, next)
                       .then(() =>
                         setShares((list) =>
-                          (list ?? []).map((s) => (s.id === share.id ? { ...s, role: next } : s)),
+                          (list ?? []).map((s) => (s.id === share.id ? { ...s, role: next, link_id: null } : s)),
                         ),
                       )
                       .catch((e: unknown) =>
@@ -491,6 +524,15 @@ function ShareForm(p: {
                 </a>
                 <button
                   className="icon-button"
+                  aria-label={t("Projekt an {0} übergeben", share.email)}
+                  title={t("Projekt übergeben")}
+                  disabled={working}
+                  onClick={() => setHeir(share)}
+                >
+                  <KeyRound size={13} />
+                </button>
+                <button
+                  className="icon-button"
                   aria-label={t("{0} entfernen", share.email)}
                   title={t("Zugriff entfernen")}
                   onClick={() =>
@@ -507,9 +549,32 @@ function ShareForm(p: {
                 </button>
               </>
             )}
+            {heir?.id === share.id && (
+              <div className="share-question" role="alertdialog" aria-label={t("Projekt übergeben")}>
+                <p>
+                  {t("„{0}“ gehört dann {1}. Du bleibst dabei und darfst bearbeiten, aber einladen, löschen und zurückgeben kann nur noch diese Person.", p.title, share.email)}
+                </p>
+                <div className="dialog-actions">
+                  <button className="secondary-button" autoFocus disabled={working} onClick={() => setHeir(null)}>
+                    {t("Abbrechen")}
+                  </button>
+                  <button className="primary-button" disabled={working} onClick={() => void handOver(share)}>
+                    {working && <LoaderCircle size={14} className="animate-spin" />}
+                    {t("Übergeben")}
+                  </button>
+                </div>
+              </div>
+            )}
           </li>
         ))}
       </ul>
+      {p.owner && (
+        <ShareLinks
+          projectId={projectId}
+          shares={shares ?? []}
+          onChanged={() => setRound((count) => count + 1)}
+        />
+      )}
       <p className="field-hint">{t("Eingeladene melden sich mit genau dieser E-Mail-Adresse an oder registrieren sich damit. Danach finden sie das Projekt unter „Meine Projekte“. Wer kommentieren darf, kann auch Änderungen vorschlagen, über die du entscheidest.")}</p>
     </>
   );
@@ -666,13 +731,22 @@ export function AccountDialogs(p: {
   onSaveProfile: (profile: Profile) => void;
   /** Rejects with a message to show when the account could not be deleted. */
   onDeleteAccount: (password: string, wipe: boolean, proof: { captchaToken?: string }) => Promise<void>;
+  onHandedOver: () => Promise<void>;
+  /** The project a link leads to, once it is known. */
+  join: LinkInfo | null;
+  onJoin: () => void;
+  onDecline: () => void;
+  /** A link waits for the person to sign in. */
+  linkWaiting: boolean;
 }) {
   // The offer appears by itself after sign-in and gives way to any dialog the user opens.
   const kind = p.dialog ?? (p.offer && p.user ? "offer" : null);
   const titles = {
     auth: [
       t("Anmelden"),
-      t("Mit einem Konto liegen deine Projekte in der Cloud und auf jedem Gerät bereit."),
+      p.linkWaiting
+        ? t("Jemand hat ein Projekt per Link mit dir geteilt. Melde dich an oder lege ein Konto an, dann kannst du es öffnen.")
+        : t("Mit einem Konto liegen deine Projekte in der Cloud und auf jedem Gerät bereit."),
     ],
     offer: [
       t("Lokales Projekt in die Cloud?"),
@@ -680,6 +754,7 @@ export function AccountDialogs(p: {
     ],
     profile: [t("Profil"), t("Dein Name und Bild erscheinen oben rechts in der Kopfzeile.")],
     delete: [t("Konto löschen"), t("Das lässt sich nicht rückgängig machen.")],
+    join: [t("Projekt beitreten?"), t("Du hast einen Link zu diesem Projekt geöffnet.")],
     share: [t("Projekt teilen"), t("Lade andere ein und arbeitet gemeinsam an diesem Projekt.")],
   } as const;
   return (
@@ -687,7 +762,8 @@ export function AccountDialogs(p: {
       open={kind !== null}
       onOpenChange={(open) => {
         if (open) return;
-        if (p.dialog) p.onClose();
+        if (p.dialog === "join") p.onDecline();
+        else if (p.dialog) p.onClose();
         else p.onDismissOffer();
       }}
     >
@@ -700,7 +776,7 @@ export function AccountDialogs(p: {
               <UserRound size={22} />
             ) : kind === "delete" ? (
               <Trash2 size={22} />
-            ) : kind === "share" ? (
+            ) : kind === "share" || kind === "join" ? (
               <Users size={22} />
             ) : kind === "offer" ? (
               <CloudUpload size={22} />
@@ -759,7 +835,11 @@ export function AccountDialogs(p: {
             busy={p.busy}
             onSignIn={() => p.onOpen("auth")}
             onSaveToCloud={p.onSaveLocal}
+            onHandedOver={p.onHandedOver}
           />
+        )}
+        {kind === "join" && p.join && (
+          <JoinForm info={p.join} busy={p.busy} onJoin={p.onJoin} onCancel={p.onDecline} />
         )}
         {kind === "profile" && p.user && (
           <ProfileForm

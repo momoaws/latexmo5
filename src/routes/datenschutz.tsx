@@ -172,7 +172,7 @@ function PrivacyPage() {
       <section>
         <h2>{t("Konto und Cloud")}</h2>
         <p>{t("Ein Konto ist freiwillig. Zugriff auf ein Cloud-Projekt haben du und die Personen, die du einlädst. Wer die Datenbank betreibt, kann technisch darauf zugreifen; die Projekte sind nicht Ende-zu-Ende-verschlüsselt.")}</p>
-        <p>{t("Wer an einem Projekt mitarbeitet, sieht die Namen und Beiträge der anderen und wer gerade daran arbeitet. Hat dich jemand eingeladen, stammt deine E-Mail-Adresse von dieser Person.")}</p>
+        <p>{t("Wer an einem Projekt mitarbeitet, sieht die Namen und Beiträge der anderen, wer gerade daran arbeitet und wer welche Stelle geändert hat. Hat dich jemand eingeladen, stammt deine E-Mail-Adresse von dieser Person. Trittst du über einen Link bei, sehen sie die Person, der das Projekt gehört, und alle, die namentlich eingeladen sind. Deine Schlagwörter, dein Archiv und dein Papierkorb sieht nur dein Konto.")}</p>
         <Recipients list={[CLOUD_RECIPIENT, INVITE_RECIPIENT, BOT_RECIPIENT]} />
       </section>
 
@@ -226,9 +226,9 @@ function PrivacyPage() {
         <h2>{t("Wie lange Daten bleiben")}</h2>
         <ul className="legal-list">
           <li>
-            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Nachrichten im Team-Chat bleiben, bis du oder die Person, der das Projekt gehört, sie löscht. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
+            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Nachrichten im Team-Chat bleiben, bis du oder die Person, der das Projekt gehört, sie löscht. Wer welche Stelle geändert hat, bleibt 90 Tage gespeichert; ältere Einträge löscht die nächste Änderung im Projekt. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
           <li>
-            <strong>{t("Einladungen:")}</strong>{" "}{t("bis die Person entfernt, das Projekt oder das Konto gelöscht wird. Der Nachweis einer versandten Einladungs-E-Mail bleibt bis zur Löschung eines der beiden Konten.")}</li>
+            <strong>{t("Einladungen:")}</strong>{" "}{t("bis die Person entfernt, das Projekt oder das Konto gelöscht wird. Links zum Teilen gelten, bis sie abgeschaltet werden. Der Nachweis einer versandten Einladungs-E-Mail bleibt bis zur Löschung eines der beiden Konten.")}</li>
           <li>
             <strong>{t("Hinweise, wer gerade mitarbeitet:")}</strong>{" "}{t("etwa drei Tage.")}</li>
           <li>
@@ -245,7 +245,7 @@ function PrivacyPage() {
       <section id="konto-loeschen">
         <h2>{t("Konto löschen")}</h2>
         <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
-        <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge und Chat-Nachrichten stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
+        <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge, Chat-Nachrichten und aufgezeichneten Änderungen stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
       </section>
 
       <section>

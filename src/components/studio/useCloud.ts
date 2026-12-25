@@ -168,6 +168,18 @@ export function useCloud(options: {
   const touch = (meta: CloudProjectMeta) =>
     setProjects((list) => [meta, ...list.filter((project) => project.id !== meta.id)]);
 
+  /** Asks for the list again: projects may have been shared, handed over or deleted elsewhere. */
+  const refresh = useCallback(async () => {
+    const current = userRef.current;
+    if (!current) return;
+    try {
+      const list = await listProjects();
+      if (userRef.current?.id === current.id) setProjects(list);
+    } catch {
+      /* The list of before stays until the next time. */
+    }
+  }, []);
+
   const gone = useCallback(
     (id: string) => {
       link(null);
@@ -210,7 +222,7 @@ export function useCloud(options: {
     setProjects((list) =>
       list.map((project) =>
         project.id === remote.id
-          ? { ...project, title: remote.title, updated_at: remote.updated_at }
+          ? { ...project, title: remote.title, updated_at: remote.updated_at, user_id: remote.user_id }
           : project,
       ),
     );
@@ -529,6 +541,7 @@ export function useCloud(options: {
       .on("broadcast", { event: "access" }, () => {
         signalRef.current?.("access", null);
         checkRemote();
+        void refresh();
       })
       .subscribe((state) => {
         if (state !== "SUBSCRIBED") return;
@@ -545,7 +558,7 @@ export function useCloud(options: {
       document.removeEventListener("visibilitychange", visible);
       void supabase.removeChannel(channel);
     };
-  }, [userId, projectId, checkRemote]);
+  }, [userId, projectId, checkRemote, refresh]);
 
   /** True when the action went through; a failure is shown to the user. */
   const run = async (action: () => Promise<void>, fallback: string): Promise<boolean> => {
@@ -661,6 +674,7 @@ export function useCloud(options: {
     /** Offers to save the project that was just put into the workspace (after a ZIP import). */
     saveCurrentSoon: async () => setOffer(true),
     open,
+    refresh,
     dismissOffer: () => setOffer(false),
     /**
      * Stops syncing the open project so another one can take its place. False, with a notice, when

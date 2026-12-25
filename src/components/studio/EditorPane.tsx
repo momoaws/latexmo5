@@ -129,6 +129,8 @@ export type EditorProps = {
    */
   live?: { doc: LiveDoc; original?: LiveDoc } | undefined;
   readOnly: boolean;
+  /** Stands under the text, without covering it. */
+  below?: React.ReactNode;
   /** Switch between editing and suggesting, or a note about what this person may do. */
   modeControl?: React.ReactNode;
   /** Set while a cloud project is open: comments and versions are available. */
@@ -899,6 +901,7 @@ export function EditorPane(p: EditorProps) {
           onClose={() => setSymbols(false)}
         />
       )}
+      {p.below}
       <div className="editor-status">
         <span>LaTeX</span>
         <span>UTF-8</span>

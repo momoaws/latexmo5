@@ -2,8 +2,9 @@ import { useSyncExternalStore } from "react";
 
 /**
  * How a person keeps their list of projects in order: tags, archive and trash. This belongs to the
- * person, not to the project, and stays in this browser. A project in the trash is still stored;
- * only deleting it there removes it.
+ * person, not to the project, and is kept in this browser; shelf-sync.ts carries the part about cloud
+ * projects to the other devices. A project in the trash is still stored; only deleting it there
+ * removes it.
  */
 export type ShelfPlace = "archive" | "trash";
 export type ShelfEntry = { tags: string[]; place?: ShelfPlace };
@@ -63,7 +64,23 @@ function shelf(): Shelf {
   return current;
 }
 
+/** Hears what the person changes here, not what arrives from another device. */
+type EditListener = (before: Shelf, after: Shelf) => void;
+const editListeners = new Set<EditListener>();
+export function onShelfEdit(listener: EditListener): () => void {
+  editListeners.add(listener);
+  return () => editListeners.delete(listener);
+}
+export const shelfNow = (): Shelf => shelf();
+
 function save(next: Shelf): void {
+  const before = shelf();
+  replaceShelf(next);
+  editListeners.forEach((listener) => listener(before, shelf()));
+}
+
+/** Takes over an order from elsewhere. */
+export function replaceShelf(next: Shelf): void {
   // Projects without a note of their own take no room.
   const projects = Object.fromEntries(
     Object.entries(next.projects).filter(([, entry]) => entry.tags.length || entry.place),
