@@ -52,13 +52,14 @@
 }
 :is(.compare-page, .compare-print) :is(ins, .compare-added) {
   background: color-mix(in oklab, var(--success) 18%, transparent);
-  color: var(--success);
+  /* Darker than the theme's own: the page stays white in the dark design. */
+  color: color-mix(in oklab, var(--success) 55%, var(--paper-ink));
   text-decoration: underline;
   text-decoration-thickness: 1px;
 }
 :is(.compare-page, .compare-print) :is(del, .compare-removed) {
   background: color-mix(in oklab, var(--destructive) 14%, transparent);
-  color: var(--destructive);
+  color: color-mix(in oklab, var(--destructive) 75%, var(--paper-ink));
   text-decoration: line-through;
 }
 :is(.compare-page, .compare-print) :is(ins, del, .compare-added, .compare-removed) a {
@@ -146,6 +147,9 @@
 /* ---- Works around a source ---- */
 .studio-dialog.related-dialog {
   max-width: 640px;
+}
+.related-dialog .auth-tabs {
+  grid-template-columns: repeat(3, 1fr);
 }
 .related-path {
   display: flex;

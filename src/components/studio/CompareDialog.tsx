@@ -215,9 +215,14 @@ export function CompareDialog(p: {
             if (!list.length) return;
             void readExport(list)
               .then((project) => {
+                // Text files alone bring no sources or figures; those of today stand in for them.
+                const alone = list.every((file) => /\.tex$/i.test(file.name));
+                const rest = alone
+                  ? Object.fromEntries(Object.entries(now).filter(([name]) => !/\.tex$/i.test(name)))
+                  : {};
                 setUploads((all) => ({
                   ...all,
-                  [which]: { name: list[0]?.name ?? "", files: project.files },
+                  [which]: { name: list[0]?.name ?? "", files: { ...rest, ...project.files } },
                 }));
                 (which === "before" ? setBefore : setAfter)(FILE);
               })

@@ -95,6 +95,12 @@
 
 - [x] Ausgewählte Zotero- und Mendeley-Sammlungen gleichen sich automatisch mit der .bib-Datei ab (beim Öffnen, alle 5 Minuten, auf Knopfdruck), mit PDF-Links und Duplikaterkennung.
 - [x] Prüfung der Literaturdatei: zurückgezogene Studien, fehlende Angaben (aus Crossref ergänzbar), Zitierstil APA/IEEE/DIN mit Umstellung, doppelte und ungenutzte Einträge. Crossref und OpenAlex live geprüft.
+- [x] Quellen-PDFs im Ordner „quellen“ im Browser lesen, alle auf einmal durchsuchen, mit Seite zitieren; passende Textstellen gehen mit Seitenzahl an die KI.
+- [x] „Zitiert von“, „Verwandte Arbeiten“ und „Zitiert selbst“ zu jeder Quelle über OpenAlex, mit einem Klick in die .bib-Datei. Live geprüft.
+- [x] Import aus BibTeX (JabRef, EndNote), RIS und ENW, Export als BibTeX und RIS; Duplikate mit Auswahl bei Widersprüchen, Preprint und gedruckte Fassung werden erkannt.
+- [x] Zwei Stände als rot-grün markiertes Dokument vergleichen, als HTML sichern oder drucken.
+- [x] „Dokument prüfen“: Regeln ohne KI sofort, mit eigenem Schlüssel liest die KI jeden Abschnitt.
+- [ ] Dokumentprüfung und Textstellen aus PDFs mit echtem KI-Schlüssel ausprobieren (bisher nur mit simulierten Antworten im Browser geprüft).
 - [ ] Persönliches Zotero-Konto (Schlüssel, PDFs) und Mendeley-Anmeldung ausprobieren; geprüft ist bisher eine öffentliche Zotero-Bibliothek ohne Schlüssel.
 - [ ] Mendeley-App unter dev.mendeley.com anlegen (Weiterleitung `<Adresse der App>/mendeley.html`) und ihre ID als `VITE_MENDELEY_CLIENT_ID` eintragen; bis dahin trägt jeder Nutzer eine eigene App-ID ein.
 

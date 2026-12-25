@@ -188,7 +188,9 @@ export function inspectDocument(files: Files): Finding[] {
   const main = findMainFile(files);
   for (const { path, file } of usedFiles(files, main).missing) {
     const text = readable(files[file] ?? "");
-    const at = text.indexOf(path);
+    // Inside the braces of a command, not somewhere in the middle of a word.
+    const inside = Math.max(text.indexOf(`{${path}}`), text.indexOf(`{${path}.`));
+    const at = inside >= 0 ? inside + 1 : text.indexOf(path);
     if (at < 0) continue;
     const figure = !/\\(?:input|include|subfile)\s*\{[^}]*$/.test(text.slice(0, at));
     add({
@@ -375,6 +377,7 @@ export function checkParts(files: Files, budget: number): CheckPart[] {
   const { linked } = readingOrder(files);
   const parts: CheckPart[] = [];
   let chapter = "";
+  let total = 0;
   for (const file of linked)
     for (const section of splitSections(file, files[file] ?? "")) {
       const text = section.text;
@@ -382,7 +385,8 @@ export function checkParts(files: Files, budget: number): CheckPart[] {
       const words = readable(text)
         .replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?|[{}]/g, " ")
         .match(/\p{L}{3,}/gu);
-      if ((words?.length ?? 0) < 25) continue;
+      if ((words?.length ?? 0) < 3) continue;
+      total += words?.length ?? 0;
       const top = /\\(?:chapter|section)\*?\s*(?:\[[^\]]*\])?\{/.test(text) || !chapter;
       if (top) chapter = section.title || section.file;
       const last = parts.at(-1);
@@ -391,7 +395,8 @@ export function checkParts(files: Files, budget: number): CheckPart[] {
         last.size += text.length;
       } else parts.push({ title: section.title || chapter, sections: [section], size: text.length });
     }
-  return parts;
+  // Less than a paragraph in all is not worth a request.
+  return total < 25 ? [] : parts;
 }
 
 const outline = (files: Files): string =>

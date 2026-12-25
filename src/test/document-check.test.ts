@@ -107,3 +107,11 @@ describe("reading by the AI", () => {
     ).rejects.toThrow("429");
   });
 });
+
+it("points to the command that names a missing file, not to a word that contains its name", () => {
+  const found = inspectDocument({
+    "main.tex":
+      "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\includegraphics{x}\n\\end{document}\n",
+  }).find((item) => item.text.includes("„x“"));
+  expect(found?.line).toBe(4);
+});
