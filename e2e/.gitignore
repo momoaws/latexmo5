@@ -1,0 +1,5 @@
+# Copied from drizzle/ and docs/datenbank/ before every run.
+supabase/migrations
+supabase/.temp
+supabase/.branches
+results
