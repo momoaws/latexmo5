@@ -611,7 +611,7 @@ export function Sidebar(p: {
               >
                 {item.level === 0 ? (
                   <FileCode2 size={12} />
-                ) : item.level === 2 ? (
+                ) : item.level >= 2 ? (
                   <CornerDownRight size={11} />
                 ) : (
                   <span className="outline-dot" />

@@ -149,6 +149,7 @@
 - [x] Visueller Editor, in dem man ohne LaTeX-Code schreibt, mit Tabellen, Formeln und formatiertem Einfügen.
 - [x] Compiler, Hauptdatei, Entwurf und Halt beim ersten Fehler von Hand wählen.
 - [x] Eigene Befehle (`\newcommand`) in der Browser-Vorschau.
+- [x] Abschlussarbeiten im Entwurf wie im PDF: Nummern je Kapitel, Anhang, Abkürzungen, Abbildungs- und Tabellenverzeichnis, Autor-Jahr-Zitate, `\autoref` und `\cref`, handgeschriebenes Literaturverzeichnis.
 - [x] Befehlspalette, Ansichten, Fokusmodus, PDF in eigenem Tab, Präsentation.
 - [x] Suche mit Groß/klein, ganzen Wörtern und regulären Ausdrücken; Wörter des ganzen Projekts zählen.
 - [x] Eine einzelne Datei aus einer Version zurückholen, alte Version als ZIP laden.

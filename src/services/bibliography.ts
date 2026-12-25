@@ -106,11 +106,14 @@ function formatAuthors(raw: string): string {
 export function formatBibEntry(entry: BibEntry, render: (latex: string) => string): string {
   const f = entry.fields;
   const parts: string[] = [];
-  const authors = f["author"] ?? f["editor"];
-  if (authors) parts.push(`${render(formatAuthors(authors))}${f["year"] ? ` (${render(f["year"])})` : ""}.`);
-  else if (f["year"]) parts.push(`(${render(f["year"])}).`);
+  // biblatex has names of its own for some fields.
+  const year = f["year"] ?? /\d{4}/.exec(f["date"] ?? "")?.[0];
+  const authors = f["author"] ?? f["editor"] ?? f["organization"];
+  if (authors) parts.push(`${render(formatAuthors(authors))}${year ? ` (${render(year)})` : ""}.`);
+  else if (year) parts.push(`(${render(year)}).`);
   if (f["title"]) parts.push(`${render(f["title"])}.`);
-  const venue = f["journal"] ?? f["booktitle"] ?? f["publisher"] ?? f["howpublished"] ?? f["school"];
+  const venue = 
+    f["journal"] ?? f["journaltitle"] ?? f["booktitle"] ?? f["publisher"] ?? f["howpublished"] ?? f["school"] ?? f["institution"];
   if (venue) {
     let text = `<em>${render(venue)}</em>`;
     if (f["volume"]) text += `, ${render(f["volume"])}${f["number"] ? `(${render(f["number"])})` : ""}`;

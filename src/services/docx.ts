@@ -382,7 +382,7 @@ class Writer {
             const number = item.querySelector("span")?.textContent ?? "";
             const text = item.querySelector("div");
             return this.paragraph(
-              `${this.run(number, {})}<w:r><w:tab/></w:r>${text ? [...text.childNodes].map((child) => this.inline(child)).join("") : ""}`,
+              `${number ? `${this.run(number, {})}<w:r><w:tab/></w:r>` : ""}${text ? [...text.childNodes].map((child) => this.inline(child)).join("") : ""}`,
               "Bibliography",
             );
           })
@@ -395,6 +395,16 @@ class Writer {
   /** A real Word table of contents; Word fills in the page numbers when it is updated. */
   contents(element: Element): string {
     const items = [...element.querySelectorAll("li")];
+    const heading = element.querySelector("h2")?.textContent ?? "";
+    // Word can only build the table of contents by itself; the other lists are plain text.
+    if (element.classList.contains("paper-floats"))
+      return [
+        this.paragraph(this.run(heading, {}), "TOCHeading"),
+        ...items.map((item) => {
+          const number = item.querySelector("a > span")?.textContent ?? "";
+          return this.paragraph(this.run(`${number}  ${(item.textContent ?? "").slice(number.length)}`, {}), "TOC1");
+        }),
+      ].join("");
     const field = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
     const open = `${field("begin")}<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>${field("separate")}`;
     const rows = items.map((item, index) => {

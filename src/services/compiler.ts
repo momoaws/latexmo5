@@ -14,6 +14,10 @@ import {
 import { expandMacros, noMacros, readMacros, type Macros } from "./macros";
 import { angleHtml, numberHtml, quantityHtml, unitHtml } from "./siunitx";
 import { formatBibEntry, parseBib, type BibEntry } from "./bibliography";
+import { acronymText, acronymUse, readAcronyms, type Acronyms, type Entry } from "./acronyms";
+import { authorNames, citeStyle, entryYear, pageNote, type CiteStyle } from "./author-year";
+import { autoWord, cleverStyle, cleverWord, type RefKind } from "./ref-words";
+import { readGroup, readOptional, skipSpace } from "./tex-groups";
 import {
   FIGURE_EXTENSIONS,
   TEX_EXTENSIONS,
@@ -22,6 +26,8 @@ import {
   graphicsFolders,
   resolveFile,
 } from "./tex-refs";
+
+export { readGroup, readOptional, skipSpace };
 
 export type OutlineItem = { title: string; level: number; file: string; line: number };
 export type Diagnostic = {
@@ -95,18 +101,24 @@ export function parseOutline(files: Record<string, string>): OutlineItem[] {
       flat.visited.add(file);
       flatten(file, files, new Set([file]), flat);
     }
+  const chapters = flat.lines.some((line) => /\\(?:chapter|addchap)\b/.test(line));
   return flat.lines.flatMap((line, index) => {
-    const match = /\\(title|section|subsection)\*?\{([^}]+)\}/.exec(line);
+    const match =
+      /\\(title|part|addpart|chapter|addchap|section|addsec|subsection|subsubsection)\*?\s*(?:\[[^\]]*\]\s*)?\{((?:[^{}]|\{[^{}]*\})+)\}/.exec(
+        line,
+      );
     const origin = flat.origins[index];
-    return match && origin
-      ? [
-          {
-            title: (match[2] ?? "").replace(/\\\s?/g, " "),
-            level: match[1] === "title" ? 0 : match[1] === "section" ? 1 : 2,
-            ...origin,
-          },
-        ]
-      : [];
+    if (!match || !origin) return [];
+    const depth = ["section", "subsection", "subsubsection"].indexOf(
+      (match[1] ?? "").replace("addsec", "section"),
+    );
+    const level = match[1] === "title" ? 0 : depth < 0 ? 1 : depth + (chapters ? 2 : 1);
+    if (level > 3) return [];
+    const title = (match[2] ?? "")
+      .replace(/\\(?:label|footnote|index)\{[^{}]*\}/g, "")
+      .replace(/\\[a-zA-Z]+\*?\s?|[{}]/g, "")
+      .replace(/\\\s?|~/g, " ");
+    return [{ title: title.replace(/\s+/g, " ").trim(), level, ...origin }];
   });
 }
 
@@ -145,7 +157,9 @@ export function checkLayout(source: string): string[] {
 // ---------------------------------------------------------------------------
 
 type Origin = { file: string; line: number };
-type Target = { text: string; id: string };
+type Target = { text: string; id: string; kind: RefKind; title?: string };
+type RefForm = "plain" | "eq" | "auto" | "clever" | "Clever" | "name" | "page";
+type Counted = "equation" | "figure" | "table" | "algorithm";
 type Context = {
   english: boolean;
   files: Record<string, string>;
@@ -156,31 +170,72 @@ type Context = {
   diagnostics: Diagnostic[];
   labels: Map<string, Target>;
   current: Target | null;
-  refs: Array<{ label: string; eq: boolean; origin: Origin }>;
+  refs: Array<{ labels: string[]; form: RefForm; origin: Origin }>;
+  clever: ReturnType<typeof cleverStyle>;
   bib: Map<string, BibEntry>;
   cited: string[];
+  citing: CiteStyle;
+  /** The entries of a handwritten thebibliography, by key. */
+  items: Map<string, string>;
+  acronyms: Acronyms;
+  /** Abbreviations written out already. */
+  spelled: Set<string>;
+  /** Everything a list of abbreviations has to explain. */
+  explained: Set<string>;
+  /** The lists of abbreviations asked for; they are filled in at the end. */
+  glossaries: Array<{ title: string; kind: "acronym" | "entry" | "all" }>;
+  /** Captions for the lists of figures and tables. */
+  floats: Array<{ kind: FloatKind; number: string; title: string; id: string }>;
+  /** How many quotations are open around the text. */
+  quotes: number;
   citeAll: boolean;
   footnotes: string[];
   toc: Array<{ level: number; number: string; title: string; id: string }>;
   sections: [number, number, number];
   /** Books and theses count sections within chapters. */
   chapters: boolean;
+  part: number;
+  appendix: boolean;
   unnumbered: number;
+  /** The id of the last heading, for \addcontentsline. */
+  heading: string;
   equation: number;
   figure: number;
   table: number;
+  /** All so far, for ids: the numbers start again with every chapter. */
+  totals: Record<string, number>;
+  /** The level of heading a number starts with ("Abbildung 2.1"); 0 for none. */
+  within: Record<Counted, number>;
   theorems: Record<string, number>;
   /** The kinds of theorem the document defines itself. */
   ownTheorems: Macros["theorems"];
   algorithm: number;
   /** The float whose parts (a), (b) … are being counted. */
-  part: { number: string; id: string; count: number } | null;
+  sub: { number: string; id: string; count: number } | null;
   colors: Palette;
   /** The first colour command, to say once that the package is missing. */
   colored: Origin | null;
   /** Set by \\rowcolors: from this row on, odd and even rows have these backgrounds. */
   rowColors: { from: number; odd: string; even: string } | null;
 };
+
+/** The number of the current heading down to `level`, with a letter in the appendix. */
+function headingNumber(ctx: Context, level: number): string {
+  return ctx.sections
+    .slice(0, level)
+    .map((n, index) => (index === 0 && ctx.appendix ? String.fromCharCode(64 + Math.max(1, Math.min(26, n))) : n))
+    .join(".");
+}
+
+/** Counts one further; `id` stays unique although the numbers start again with every chapter. */
+function countUp(ctx: Context, kind: Counted): { text: string; id: number } {
+  const n = ++ctx[kind];
+  const level = ctx.within[kind];
+  return {
+    text: level && ctx.sections[0] ? `${headingNumber(ctx, level)}.${n}` : String(n),
+    id: (ctx.totals[kind] = (ctx.totals[kind] ?? 0) + 1),
+  };
+}
 
 const VERBATIM = /\\(begin|end)\{(verbatim|lstlisting|minted)\*?\}/;
 
@@ -306,25 +361,6 @@ function environmentDiagnostics(lines: string[], origins: Origin[]): Diagnostic[
 // Small parsing helpers
 // ---------------------------------------------------------------------------
 
-export function skipSpace(text: string, i: number): number {
-  while (i < text.length && /\s/.test(text[i] ?? "")) i++;
-  return i;
-}
-
-/** Reads a balanced {group} that starts at text[i]; returns its content and the index after it. */
-export function readGroup(text: string, i: number): { content: string; end: number; start: number } | null {
-  if (text[i] !== "{") return null;
-  let depth = 0;
-  for (let j = i; j < text.length; j++) {
-    const ch = text[j];
-    if (ch === "\\") j++;
-    else if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0)
-      return { content: text.slice(i + 1, j), end: j + 1, start: i + 1 };
-  }
-  return { content: text.slice(i + 1), end: text.length, start: i + 1 };
-}
-
 /** Takes front matter out of the text without moving anything, so lines keep their origin. */
 function withoutFrontMatter(source: string): string {
   let text = source.replace(
@@ -345,18 +381,6 @@ function withoutFrontMatter(source: string): string {
     pattern.lastIndex = end;
   }
   return text;
-}
-
-export function readOptional(text: string, i: number): { content: string; end: number } | null {
-  if (text[i] !== "[") return null;
-  let depth = 0;
-  for (let j = i + 1; j < text.length; j++) {
-    const ch = text[j];
-    if (ch === "{") depth++;
-    else if (ch === "}") depth--;
-    else if (ch === "]" && depth <= 0) return { content: text.slice(i + 1, j), end: j + 1 };
-  }
-  return null;
 }
 
 /** Splits at separators that are not inside {groups} or nested environments. */
@@ -477,6 +501,40 @@ const ACCENTS: Record<string, string> = {
   "`": "\u0300",
   "^": "\u0302",
   "~": "\u0303",
+  "=": "\u0304",
+  ".": "\u0307",
+};
+/** Accents that are named by a letter: \\c{c}, \\v{s}. */
+const LETTER_ACCENTS: Record<string, string> = {
+  c: "\u0327",
+  v: "\u030c",
+  H: "\u030b",
+  k: "\u0328",
+  u: "\u0306",
+  r: "\u030a",
+  d: "\u0323",
+  b: "\u0331",
+};
+/** What babel makes of a straight quotation mark and the next character in German. */
+const SHORTHANDS: Record<string, string> = {
+  a: "ä",
+  o: "ö",
+  u: "ü",
+  A: "Ä",
+  O: "Ö",
+  U: "Ü",
+  s: "ß",
+  z: "ß",
+  "`": "„",
+  "'": "“",
+  "<": "«",
+  ">": "»",
+  "=": "-",
+  "~": "\u2011",
+  "-": "\u00ad",
+  "|": "",
+  '"': "",
+  "/": "/",
 };
 const SYMBOLS: Record<string, string> = {
   LaTeX: "LaTeX",
@@ -514,6 +572,46 @@ const SYMBOLS: Record<string, string> = {
   textendash: "–",
   textemdash: "—",
   textquotesingle: "'",
+  LaTeXe: "LaTeX2ε",
+  BibTeX: "BibTeX",
+  oe: "œ",
+  OE: "Œ",
+  ae: "æ",
+  AE: "Æ",
+  o: "ø",
+  O: "Ø",
+  aa: "å",
+  AA: "Å",
+  l: "ł",
+  L: "Ł",
+  i: "ı",
+  flqq: "«",
+  frqq: "»",
+  guillemotleft: "«",
+  guillemotright: "»",
+  glq: "‚",
+  grq: "‘",
+  flq: "‹",
+  frq: "›",
+  textquotedblleft: "“",
+  textquotedblright: "”",
+  textquoteleft: "‘",
+  textquoteright: "’",
+  quotedblbase: "„",
+  texttimes: "×",
+  textmu: "µ",
+  textpm: "±",
+  textdollar: "$",
+  textsection: "§",
+  textparagraph: "¶",
+  textellipsis: "…",
+  textcent: "¢",
+  textnumero: "№",
+  textvisiblespace: "␣",
+  slash: "/",
+  enspace: "\u2002",
+  thinspace: "\u2009",
+  dotfill: " … ",
   lbrack: "[",
   rbrack: "]",
 };
@@ -526,7 +624,6 @@ const WRAPPERS: Record<string, [string, string]> = {
   textsc: ['<span class="paper-smallcaps">', "</span>"],
   textsuperscript: ["<sup>", "</sup>"],
   textsubscript: ["<sub>", "</sub>"],
-  enquote: ["„", "“"],
   textrm: ["", ""],
   textsf: ["", ""],
   textnormal: ["", ""],
@@ -537,7 +634,15 @@ const WRAPPERS: Record<string, [string, string]> = {
   IEEEauthorblockA: ["", ""],
   textsl: ["<em>", "</em>"],
   textmd: ["", ""],
-  textquote: ["“", "”"],
+  textls: ["", ""],
+  so: ["", ""],
+  hbox: ["", ""],
+  smash: ["", ""],
+  nohyphens: ["", ""],
+  nolinkurl: ["", ""],
+  path: ["<code>", "</code>"],
+  underbar: ["<u>", "</u>"],
+  MakeLowercase: ["", ""],
   uline: ["<u>", "</u>"],
   uwave: ["<u>", "</u>"],
   ul: ["<u>", "</u>"],
@@ -589,7 +694,7 @@ const SWITCHES: Record<string, [string, string]> = {
 };
 /** Layout switches that have no effect on the browser preview. */
 const SILENT =
-  /^(noindent|centering|raggedright|raggedleft|normalsize|normalfont|mdseries|upshape|rmfamily|sffamily|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline|pause|titlepage)$/;
+  /^(noindent|centering|raggedright|raggedleft|normalsize|normalfont|mdseries|upshape|rmfamily|sffamily|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline|pause|titlepage|onehalfspacing|doublespacing|singlespacing|restoregeometry|printindex|makeindex|makenoidxglossaries|glsresetall|acresetall|lstlistoflistings|phantomsection|boldmath|unboldmath|onecolumn|twocolumn|columnbreak|FloatBarrier|landscape|RaggedRight|justifying|strut|null|relax|ignorespaces|unskip|bigbreak|medbreak|smallbreak|hrulefill|hrule|vline|flushbottom|raggedbottom|allowbreak|nobreak|nopagebreak|nolinebreak|leavevmode|newblock|selectfont|break|goodbreak|addlinespace|allowdisplaybreaks|linenumbers|tightlist|frenchspacing|nonfrenchspacing|endgraf|bgroup|egroup|begingroup|endgroup)$/;
 const SILENT_WITH_ARGS: Record<string, number> = {
   vspace: 1,
   hspace: 1,
@@ -629,7 +734,69 @@ const SILENT_WITH_ARGS: Record<string, number> = {
   pagenumbering: 1,
   hypersetup: 1,
   rule: 2,
-  addcontentsline: 3,
+  addtocontents: 2,
+  addtolength: 2,
+  microtypesetup: 1,
+  newgeometry: 1,
+  geometry: 1,
+  KOMAoptions: 1,
+  KOMAoption: 2,
+  setkomafont: 2,
+  addtokomafont: 2,
+  selectlanguage: 1,
+  foreignlanguage: 1,
+  textlanguage: 1,
+  setquotestyle: 1,
+  citestyle: 1,
+  index: 1,
+  glsreset: 1,
+  glsunset: 1,
+  glsadd: 1,
+  glsaddall: 0,
+  newacronym: 3,
+  newabbreviation: 3,
+  newglossaryentry: 2,
+  DeclareAcronym: 2,
+  acrodef: 2,
+  loadglsentries: 1,
+  markright: 1,
+  chaptermark: 1,
+  sectionmark: 1,
+  automark: 1,
+  ihead: 1,
+  chead: 1,
+  ohead: 1,
+  ifoot: 1,
+  cfoot: 1,
+  ofoot: 1,
+  lhead: 1,
+  rhead: 1,
+  lfoot: 1,
+  rfoot: 1,
+  fancyhf: 1,
+  fancyhead: 1,
+  fancyfoot: 1,
+  clearpairofpagestyles: 0,
+  hypertarget: 1,
+  hyperlink: 1,
+  marginpar: 1,
+  marginnote: 1,
+  hyphenation: 1,
+  enlargethispage: 1,
+  fontsize: 2,
+  fontfamily: 1,
+  hphantom: 1,
+  vphantom: 1,
+  vskip: 0,
+  afterpage: 0,
+  numberwithin: 2,
+  counterwithin: 2,
+  counterwithout: 2,
+  refstepcounter: 1,
+  stepcounter: 1,
+  specialrule: 3,
+  DTMsetstyle: 1,
+  thinmuskip: 0,
   thanks: 1,
   inst: 1,
   orcidID: 1,
@@ -678,8 +845,25 @@ const FRONT_MATTER: Record<string, number> = {
   IEEEoverridecommandlockouts: 0,
   IEEEpeerreviewmaketitle: 0,
 };
-const CITE = /^(cite[a-zA-Z]*|parencite|textcite|autocite|footcite|nocite)$/;
-const REF = /^(ref|eqref|autoref|cref|Cref|pageref|nameref)$/;
+const CITE =
+  /^(?:(?:paren|text|auto|smart|foot|super|full|footfull)cites?(?:texts?)?|nocite|cites?|cite(?:t|p|alt|alp|author|year|yearpar|title|date))$/i;
+const REFS: Record<string, RefForm> = {
+  ref: "plain",
+  labelcref: "plain",
+  subref: "plain",
+  eqref: "eq",
+  autoref: "auto",
+  cref: "clever",
+  vref: "clever",
+  Cref: "Clever",
+  Vref: "Clever",
+  nameref: "name",
+  Nameref: "name",
+  titleref: "name",
+  pageref: "page",
+  cpageref: "page",
+  autopageref: "page",
+};
 
 function renderImage(ctx: Context, options: string, name: string, offset: number): string {
   const wanted = name.trim();
@@ -722,20 +906,43 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
   return `<img class="paper-image" src="${escapeHtml(src)}" alt="${escapeHtml(wanted)}"${width ? ` style="width:${width}"` : ""}/>`;
 }
 
-function renderCitation(ctx: Context, name: string, notes: string[], keys: string, offset: number): string {
-  const list = keys
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
+type Cited = { pre: string; post: string; keys: string[] };
+
+/** The way a citation command writes its sources; the first match counts. */
+function citeForm(name: string, style: CiteStyle): "text" | "paren" | "bare" | "foot" | "super" | "full" | "footfull" {
+  if (/^footfullcite/i.test(name)) return "footfull";
+  if (/^fullcite/i.test(name)) return "full";
+  if (/^(footcite|smartcite)/i.test(name)) return "foot";
+  if (/^supercite/i.test(name)) return "super";
+  if (/^autocite/i.test(name)) return style.footnotes ? "foot" : "paren";
+  if (/^(textcite|citet|citealt)/i.test(name)) return "text";
+  if (/^(parencite|citep)/i.test(name)) return "paren";
+  if (/^citealp/i.test(name)) return "bare";
+  if (!style.authorYear) return "paren";
+  return style.biblatex ? "bare" : "text"; // natbib writes \cite like \citet
+}
+
+function renderCitation(ctx: Context, name: string, groups: Cited[], offset: number): string {
+  const style = ctx.citing;
   if (name === "nocite") {
-    if (list.includes("*")) ctx.citeAll = true;
-    list.forEach((key) => {
+    for (const key of groups.flatMap((group) => group.keys)) {
+      if (key === "*") ctx.citeAll = true;
       if (ctx.bib.has(key) && !ctx.cited.includes(key)) ctx.cited.push(key);
-    });
+    }
     return "";
   }
-  const items = list.map((key) => {
-    if (!ctx.bib.has(key)) {
+  const tex = (text: string) => (text ? inline(text, ctx, offset, false) : "");
+  const link = (key: string, shown: string) =>
+    `<a data-target="ref-${escapeHtml(slug(key))}">${shown}</a>`;
+  const form = citeForm(name, style);
+  const only = /^cite(author|year|title|date)/i.exec(name)?.[1]?.toLowerCase();
+  const textual = form === "text" || only !== undefined;
+
+  /** One source: a link that says what the command asks for. */
+  const source = (key: string, post: string): string => {
+    const item = ctx.items.get(key);
+    const entry = ctx.bib.get(key);
+    if (!entry && item === undefined) {
       ctx.diagnostics.push({
         ...ctx.origin(offset),
         severity: "warning",
@@ -743,14 +950,79 @@ function renderCitation(ctx: Context, name: string, notes: string[], keys: strin
       });
       return `<span class="paper-cite-missing" title="${t("Quelle fehlt in references.bib")}">${escapeHtml(key)}?</span>`;
     }
-    if (!ctx.cited.includes(key)) ctx.cited.push(key);
-    return `<a data-target="ref-${escapeHtml(slug(key))}">${ctx.cited.indexOf(key) + 1}</a>`;
-  });
-  const note = (text: string | undefined) => (text ? inline(text, ctx, offset, false) : "");
-  const post = note(notes[notes.length - 1]);
-  const pre = notes.length > 1 ? note(notes[0]) : "";
-  return `<span class="paper-cite">[${pre ? `${pre} ` : ""}${items.join(", ")}${post ? `, ${post}` : ""}]</span>`;
+    if (entry && !ctx.cited.includes(key)) ctx.cited.push(key);
+    const label = item !== undefined ? tex(item) : String(ctx.cited.indexOf(key) + 1);
+    if (!entry) return link(key, label);
+    const names = () => tex(authorNames(entry, style, ctx.english, textual));
+    if (only === "author") return link(key, names());
+    if (only === "title") return link(key, `<em>${tex(entry.fields["title"] ?? key)}</em>`);
+    if (only) return link(key, tex(entryYear(entry)));
+    if (form === "full" || form === "footfull") return formatBibEntry(entry, tex);
+    if (!style.authorYear)
+      return form === "text" ? `${names()} [${link(key, label)}${post}]` : link(key, label);
+    const year = tex(entryYear(entry)) || (ctx.english ? "n.d." : "o. J.");
+    if (form !== "text") return link(key, `${names()}${style.comma ? "," : ""} ${year}`);
+    return /^citealt/i.test(name)
+      ? link(key, `${names()} ${year}`) + post
+      : `${link(key, names())} (${link(key, year)}${post})`;
+  };
+
+  const cited = groups
+    .map((group) => {
+      const post = group.post ? `, ${tex(pageNote(group.post, style, ctx.english))}` : "";
+      const pre = group.pre ? `${tex(group.pre)} ` : "";
+      // The note belongs to the last source of a group.
+      const last = group.keys.length - 1;
+      const inside = form === "text" && !only;
+      const list = group.keys.map((key, index) => source(key, inside && index === last ? post : ""));
+      const separator = style.authorYear && !textual ? "; " : ", ";
+      return `${pre}${list.join(separator)}${inside ? "" : post}`;
+    })
+    .join(style.authorYear ? "; " : ", ");
+  const cite = (html: string) => `<span class="paper-cite">${html}</span>`;
+  if (only) return cite(/^citeyearpar/i.test(name) ? `(${cited})` : cited);
+  const bare = style.authorYear || form === "full" || form === "footfull" ? cited : `[${cited}]`;
+  if (form === "foot" || form === "footfull") {
+    ctx.footnotes.push(`${cite(bare)}${/\.(<\/[^>]*>)*$/.test(bare) ? "" : "."}`);
+    return footnoteMark(ctx.footnotes.length);
+  }
+  if (form === "super") return `<sup>${cite(cited)}</sup>`;
+  if (form === "paren") return cite(style.authorYear ? `(${cited})` : `[${cited}]`);
+  return cite(form === "bare" && !style.authorYear ? bare : cited);
 }
+
+const footnoteMark = (n: number): string =>
+  `<sup class="paper-footnote-mark" id="fnref-${n}"><a data-target="fn-${n}">${n}</a></sup>`;
+
+/** The keys and labels of a handwritten thebibliography. */
+function readItems(source: string): Map<string, string> {
+  const items = new Map<string, string>();
+  for (const match of source.matchAll(/\\bibitem\s*/g)) {
+    const at = match.index + match[0].length;
+    const label = readOptional(source, at);
+    const key = readGroup(source, skipSpace(source, label ? label.end : at))?.content.trim();
+    if (key) items.set(key, label?.content.trim() || String(items.size + 1));
+  }
+  return items;
+}
+
+function renderItems(ctx: Context, content: string, base: number): string {
+  const rows = [...content.matchAll(/\\bibitem\s*/g)].map((match, index, all) => {
+    let i = match.index + match[0].length;
+    const label = readOptional(content, i);
+    if (label) i = skipSpace(content, label.end);
+    const key = readGroup(content, i);
+    if (key) i = key.end;
+    const text = content.slice(i, all[index + 1]?.index ?? content.length);
+    const lead = text.length - text.trimStart().length;
+    const name = key?.content.trim() ?? "";
+    return `<li id="ref-${escapeHtml(slug(name))}"${attrs(ctx, base + match.index)}><span>[${inline(ctx.items.get(name) ?? "", ctx, base, false)}]</span><div>${inline(text.trim(), ctx, base + i + lead)}</div></li>`;
+  });
+  return rows.length ? bibliographyList(ctx, rows.join("")) : "";
+}
+
+const bibliographyList = (ctx: Context, rows: string, kind = ""): string =>
+  `<section class="paper-bibliography${kind}"><h2>${ctx.english ? "References" : "Literaturverzeichnis"}</h2><ol>${rows}</ol></section>`;
 
 /** The CSS colour of an xcolor argument; an unknown name is reported and leaves the text as it is. */
 function cssColor(ctx: Context, model: string | undefined, value: string, offset: number): string {
@@ -824,8 +1096,13 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
       const word = command.exec(text)?.[0];
       if (!word) {
         const accent = ACCENTS[next];
+        // \'{\i} is an accent on an i without its dot; with the accent it is the usual letter.
+        const dotless = accent ? /^(?:\{\\([ij])\s*\}|\\([ij])(?![a-zA-Z])\s?)/.exec(text.slice(i + 2, i + 8)) : null;
         const letter = text[i + 2] === "{" ? text[i + 3] : text[i + 2];
-        if (accent && letter && /[a-zA-Z]/.test(letter)) {
+        if (dotless) {
+          out += `${dotless[1] ?? dotless[2]}${accent}`.normalize("NFC");
+          i += 2 + dotless[0].length;
+        } else if (accent && letter && /[a-zA-Z]/.test(letter)) {
           out += escapeHtml(`${letter}${accent}`.normalize("NFC"));
           i += text[i + 2] === "{" ? 5 : 3;
         } else {
@@ -838,6 +1115,13 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
       const start = i;
       i += 1 + word.length;
       const name = word.replace(/\*$/, "");
+      const mark = LETTER_ACCENTS[name];
+      if (mark && word === name) {
+        const letter = group()?.content ?? /^\s*[a-zA-Z]/.exec(text.slice(i))?.[0].trim();
+        if (text[i - 1] !== "}" && letter) i = skipSpace(text, i) + 1;
+        out += escapeHtml(`${(letter ?? "")[0] ?? ""}${mark}${(letter ?? "").slice(1)}`.normalize("NFC"));
+        continue;
+      }
       const wrapper = WRAPPERS[name];
       const change = SWITCHES[name];
       if (change || name === "color") {
@@ -858,15 +1142,26 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         const arg = group();
         out += arg ? `${wrapper[0]}${inline(arg.content, ctx, at(arg.start), exact)}${wrapper[1]}` : "";
       } else if (CITE.test(name)) {
-        const notes: string[] = [];
-        for (let optional = readOptional(text, i); optional; optional = readOptional(text, i)) {
-          notes.push(optional.content);
-          i = optional.end;
-        }
-        out += renderCitation(ctx, name, notes, group()?.content ?? "", at(start));
-      } else if (REF.test(name)) {
-        const label = (group()?.content ?? "").trim();
-        ctx.refs.push({ label, eq: name === "eqref", origin: ctx.origin(at(start)) });
+        const groups: Cited[] = [];
+        // \parencites and its kin take several sources, each with notes of its own.
+        const several = /cites$/i.test(name);
+        do {
+          const notes: string[] = [];
+          for (let optional = readOptional(text, i); optional; optional = readOptional(text, i)) {
+            notes.push(optional.content);
+            i = optional.end;
+          }
+          const keys = (group()?.content ?? "").split(",").map((key) => key.trim());
+          groups.push({
+            pre: notes.length > 1 ? (notes[0] ?? "") : "",
+            post: notes[notes.length - 1] ?? "",
+            keys: keys.filter(Boolean),
+          });
+        } while (several && /^(?:\[[^\]]*\])*\{/.test(text.slice(i, i + 200)));
+        out += renderCitation(ctx, name, groups, at(start));
+      } else if (REFS[name]) {
+        const labels = (group()?.content ?? "").split(",").map((label) => label.trim());
+        ctx.refs.push({ labels, form: REFS[name] ?? "plain", origin: ctx.origin(at(start)) });
         out += `\u0001R${ctx.refs.length - 1}\u0001`;
       } else if (name === "label") {
         const label = (group()?.content ?? "").trim();
@@ -882,8 +1177,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
       } else if (name === "footnote") {
         const arg = group();
         ctx.footnotes.push(arg ? inline(arg.content, ctx, at(arg.start), exact) : "");
-        const n = ctx.footnotes.length;
-        out += `<sup class="paper-footnote-mark" id="fnref-${n}"><a data-target="fn-${n}">${n}</a></sup>`;
+        out += footnoteMark(ctx.footnotes.length);
       } else if (name === "url" || name === "href") {
         const url = group()?.content ?? "";
         const label = name === "href" ? group() : null;
@@ -957,10 +1251,77 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         if (shift) i = shift.end;
         const arg = group();
         out += arg ? inline(arg.content, ctx, at(arg.start), exact) : "";
+      } else if (ctx.acronyms.size && acronymUse(name)) {
+        const use = acronymUse(name);
+        const options = readOptional(text, i);
+        if (options) i = options.end;
+        const key = (group()?.content ?? "").trim();
+        const entry = ctx.acronyms.get(key);
+        if (!entry || !use) {
+          ctx.diagnostics.push({
+            ...ctx.origin(at(start)),
+            severity: "warning",
+            message: t("Abkürzung „{0}“ ist nicht definiert.", key),
+          });
+          out += `<span class="paper-ref-missing" title="${t("Abkürzung nicht definiert")}">${escapeHtml(key)}?</span>`;
+        } else {
+          out += inline(acronymText(entry, use, ctx.spelled.has(key)), ctx, at(start), false);
+          if (use.form === "first") ctx.spelled.add(key);
+          ctx.explained.add(key);
+        }
+      } else if (/^(enquote|textquote|blockquote|textcquote|blockcquote|foreignquote|MakeQuote)$/.test(name)) {
+        if (name === "foreignquote") group();
+        const notes: string[] = [];
+        if (name.includes("cquote"))
+          for (let note = readOptional(text, i); note; note = readOptional(text, i)) {
+            notes.push(note.content);
+            i = note.end;
+          }
+        const keys = name.includes("cquote") ? (group()?.content ?? "") : "";
+        const source = keys ? null : readOptional(text, i);
+        if (source) i = source.end;
+        const arg = group();
+        const single = ctx.quotes % 2 === 1 || word.endsWith("*");
+        const [open, close] = ctx.english ? (single ? "‘’" : "“”") : single ? "‚‘" : "„“";
+        ctx.quotes++;
+        out += `${open}${arg ? inline(arg.content, ctx, at(arg.start), exact) : ""}${close}`;
+        ctx.quotes--;
+        if (source) out += ` ${inline(source.content, ctx, at(start), false)}`;
+        if (keys)
+          out += ` ${renderCitation(ctx, "autocite", [{ pre: notes.length > 1 ? (notes[0] ?? "") : "", post: notes[notes.length - 1] ?? "", keys: keys.split(",").map((key) => key.trim()) }], at(start))}`;
+      } else if (name === "hyperref") {
+        const label = readOptional(text, i);
+        if (label) i = label.end;
+        const arg = group();
+        const shown = arg ? inline(arg.content, ctx, at(arg.start), exact) : "";
+        if (label) {
+          ctx.refs.push({ labels: [label.content.trim()], form: "name", origin: ctx.origin(at(start)) });
+          out += `\u0001R${ctx.refs.length - 1}\u0001${shown}\u0001/R\u0001`;
+        } else out += shown;
+      } else if (name === "addcontentsline") {
+        const list = group()?.content.trim();
+        const kind = group()?.content.trim() ?? "";
+        const title = group();
+        const level = kind === "part" ? 0 : headingLevel(ctx, kind);
+        if (list === "toc" && title && (level || kind === "part") && level <= 3)
+          ctx.toc.push({ level, number: "", title: inline(title.content, ctx, at(title.start), false), id: ctx.heading });
+      } else if (name === "includepdf") {
+        const optional = readOptional(text, i);
+        if (optional) i = optional.end;
+        out += `<span class="paper-missing-image paper-print-only">${t("Seiten aus {0} – erscheinen im echten PDF", escapeHtml(group()?.content ?? ""))}</span>`;
+      } else if (/^(lipsum|blindtext|Blindtext|blinddocument|kant)$/.test(name)) {
+        const optional = readOptional(text, i);
+        if (optional) i = optional.end;
+        out += `<span class="paper-remark">[${t("Blindtext")}]</span>`;
+      } else if (/^(parindent|parskip|baselineskip|textwidth|textheight|emergencystretch|tabcolsep)$/.test(name)) {
+        i += /^\s*=?\s*-?[\d.]*\s*(?:pt|cm|mm|em|ex|in)?/.exec(text.slice(i, i + 40))?.[0].length ?? 0;
       } else if (name === "footnotemark") {
-        const n = ctx.footnotes.length + 1;
-        out += `<sup class="paper-footnote-mark" id="fnref-${n}"><a data-target="fn-${n}">${n}</a></sup>`;
+        const optional = readOptional(text, i);
+        if (optional) i = optional.end;
+        out += footnoteMark(ctx.footnotes.length + 1);
       } else if (name === "footnotetext") {
+        const optional = readOptional(text, i);
+        if (optional) i = optional.end;
         const arg = group();
         ctx.footnotes.push(arg ? inline(arg.content, ctx, at(arg.start), exact) : "");
       } else if (name === "Return" || name === "RETURN") {
@@ -993,7 +1354,9 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
       } else if (SILENT_WITH_ARGS[name] !== undefined) {
         for (let optional = readOptional(text, i); optional; optional = readOptional(text, i))
           i = optional.end;
-        for (let n = 0; n < (SILENT_WITH_ARGS[name] ?? 0); n++) group();
+        for (let n = 0; n < (SILENT_WITH_ARGS[name] ?? 0); n++)
+          // \setlength\parindent{0pt}: a command may stand for a group.
+          if (!group()) i += /^\s*\\[a-zA-Z@]+/.exec(text.slice(i, i + 60))?.[0].length ?? 0;
       } else if (SILENT.test(name)) {
         i = skipSpace(text, i);
       } else {
@@ -1017,6 +1380,13 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         out += "$";
         i++;
       }
+      continue;
+    }
+    if (ch === '"' && !ctx.english) {
+      const next = text[i + 1] ?? "";
+      const shown = SHORTHANDS[next];
+      out += shown ?? "&quot;";
+      i += shown === undefined ? 1 : 2;
       continue;
     }
     if (ch === "{" || ch === "}") i++;
@@ -1051,7 +1421,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
 // ---------------------------------------------------------------------------
 
 const BLOCK =
-  /\\begin\{([a-zA-Z]+\*?)\}|\\\[|\$\$|\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*?)\s*(?=[[{])|\\tableofcontents(?![a-zA-Z])|\\printbibliography(?![a-zA-Z])(?:\[[^\]]*\])?|\\bibliography\{[^}]*\}|\\bibliographystyle\{[^}]*\}|\\(?:maketitle|newpage|clearpage|pagebreak|par)(?![a-zA-Z])|\n[ \t]*\n\s*/g;
+  /\\begin\{([a-zA-Z]+\*?)\}|\\\[|\$\$|\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph|addpart|addchap|addsec|minisec)(\*?)\s*(?=[[{])|\\(?:tableofcontents|listoffigures|listoftables|listofalgorithms|appendix)(?![a-zA-Z])|\\(?:printglossar(?:y|ies)|printnoidxglossar(?:y|ies)|printacronyms|printabbreviations)(?![a-zA-Z])(?:\[[^\]]*\])?|\\printbibliography(?![a-zA-Z])(?:\[[^\]]*\])?|\\bibliography\{[^}]*\}|\\bibliographystyle\{[^}]*\}|\\(?:maketitle|newpage|clearpage|pagebreak|par)(?![a-zA-Z])|\n[ \t]*\n\s*/g;
 
 const MATH_ENVS = /^(equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|cases)$/;
 const THEOREMS: Record<
@@ -1086,12 +1456,12 @@ function renderMathEnv(ctx: Context, env: string, content: string, offset: numbe
   const dropLabel = (row: string) => row.replace(/\\label\{[^}]+\}/g, "");
   let firstId = "";
   const number = (row: string): string => {
-    const n = ++ctx.equation;
-    const target = { text: String(n), id: `eq-${n}` };
+    const n = countUp(ctx, "equation");
+    const target: Target = { text: n.text, id: `eq-${n.id}`, kind: "equation" };
     if (!firstId) firstId = target.id;
     const label = labelOf(row);
     if (label) ctx.labels.set(label, target);
-    return `\\tag{${n}}`;
+    return `\\tag{${n.text}}`;
   };
   let expression: string;
   if (base === "equation" || base === "displaymath" || base === "cases") {
@@ -1275,24 +1645,39 @@ function takeCaption(
   body: string,
   outer: string,
   base: number,
-): { caption: string; index: number; body: string } {
+): { caption: string; short: string; index: number; body: string } {
   const found = /\\caption\*?\s*(?=[[{])/.exec(outer);
-  if (!found) return { caption: "", index: -1, body };
+  if (!found) return { caption: "", short: "", index: -1, body };
   let i = found.index + found[0].length;
   const short = readOptional(body, i);
   if (short) i = short.end;
   const group = readGroup(body, i);
-  if (!group) return { caption: "", index: -1, body };
+  if (!group) return { caption: "", short: "", index: -1, body };
+  const caption = inline(group.content, ctx, base + group.start);
   return {
-    caption: inline(group.content, ctx, base + group.start),
+    caption,
+    short: short?.content.trim() ? inline(short.content, ctx, base, false) : caption,
     index: found.index,
     body: blank(body, found.index, group.end),
   };
 }
 
-function renderFloat(ctx: Context, kind: FloatKind, content: string, base: number): string {
-  const n = ++ctx[kind];
-  const target = { text: String(n), id: `${FLOATS[kind].id}-${n}` };
+function renderFloat(
+  ctx: Context,
+  kind: FloatKind,
+  content: string,
+  base: number,
+  /** For a table that is the float itself (longtable); its caption stands above. */
+  draw?: (body: string) => string,
+): string {
+  // LaTeX counts captions, not figures: one without a caption takes no number.
+  const captioned = /\\caption(?:of)?\s*[[{]/.test(content.replace(PARTS, ""));
+  const n = captioned ? countUp(ctx, kind) : { text: "", id: (ctx.totals["bare"] = (ctx.totals["bare"] ?? 0) + 1) };
+  const target: Target = {
+    text: n.text || headingNumber(ctx, 1),
+    id: `${FLOATS[kind].id}-${captioned ? "" : "x"}${n.id}`,
+    kind,
+  };
   let body = content;
   const placement = readOptional(body, 0);
   if (placement) body = blank(body, 0, placement.end);
@@ -1305,17 +1690,20 @@ function renderFloat(ctx: Context, kind: FloatKind, content: string, base: numbe
   body = taken.body;
   const contentIndex = body.search(/\\begin\{(?:tabular|subfigure|subtable|algorithmic)|\\includegraphics/);
   const previous = ctx.current;
-  const { part, rowColors } = ctx;
+  const { sub, rowColors } = ctx;
   ctx.current = target;
-  ctx.part = { number: target.text, id: target.id, count: 0 };
-  const inner = renderBlocks(body, base, ctx);
+  ctx.sub = { number: target.text, id: target.id, count: 0 };
+  const inner = draw ? draw(body) : renderBlocks(body, base, ctx);
   ctx.current = previous ?? target;
-  ctx.part = part;
+  ctx.sub = sub;
   ctx.rowColors = rowColors;
   const name = ctx.english ? FLOATS[kind].english : FLOATS[kind].name;
-  const label = `<figcaption><strong>${name} ${n}:</strong> ${taken.caption}</figcaption>`;
+  if (captioned) ctx.floats.push({ kind, number: n.text, title: taken.short, id: target.id });
+  const label = captioned
+    ? `<figcaption><strong>${name} ${n.text}:</strong> ${taken.caption}</figcaption>`
+    : taken.caption && `<figcaption>${taken.caption}</figcaption>`;
   const above =
-    kind === "algorithm" || (taken.index >= 0 && contentIndex >= 0 && taken.index < contentIndex);
+    kind === "algorithm" || draw !== undefined || (taken.index >= 0 && contentIndex >= 0 && taken.index < contentIndex);
   const style = { figure: "paper-figure", table: "paper-table-float", algorithm: "paper-algorithm" }[kind];
   return `<figure class="paper-float ${style}"${attrs(ctx, base, target.id)}>${above ? label : ""}${inner}${above ? "" : label}</figure>`;
 }
@@ -1331,10 +1719,11 @@ function renderPart(ctx: Context, content: string, base: number): string {
   body = blank(body, 0, i);
   const share = /^\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(width?.content ?? "");
   const percent = share ? Math.min(100, Math.round(Number(share[1] || 1) * 100)) : 48;
-  const letter = String.fromCharCode(97 + (ctx.part ? ctx.part.count++ : 0));
-  const target = {
-    text: `${ctx.part?.number ?? ""}${letter}`,
-    id: `${ctx.part?.id ?? "part"}${letter}`,
+  const letter = String.fromCharCode(97 + (ctx.sub ? ctx.sub.count++ : 0));
+  const target: Target = {
+    kind: ctx.sub?.id.startsWith("tab") ? "table" : "figure",
+    text: `${ctx.sub?.number ?? ""}${letter}`,
+    id: `${ctx.sub?.id ?? "part"}${letter}`,
   };
   body = takeLabels(ctx, body, target);
   const taken = takeCaption(ctx, body, body, base);
@@ -1381,6 +1770,25 @@ function renderAlgorithm(ctx: Context, content: string, base: number): string {
     return `<p class="paper-step" style="padding-left:${level * 1.4}em"${attrs(ctx, base + step.index)}>${head} ${inline(rest.trim(), ctx, base + i + lead)}</p>`;
   });
   return `<div class="paper-steps">${lines.join("")}</div>`;
+}
+
+/**
+ * A longtable repeats its head and foot on every page; here there is one page, so only what stands
+ * there is kept.
+ */
+function onePage(content: string): string {
+  const marks = [...content.matchAll(/\\(endfirsthead|endhead|endfoot|endlastfoot)(?![a-zA-Z])/g)];
+  const first = marks.some((mark) => mark[1] === "endfirsthead");
+  let table = content;
+  let from = 0;
+  for (const mark of marks) {
+    const end = mark.index + mark[0].length;
+    const head = mark[1] === (first ? "endfirsthead" : "endhead");
+    // The columns stand in front of the first head and are needed in any case.
+    table = blank(table, head || !from ? mark.index : from, end);
+    from = end;
+  }
+  return table;
 }
 
 /** The frames of tcolorbox, mdframed and framed; the colours are those of the options. */
@@ -1451,8 +1859,13 @@ function renderTheorem(ctx: Context, env: string, content: string, base: number)
   } as (typeof THEOREMS)[string];
   const numbered = kind.numbered && !env.endsWith("*");
   const key = env.replace(/\*$/, "");
-  const n = numbered ? (ctx.theorems[key] = (ctx.theorems[key] ?? 0) + 1) : 0;
-  const target = { text: String(n), id: `thm-${key}-${n}` };
+  // \newtheorem{lem}[satz]{Lemma} counts on with "satz", \newtheorem{satz}{Satz}[section] by section.
+  const counter = own?.shared && own.shared !== key ? own.shared : key;
+  const level = headingLevel(ctx, ctx.ownTheorems.get(counter)?.within);
+  if (numbered) ctx.theorems[counter] = (ctx.theorems[counter] ?? 0) + 1;
+  const id = (ctx.totals[key] = (ctx.totals[key] ?? 0) + 1);
+  const n = `${level && ctx.sections[0] ? `${headingNumber(ctx, level)}.` : ""}${ctx.theorems[counter] ?? 0}`;
+  const target: Target = { text: n, id: `thm-${key}-${id}`, kind: "theorem" };
   let body = content;
   let offset = base;
   const optional = readOptional(body, skipSpace(body, 0));
@@ -1468,6 +1881,15 @@ function renderTheorem(ctx: Context, env: string, content: string, base: number)
   return `<div class="paper-theorem${kind.italic ? " italic" : ""}"${attrs(ctx, base, numbered ? target.id : undefined)}><span class="paper-theorem-head">${head}</span> ${inner}${key === "proof" ? '<span class="paper-qed">∎</span>' : ""}</div>`;
 }
 
+/** The level of a heading by its name; 0 for none. */
+function headingLevel(ctx: Context, name: string | undefined): number {
+  if (name === "chapter") return 1;
+  const depth = ["section", "subsection", "subsubsection"].indexOf(name ?? "");
+  return depth < 0 ? 0 : depth + (ctx.chapters ? 2 : 1);
+}
+
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
 function renderHeading(
   ctx: Context,
   kind: string,
@@ -1476,22 +1898,75 @@ function renderHeading(
   base: number,
   offset: number,
 ): string {
-  const depth = ["section", "subsection", "subsubsection"].indexOf(kind);
-  const level =
-    kind === "chapter" ? 1 : depth < 0 ? 4 : Math.min(4, depth + (ctx.chapters ? 2 : 1));
-  const tag = ["h2", "h3", "h4", "h5"][level - 1] ?? "h5";
+  // KOMA-Script: \addchap and \addsec have no number but stand in the table of contents.
+  const added = kind.startsWith("add");
+  const name = { addpart: "part", addchap: "chapter", addsec: "section" }[kind] ?? kind;
+  const level = name === "part" ? 0 : Math.min(4, headingLevel(ctx, name) || 4);
+  const tag = ["h2", "h2", "h3", "h4", "h5"][level] ?? "h5";
+  const plain = starred || added;
   let number = "";
   let id = `sec-u${++ctx.unnumbered}`;
-  if (!starred && level <= 3) {
+  if (!plain && level === 0) {
+    number = `${ctx.english ? "Part" : "Teil"} ${ROMAN[++ctx.part] ?? ctx.part}`;
+    ctx.current = { text: ROMAN[ctx.part] ?? String(ctx.part), id, kind: "part" };
+  } else if (!plain && level <= 3) {
     ctx.sections[level - 1] = (ctx.sections[level - 1] ?? 0) + 1;
     for (let deeper = level; deeper < 3; deeper++) ctx.sections[deeper] = 0;
-    number = ctx.sections.slice(0, level).join(".");
-    id = `sec-${ctx.sections.slice(0, level).join("-")}`;
-    ctx.current = { text: number, id };
+    for (const counted of ["equation", "figure", "table", "algorithm"] as const)
+      if (ctx.within[counted] >= level) ctx[counted] = 0;
+    for (const counted of Object.keys(ctx.theorems))
+      if (headingLevel(ctx, ctx.ownTheorems.get(counted)?.within) >= level) ctx.theorems[counted] = 0;
+    number = headingNumber(ctx, level);
+    id = `sec-${number.replace(/\./g, "-")}`;
+    ctx.current = { text: number, id, kind: ctx.appendix ? "appendix" : (name as RefKind) };
   }
+  // A \label may stand inside the braces of the heading.
   const html = inline(title.content, ctx, base + title.start);
-  if (level <= 3) ctx.toc.push({ level, number, title: html, id });
+  if (!plain && ctx.current?.id === id) ctx.current.title = html;
+  if (level <= 3 && (added || !starred)) ctx.toc.push({ level, number, title: html, id });
+  ctx.heading = id;
   return `<${tag}${attrs(ctx, base + offset, id)}>${number ? `${number}&nbsp;&nbsp; ` : ""}${html}</${tag}>`;
+}
+
+function startAppendix(ctx: Context): void {
+  ctx.appendix = true;
+  ctx.sections = [0, 0, 0];
+}
+
+/** Holds the place of a list of abbreviations until all of them are known. */
+function glossaryMark(ctx: Context, command: string): string {
+  const options = /\[([^\]]*)\]/.exec(command)?.[1] ?? "";
+  const acronyms = /acronym|abbreviation/.test(command);
+  const all = /glossaries/.test(command);
+  const own = /(?:^|,)\s*title\s*=\s*(\{[^{}]*\}|[^,]*)/.exec(options)?.[1]?.replace(/^\{|\}$/g, "");
+  const title =
+    own ||
+    (acronyms || ![...ctx.acronyms.values()].some((entry) => !entry.short)
+      ? ctx.english
+        ? "Acronyms"
+        : "Abkürzungen"
+      : ctx.english
+        ? "Glossary"
+        : "Glossar");
+  ctx.glossaries.push({ title, kind: all ? "all" : acronyms ? "acronym" : "entry" });
+  return `\u0001GLS${ctx.glossaries.length - 1}\u0001`;
+}
+
+const renderEntries = (ctx: Context, entries: Entry[]): string =>
+  `<dl class="paper-list paper-acronyms">${entries
+    .map((entry) => {
+      const text = (latex: string) => inline(latex, ctx, 0, false);
+      return `<dt>${text(entry.short || entry.name)}</dt><dd>${text(entry.long || entry.description)}</dd>`;
+    })
+    .join("")}</dl>`;
+
+function renderGlossary(ctx: Context, list: Context["glossaries"][number]): string {
+  const entries = [...ctx.acronyms.values()]
+    .filter((entry) => ctx.explained.has(entry.key))
+    .filter((entry) => list.kind === "all" || (list.kind === "acronym") === Boolean(entry.short))
+    .sort((a, b) => (a.short || a.name).localeCompare(b.short || b.name));
+  if (!entries.length) return "";
+  return `<h2>${inline(list.title, ctx, 0, false)}</h2>${renderEntries(ctx, entries)}`;
 }
 
 /** Renders paragraphs and environments; `parts` receives them one by one. */
@@ -1527,7 +2002,13 @@ function renderBlocks(text: string, base: number, ctx: Context, parts: string[] 
       const offset = base + end;
       if (name === "document") continue;
       flush(index);
-      if (name === "abstract" || name === "thebibliography" || name === "comment") block = "";
+      if (name === "abstract" || name === "comment") block = "";
+      else if (name === "thebibliography") block = renderItems(ctx, content, offset);
+      else if (name === "acronym" || name === "acronyms") block = renderEntries(ctx, [...readAcronyms(content).values()]);
+      else if (name === "appendix" || name === "appendices") {
+        startAppendix(ctx);
+        block = renderBlocks(content, offset, ctx);
+      }
       else if (MATH_ENVS.test(name)) block = renderMathEnv(ctx, env, content, offset);
       else if (name === "itemize" || name === "enumerate" || name === "description")
         block = renderList(ctx, name, content, offset);
@@ -1552,8 +2033,13 @@ function renderBlocks(text: string, base: number, ctx: Context, parts: string[] 
       else if (name === "columns")
         block = `<div class="paper-columns"${attrs(ctx, offset)}>${renderBlocks(blank(content, 0, readOptional(content, 0)?.end ?? 0), offset, ctx)}</div>`;
       else if (name === "column") block = renderColumn(ctx, content, offset);
-      else if (/^(tabular|tabularx|tabulary|longtable)$/.test(name))
-        block = renderTabular(ctx, name === "longtable" ? "tabular" : name, content, offset);
+      else if (name === "longtable" || name === "xltabular") {
+        const kind = name === "longtable" ? "tabular" : "tabularx";
+        const table = onePage(content);
+        block = /\\caption(?![a-zA-Z])/.test(table)
+          ? renderFloat(ctx, "table", table, offset, (body) => renderTabular(ctx, kind, body, offset))
+          : renderTabular(ctx, kind, table, offset);
+      } else if (/^(tabular|tabularx|tabulary)$/.test(name)) block = renderTabular(ctx, name, content, offset);
       else if (name === "quote" || name === "quotation")
         block = `<blockquote class="paper-quote"${attrs(ctx, offset)}>${renderBlocks(content, offset, ctx)}</blockquote>`;
       else if (/^(verbatim|lstlisting|minted)$/.test(name)) {
@@ -1594,6 +2080,11 @@ function renderBlocks(text: string, base: number, ctx: Context, parts: string[] 
       if (token.startsWith("\\tableofcontents")) block = "\u0001TOC\u0001";
       else if (token.startsWith("\\bibliography{") || token.startsWith("\\printbibliography"))
         block = "\u0001BIB\u0001";
+      else if (token === "\\listoffigures") block = "\u0001LOF\u0001";
+      else if (token === "\\listoftables") block = "\u0001LOT\u0001";
+      else if (token === "\\listofalgorithms") block = "\u0001LOA\u0001";
+      else if (token === "\\appendix") startAppendix(ctx);
+      else if (/^\\print(?:noidx)?(?:gloss|acr|abb)/.test(token)) block = glossaryMark(ctx, token);
     }
     if (block) parts.push(block);
     paragraph = end;
@@ -1624,15 +2115,37 @@ function renderBibliography(ctx: Context): string {
     : ctx.cited;
   if (!keys.length) return "";
   const render = (latex: string) => inline(latex, ctx, 0, false);
+  const sortedBy = (key: string) => {
+    const entry = ctx.bib.get(key);
+    return entry ? `${authorNames(entry, ctx.citing, ctx.english)} ${entryYear(entry)}`.replace(/[{}\\]/g, "") : key;
+  };
+  if (ctx.citing.authorYear) keys.sort((a, b) => sortedBy(a).localeCompare(sortedBy(b)));
   const rows = keys
     .map((key, index) => {
       const entry = ctx.bib.get(key);
       return entry
-        ? `<li id="ref-${escapeHtml(slug(key))}"><span>[${index + 1}]</span><div>${formatBibEntry(entry, render)}</div></li>`
+        ? `<li id="ref-${escapeHtml(slug(key))}"><span>${ctx.citing.authorYear ? "" : `[${index + 1}]`}</span><div>${formatBibEntry(entry, render)}</div></li>`
         : "";
     })
     .join("");
-  return `<section class="paper-bibliography"><h2>${ctx.english ? "References" : "Literaturverzeichnis"}</h2><ol>${rows}</ol></section>`;
+  return bibliographyList(ctx, rows, ctx.citing.authorYear ? " by-author" : "");
+}
+
+/** The list of figures, tables or algorithms. */
+function renderFloatList(ctx: Context, kind: FloatKind): string {
+  const rows = ctx.floats.filter((float) => float.kind === kind);
+  if (!rows.length) return "";
+  const title = {
+    figure: ctx.english ? "List of Figures" : "Abbildungsverzeichnis",
+    table: ctx.english ? "List of Tables" : "Tabellenverzeichnis",
+    algorithm: ctx.english ? "List of Algorithms" : "Algorithmenverzeichnis",
+  }[kind];
+  return `<nav class="paper-toc paper-floats"><h2>${title}</h2><ol>${rows
+    .map(
+      (row) =>
+        `<li class="level-2"><a data-target="${escapeHtml(row.id)}"><span>${row.number}</span>${row.title}</a></li>`,
+    )
+    .join("")}</ol></nav>`;
 }
 
 /**
@@ -1689,6 +2202,7 @@ export function compileProject(
     return flat.origins[expanded.lines[low] ?? 0] ?? { file: main, line: 1 };
   };
 
+  const chapters = /\\(?:chapter|addchap)\*?\s*[[{]/.test(source);
   const ctx: Context = {
     english: isEnglish(source),
     files,
@@ -1700,6 +2214,7 @@ export function compileProject(
     labels: new Map(),
     current: null,
     refs: [],
+    clever: cleverStyle(source),
     bib: new Map(
       Object.entries(files)
         .filter(([name]) => name.endsWith(".bib"))
@@ -1707,11 +2222,28 @@ export function compileProject(
         .map((entry) => [entry.key, entry]),
     ),
     cited: [],
+    citing: citeStyle(source),
+    items: readItems(source),
+    acronyms: readAcronyms(
+      [source, ...[...source.matchAll(/\\loadglsentries\s*(?:\[[^\]]*\])?\{([^}]+)\}/g)].map(
+        (match) => files[resolveFile(files, match[1] ?? "", TEX_EXTENSIONS, [folderOf(main), ""]) ?? ""] ?? "",
+      )].join("\n"),
+    ),
+    spelled: new Set(),
+    explained: new Set(),
+    glossaries: [],
+    floats: [],
+    quotes: 0,
     citeAll: false,
     footnotes: [],
     toc: [],
     sections: [0, 0, 0],
-    chapters: /\\chapter\*?\s*[[{]/.test(source),
+    chapters,
+    part: 0,
+    appendix: false,
+    heading: "",
+    totals: {},
+    within: { equation: chapters ? 1 : 0, figure: chapters ? 1 : 0, table: chapters ? 1 : 0, algorithm: 0 },
     unnumbered: 0,
     equation: 0,
     figure: 0,
@@ -1719,11 +2251,16 @@ export function compileProject(
     theorems: {},
     ownTheorems: macros.theorems,
     algorithm: 0,
-    part: null,
+    sub: null,
     colors: readPalette(source),
     colored: null,
     rowColors: null,
   };
+
+  for (const [, command, counter, by] of source.matchAll(
+    /\\(numberwithin|counterwithin|counterwithout)\*?\s*\{(equation|figure|table|algorithm)\}\s*\{(\w+)\}/g,
+  ))
+    ctx.within[counter as Counted] = command === "counterwithout" ? 0 : headingLevel(ctx, by);
 
   const field = (name: string): string => {
     const found = new RegExp(`\\\\${name}\\s*(?=[\\[{])`).exec(source);
@@ -1784,6 +2321,10 @@ export function compileProject(
     });
     return found;
   };
+  place("\u0001LOF\u0001", renderFloatList(ctx, "figure"));
+  place("\u0001LOT\u0001", renderFloatList(ctx, "table"));
+  place("\u0001LOA\u0001", renderFloatList(ctx, "algorithm"));
+  ctx.glossaries.forEach((list, index) => place(`\u0001GLS${index}\u0001`, renderGlossary(ctx, list)));
   const bibliography = renderBibliography(ctx);
   if (!place("\u0001BIB\u0001", bibliography)) parts.push(bibliography);
   place("\u0001TOC\u0001", renderToc(ctx));
@@ -1794,26 +2335,72 @@ export function compileProject(
         .join("")}</ol></section>`,
     );
 
-  const reported = new Set<number>();
+  const reported = new Set<string>();
   const resolve = (html: string): string =>
-    html.replace(/\u0001R(\d+)\u0001/g, (_, raw: string) => {
+    resolveRefs(html).replace(/\u0001\/R\u0001/g, "");
+  const resolveRefs = (html: string): string =>
+    html.replace(/\u0001R(\d+)\u0001(?:([^\u0001]*)\u0001\/R\u0001)?/g, (_, raw: string, inner?: string) => {
       const index = Number(raw);
       const ref = ctx.refs[index];
       if (!ref) return "";
-      const target = ctx.labels.get(ref.label);
-      if (!target) {
-        if (!reported.has(index)) {
-          reported.add(index);
+      const link = (label: string, shown: (target: Target) => string): string => {
+        const target = ctx.labels.get(label);
+        if (target)
+          return `<a class="paper-ref" data-label="${escapeHtml(label)}" data-target="${escapeHtml(target.id)}">${shown(target)}</a>`;
+        if (!reported.has(`${index} ${label}`)) {
+          reported.add(`${index} ${label}`);
           ctx.diagnostics.push({
             ...ref.origin,
             severity: "warning",
-            message: t("Verweis auf „{0}“ ist nicht definiert.", ref.label),
+            message: t("Verweis auf „{0}“ ist nicht definiert.", label),
           });
         }
-        return `<span class="paper-ref-missing" title="${t("Label nicht definiert")}">??</span>`;
+        // \\hyperref[label]{Text} prints its text in any case.
+        return inner ?? `<span class="paper-ref-missing" title="${t("Label nicht definiert")}">??</span>`;
+      };
+      const first = ref.labels[0] ?? "";
+      if (inner !== undefined) return link(first, () => inner);
+      const number = (target: Target) => escapeHtml(target.text);
+      switch (ref.form) {
+        case "plain":
+          return ref.labels.map((label) => link(label, number)).join(", ");
+        case "eq":
+          return link(first, (target) => `(${number(target)})`);
+        case "name":
+          return link(first, (target) => target.title ?? number(target));
+        case "page":
+          return link(first, () => "…");
+        case "auto":
+          return link(first, (target) => `${autoWord(target.kind, ctx.english)}&nbsp;${number(target)}`.replace(/^&nbsp;/, ""));
       }
-      const text = ref.eq ? `(${target.text})` : target.text;
-      return `<a class="paper-ref" data-label="${escapeHtml(ref.label)}" data-target="${escapeHtml(target.id)}">${escapeHtml(text)}</a>`;
+      // cleveref: labels of one kind share their word, "Abbildungen 1 und 2".
+      const and = ctx.clever.english ? " and " : " und ";
+      const listed = (list: string[]) =>
+        list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")}${and}${list[list.length - 1]}`;
+      const kinds = new Map<string, string[]>();
+      for (const label of ref.labels) {
+        const kind = ctx.labels.get(label)?.kind ?? "";
+        kinds.set(kind, [...(kinds.get(kind) ?? []), label]);
+      }
+      return listed(
+        [...kinds].map(([kind, labels]) => {
+          const word = kind
+            ? cleverWord(kind as RefKind, {
+                ...ctx.clever,
+                capital: ctx.clever.capital || ref.form === "Clever",
+                several: labels.length > 1,
+              })
+            : "";
+          return listed(
+            labels.map((label, at) =>
+              link(label, (target) => {
+                const shown = kind === "equation" ? `(${number(target)})` : number(target);
+                return at || !word ? shown : `${word}&nbsp;${shown}`;
+              }),
+            ),
+          );
+        }),
+      );
     });
 
   if (ctx.colored && lacksColor(files, source))
