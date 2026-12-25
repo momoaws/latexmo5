@@ -6,7 +6,7 @@ import { EXTRA_WORDS, isCorrect, suggestionsFor, type Dictionary } from "@/servi
 import { documentLanguage, sourceWords, type SpellLanguage } from "@/services/spell-text";
 import { findMisspellings, type SpellEngine } from "@/services/spell";
 import { TEMPLATES } from "@/services/templates";
-import { starterFiles } from "@/services/starter";
+import { starterFiles, starterFilesEn } from "@/services/starter";
 
 const words = (text: string) => sourceWords(text).map((item) => item.word);
 
@@ -133,7 +133,7 @@ This thesis examines how language models change the way students write thier pap
   });
 
   it("raises no false alarms in the app's own templates", async () => {
-    for (const [name, files] of [["start", starterFiles] as const, ...TEMPLATES.map((item) => [item.name, item.files] as const)]) {
+    for (const [name, files] of [["start", starterFiles] as const, ["start-en", starterFilesEn] as const, ...TEMPLATES.map((item) => [item.name, item.files] as const)]) {
       const main = files["main.tex"] ?? "";
       const language = documentLanguage(main);
       if (language === "other") throw new Error(name);

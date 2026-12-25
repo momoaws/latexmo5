@@ -251,8 +251,12 @@ export async function saveProfile(userId: string, profile: Profile): Promise<voi
 }
 
 /** Asks for the password again; the database only deletes an account right after this. */
-export async function confirmPassword(email: string, password: string): Promise<void> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+export async function confirmPassword(
+  email: string,
+  password: string,
+  proof: { captchaToken?: string } = {},
+): Promise<void> {
+  const { error } = await supabase.auth.signInWithPassword({ email, password, options: proof });
   if (!error) return;
   const text = authErrorMessage(error);
   throw new Error(text === t("E-Mail oder Passwort ist falsch.") ? t("Das Passwort ist falsch.") : text);
@@ -299,6 +303,8 @@ export function authErrorMessage(error: {
     return t("Bitte bestätige zuerst deine E-Mail-Adresse über den Link in der Bestätigungs-Mail.");
   if (text.includes("already registered") || text.includes("user_already_exists"))
     return t("Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte melde dich an.");
+  if (text.includes("captcha"))
+    return t("Die Prüfung gegen Bots ist fehlgeschlagen. Bitte lade die Seite neu und versuche es erneut.");
   const length = /at least (\d+) characters/.exec(text)?.[1];
   if (length) return t("Das Passwort muss mindestens {0} Zeichen lang sein.", length);
   if (text.includes("weak_password") || text.includes("pwned") || text.includes("weak"))

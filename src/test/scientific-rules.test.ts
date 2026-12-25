@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { compileProject, resolveInputs, parseOutline, checkLayout } from "../services/compiler";
-import { starterFiles, introductionOriginal, introductionImproved } from "../services/starter";
+import { samplePaper, introductionOriginal, introductionImproved } from "./sample-paper";
 import { missingCitations, scanCitations, toBibTex } from "../services/citations";
 import { applyDiff, isApplied, parseAssistant, revertDiff, streamGemini } from "../services/gemini";
 import { exportProject } from "../services/project";
@@ -14,7 +14,7 @@ const diff = {
 };
 describe("Scientific document rules", () => {
   it("resolves the starter method chapter and renders equations", () => {
-    const doc = compileProject(starterFiles);
+    const doc = compileProject(samplePaper);
     expect(doc.title).toContain("Produktivität von Studierenden");
     expect(doc.body).toContain("Mixed-Methods-Ansatz");
     expect(doc.body).toContain("katex");
@@ -26,13 +26,13 @@ describe("Scientific document rules", () => {
     );
   });
   it("finds the intentional missing citation but accepts Einstein", () => {
-    const citations = scanCitations(starterFiles);
+    const citations = scanCitations(samplePaper);
     expect(citations.find((c) => c.key === "einstein1905")?.missing).toBe(false);
     expect(citations.find((c) => c.key === "fake_hallucination2026")?.missing).toBe(true);
     expect(
       missingCitations(
         "\\cite{einstein1905,fake_hallucination2026}",
-        starterFiles["references.bib"] ?? "",
+        samplePaper["references.bib"] ?? "",
       ),
     ).toEqual(["fake_hallucination2026"]);
   });
@@ -40,17 +40,17 @@ describe("Scientific document rules", () => {
     expect(
       missingCitations(
         "\\citep[see][p. 3]{einstein1905,unknown}",
-        starterFiles["references.bib"] ?? "",
+        samplePaper["references.bib"] ?? "",
       ),
     ).toEqual(["unknown"]);
   });
   it("extracts file-aware outline line positions", () => {
-    const outline = parseOutline(starterFiles);
+    const outline = parseOutline(samplePaper);
     const item = outline.find((i) => i.title === "Studiendesign");
     expect(item).toMatchObject({ file: "chapters/methodik.tex", level: 2, line: 7 });
   });
   it("lists the headings of an included file where the document includes it", () => {
-    expect(parseOutline(starterFiles).map((item) => item.title)).toEqual([
+    expect(parseOutline(samplePaper).map((item) => item.title)).toEqual([
       "KI-gestütztes Schreiben und die Produktivität von Studierenden",
       "Einleitung",
       "Methodik",
@@ -73,9 +73,9 @@ describe("Scientific document rules", () => {
     ]);
   });
   it("allows only exact, unambiguous proposed replacements", () => {
-    const next = applyDiff(starterFiles, diff);
+    const next = applyDiff(samplePaper, diff);
     expect(next["main.tex"]).toContain(introductionImproved);
-    expect(next["references.bib"]).toBe(starterFiles["references.bib"]);
+    expect(next["references.bib"]).toBe(samplePaper["references.bib"]);
     expect(() => applyDiff(next, diff)).toThrow("Originalstelle");
     expect(() => applyDiff({ "main.tex": "same same" }, { ...diff, original: "same" })).toThrow(
       "nicht eindeutig",
@@ -134,7 +134,7 @@ describe("Scientific document rules", () => {
     expect(first.entry).toContain("title = {A test}");
   });
   it("exports every source and review notes in a real ZIP", async () => {
-    const blob = await exportProject(starterFiles, [{ role: "user", content: "Methodik prüfen" }]);
+    const blob = await exportProject(samplePaper, [{ role: "user", content: "Methodik prüfen" }]);
     const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result as ArrayBuffer);

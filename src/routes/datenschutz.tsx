@@ -5,8 +5,14 @@ import { ExternalLink } from "lucide-react";
 import { DraftNotice, LegalPage, OperatorAddress, OperatorEmail } from "@/components/Legal";
 import { hasPdfConsent, withdrawPdfConsent } from "@/services/pdf";
 import {
+  reportChoice,
+  saveReportChoice,
+  type ReportChoice,
+} from "@/services/error-report";
+import {
   AI_RECIPIENTS,
   ANALYTICS_RECIPIENT,
+  BOT_RECIPIENT,
   CLOUD_CONTRACT,
   CLOUD_RECIPIENT,
   FREE_AI_RECIPIENT,
@@ -90,6 +96,37 @@ function PdfConsent() {
   );
 }
 
+/** Whether this browser sends error reports, and the way to change that. */
+function ErrorReports() {
+  const [choice, setChoice] = useState<ReportChoice | null>(null);
+  useEffect(() => setChoice(reportChoice()), []);
+  if (choice === null) return null;
+  const options: [ReportChoice, string][] = [
+    ["ask", t("Jedes Mal fragen")],
+    ["always", t("Immer senden")],
+    ["never", t("Nie senden und nicht fragen")],
+  ];
+  return (
+    <fieldset className="legal-choice">
+      <legend>{t("Fehlerberichte aus diesem Browser")}</legend>
+      {options.map(([value, label]) => (
+        <label key={value}>
+          <input
+            type="radio"
+            name="error-reports"
+            checked={choice === value}
+            onChange={() => {
+              saveReportChoice(value);
+              setChoice(value);
+            }}
+          />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function PrivacyPage() {
   usePageLanguage();
   return (
@@ -136,7 +173,7 @@ function PrivacyPage() {
         <h2>{t("Konto und Cloud")}</h2>
         <p>{t("Ein Konto ist freiwillig. Zugriff auf ein Cloud-Projekt haben du und die Personen, die du einlädst. Wer die Datenbank betreibt, kann technisch darauf zugreifen; die Projekte sind nicht Ende-zu-Ende-verschlüsselt.")}</p>
         <p>{t("Wer an einem Projekt mitarbeitet, sieht die Namen und Beiträge der anderen und wer gerade daran arbeitet. Hat dich jemand eingeladen, stammt deine E-Mail-Adresse von dieser Person.")}</p>
-        <Recipients list={[CLOUD_RECIPIENT, INVITE_RECIPIENT]} />
+        <Recipients list={[CLOUD_RECIPIENT, INVITE_RECIPIENT, BOT_RECIPIENT]} />
       </section>
 
       <section>
@@ -156,6 +193,13 @@ function PrivacyPage() {
         <Recipients list={[HOSTING_RECIPIENT, ANALYTICS_RECIPIENT]} />
       </section>
 
+      <section id="fehlerberichte">
+        <h2>{t("Fehlerberichte")}</h2>
+        <p>{t("Tritt in der App ein Fehler auf, fragt sie, ob sie ihn melden darf. Ohne deine Einwilligung wird kein Bericht gesendet (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie hier jederzeit für die Zukunft ändern.")}</p>
+        <p>{t("Ein Bericht enthält die Art des Fehlers, die Stelle im Programm, die aufgerufene Seite und Name und Version deines Browsers und den Namen deines Betriebssystems. Er enthält weder die Fehlermeldung selbst, weil sie Text aus deiner Arbeit zitieren kann, noch Dateinamen, Konto oder E-Mail-Adresse. Er liegt in unserer Datenbank bei Supabase in Irland.")}</p>
+        <ErrorReports />
+      </section>
+
       <section>
         <h2>{t("Warum wir Daten verarbeiten dürfen")}</h2>
         <ul className="legal-list">
@@ -166,7 +210,9 @@ function PrivacyPage() {
           <li>
             <strong>{t("Zugriffsdaten, Protokolle und Besuchsstatistik:")}</strong>{" "}{t("unser Interesse, die App sicher und zuverlässig auszuliefern und zu verbessern (Art. 6 Abs. 1 lit. f DSGVO).")}</li>
           <li>
-            <strong>{t("Echtes PDF:")}</strong>{" "}{t("deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).")}</li>
+            <strong>{t("Schutz vor Bots:")}</strong>{" "}{t("unser Interesse, massenhaft angelegte Konten und Angriffe auf Passwörter abzuwehren (Art. 6 Abs. 1 lit. f DSGVO).")}</li>
+          <li>
+            <strong>{t("Echtes PDF und Fehlerberichte:")}</strong>{" "}{t("deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).")}</li>
         </ul>
         <p>{t("Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.")}</p>
       </section>
@@ -189,6 +235,8 @@ function PrivacyPage() {
             <strong>{t("Protokolle der Datenbank und der Anmeldung:")}</strong>{" "}{t("für uns einen Tag einsehbar.")}</li>
           <li>
             <strong>{t("Anzahl deiner kostenlosen KI-Anfragen:")}</strong>{" "}{t("je Tag, höchstens etwa 40 Tage nach dem Tag; mit dem Konto wird sie sofort gelöscht.")}</li>
+          <li>
+            <strong>{t("Fehlerberichte:")}</strong>{" "}{t("90 Tage. Ältere werden gelöscht, sobald ein neuer Bericht eintrifft.")}</li>
           <li>
             <strong>{t("Daten in deinem Browser:")}</strong>{" "}{t("bis du sie dort löschst.")}</li>
         </ul>

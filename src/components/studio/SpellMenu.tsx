@@ -1,4 +1,5 @@
 import { t, useLanguage } from "@/lib/i18n";
+import { useSettled } from "@/hooks/use-settled";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { ArrowDown, BookA, Check, ChevronDown, X } from "lucide-react";
@@ -39,11 +40,12 @@ export function useSpellCheck(
   const [count, setCount] = useState(0);
   const [failed, setFailed] = useState(false);
   const active = file.endsWith(".tex") && !readOnly;
-  const main = files[findMainFile(files)] ?? "";
-  const text = files[file] ?? "";
-  const spoken = useLanguage();
+  const name = findMainFile(files);
+  const main = useSettled(files[name] ?? "", 400, name);
   // The opening of a long file is enough to recognise its language.
-  const detected = useMemo(() => documentLanguage(main, text.slice(0, 20_000), spoken), [main, text, spoken]);
+  const text = (files[file] ?? "").slice(0, 20_000);
+  const spoken = useLanguage();
+  const detected = useMemo(() => documentLanguage(main, text, spoken), [main, text, spoken]);
   const language = choice === "auto" ? (detected === "other" ? null : detected) : choice === "off" ? null : choice;
 
   useEffect(() => {

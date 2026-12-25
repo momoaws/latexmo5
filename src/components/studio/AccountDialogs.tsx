@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { useBotCheck } from "./BotCheck";
 import { resizeAvatar } from "@/services/assets";
 import {
   addShare,
@@ -124,6 +125,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const bot = useBotCheck();
 
   const submit = async () => {
     setError("");
@@ -136,18 +138,23 @@ function AuthForm({ onDone }: { onDone: () => void }) {
       if (mode === "forgot") {
         const result = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: `${window.location.origin}/reset-password`,
+          ...bot.proof,
         });
         if (result.error) setError(authErrorMessage(result.error));
         else setResetSent(true);
       } else if (mode === "login") {
-        const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const result = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+          options: bot.proof,
+        });
         if (result.error) setError(authErrorMessage(result.error));
         else onDone();
       } else {
         const result = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: window.location.origin, ...bot.proof },
         });
         if (result.error) setError(authErrorMessage(result.error));
         else if (result.data.user?.identities?.length === 0)
@@ -159,6 +166,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
       setError(t("Keine Verbindung zum Server. Bitte Internetverbindung prüfen."));
     } finally {
       setLoading(false);
+      bot.renew();
     }
   };
 
@@ -249,9 +257,10 @@ function AuthForm({ onDone }: { onDone: () => void }) {
           {error}
         </p>
       )}
+      {bot.field}
       <button
         className="primary-button full-width"
-        disabled={loading || !email || (mode !== "forgot" && !password)}
+        disabled={loading || bot.waiting || !email || (mode !== "forgot" && !password)}
       >
         {loading ? <LoaderCircle size={14} className="animate-spin" /> : <LogIn size={14} />}
         {mode === "login" ? t("Anmelden") : mode === "signup" ? t("Konto erstellen") : t("Link zum Zurücksetzen senden")}
@@ -576,11 +585,12 @@ function DeleteAccountForm(p: {
   user: User;
   projects: CloudProjectMeta[];
   busy: boolean;
-  onDelete: (password: string, wipe: boolean) => Promise<void>;
+  onDelete: (password: string, wipe: boolean, proof: { captchaToken?: string }) => Promise<void>;
   onCancel: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [wipe, setWipe] = useState(false);
+  const bot = useBotCheck();
   const [error, setError] = useState("");
   const own = p.projects.filter((project) => project.user_id === p.user.id);
   return (
@@ -588,9 +598,10 @@ function DeleteAccountForm(p: {
       onSubmit={(e) => {
         e.preventDefault();
         setError("");
-        p.onDelete(password, wipe).catch((problem: unknown) =>
-          setError(readableError(problem, t("Das Konto konnte nicht gelöscht werden."))),
-        );
+        p.onDelete(password, wipe, bot.proof).catch((problem: unknown) => {
+          setError(readableError(problem, t("Das Konto konnte nicht gelöscht werden.")));
+          bot.renew();
+        });
       }}
     >
       <ul className="delete-facts">
@@ -624,7 +635,8 @@ function DeleteAccountForm(p: {
           {error}
         </p>
       )}
-      <button className="danger-button full-width" disabled={p.busy || !password}>
+      {bot.field}
+      <button className="danger-button full-width" disabled={p.busy || bot.waiting || !password}>
         {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}{t("Konto endgültig löschen")}</button>
       <button
         type="button"
@@ -653,7 +665,7 @@ export function AccountDialogs(p: {
   onOpenProject: (id: string) => void;
   onSaveProfile: (profile: Profile) => void;
   /** Rejects with a message to show when the account could not be deleted. */
-  onDeleteAccount: (password: string, wipe: boolean) => Promise<void>;
+  onDeleteAccount: (password: string, wipe: boolean, proof: { captchaToken?: string }) => Promise<void>;
 }) {
   // The offer appears by itself after sign-in and gives way to any dialog the user opens.
   const kind = p.dialog ?? (p.offer && p.user ? "offer" : null);

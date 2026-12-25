@@ -1,170 +1,182 @@
 import { language } from "@/lib/i18n";
+import type { ProjectData } from "./cloud";
 import type { ProposedDiff } from "./gemini";
 
+/** Looked up in Crossref; the sample must never show a source that does not exist. */
+const SAMPLE_BIB = `@article{knuth1984,
+  author = {Knuth, Donald E.},
+  title = {Literate Programming},
+  journal = {The Computer Journal},
+  year = {1984},
+  volume = {27},
+  number = {2},
+  pages = {97--111},
+  doi = {10.1093/comjnl/27.2.97}
+}
+`;
+
+/** The sample is a short tour of the studio: no invented study, authors or sources. */
 export const starterFiles: Record<string, string> = {
   "main.tex": String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[ngerman]{babel}
-\usepackage{amsmath,graphicx}
+\usepackage{amsmath,graphicx,booktabs}
 \usepackage{natbib}
 \usepackage[margin=2.5cm]{geometry}
 
-\title{KI-gestütztes Schreiben und die\ Produktivität von Studierenden}
-\author{Anna Weber \and Lukas Fischer}
-\date{20. Dezember 2026}
+\title{Ein kurzer Rundgang}
+\author{Dein Name}
+\date{\today}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Künstliche Intelligenz verändert das akademische Schreiben.
-Diese Arbeit untersucht, wie KI-gestützte Schreibwerkzeuge
- die Produktivität von Studierenden beeinflussen. Im Fokus
-stehen Schreibqualität, kognitive Entlastung und akademische
-Integrität. Unsere Ergebnisse zeigen: Der reflektierte Einsatz
-von KI kann Schreibprozesse unterstützen, ersetzt jedoch
-nicht das eigenständige wissenschaftliche Denken.
+Dieses Dokument zeigt an kleinen Beispielen, wie eine Arbeit
+in \LaTeX{} aufgebaut ist. Du kannst alles ändern und löschen.
 \end{abstract}
 
-\section{Einleitung}
-Wissenschaftliches Schreiben ist ein wesentlicher Bestandteil
-der universitären Ausbildung. Es verlangt nicht nur fachliche
-Kenntnisse, sondern auch die Fähigkeit, komplexe Gedanken
-klar und nachvollziehbar zu formulieren.
+\section{Text schreiben}
+Links steht der Quelltext, rechts die Vorschau. Wenn du links
+etwas änderst, siehst du es kurz darauf auf der rechten Seite.
 
-KI-gestützte Werkzeuge bieten neue Möglichkeiten: Sie helfen
-bei der Strukturierung von Argumenten, der sprachlichen
-Überarbeitung und dem Umgang mit Schreibblockaden.
-Dabei ist eine kritische Auseinandersetzung mit ihren Grenzen
-unerlässlich \cite{einstein1905}.
+Eine leere Zeile beginnt einen neuen Absatz. Wörter lassen sich
+\textbf{fett} oder \emph{kursiv} setzen, und jede Überschrift
+erscheint von selbst in der Gliederung.
 
-\input{chapters/methodik.tex}
+\input{chapters/formeln.tex}
 
-\section{Ergebnisse und Diskussion}
-Die Produktivität wird als Verhältnis zwischen der Qualität
-des Textes und der investierten Zeit operationalisiert:
-\begin{equation}
-P = \frac{Q_{\mathrm{Text}}}{t_{\mathrm{Schreiben}}}
-\end{equation}
-Die Ergebnisse deuten auf eine Verbesserung der Effizienz hin.
-Eine weiterführende Studie wird diskutiert
-\cite{fake_hallucination2026}.
+\section{Quellen angeben}
+Quellen stehen in der Datei \verb|references.bib|. Im Text
+nennst du nur ihren Schlüssel: Programme lassen sich als Texte
+verstehen, die für Menschen geschrieben sind \citep{knuth1984}.
+Das Literaturverzeichnis am Ende entsteht daraus von selbst.
 
-\section{Fazit}
-KI sollte als unterstützendes Werkzeug verstanden werden.
-Transparenz, Quellenprüfung und eigenständige Reflexion
-bleiben die Grundlage guter wissenschaftlicher Praxis.
+\section{Wie es weitergeht}
+Unter \emph{Meine Projekte} beginnst du dein eigenes Dokument, leer
+oder mit einer Vorlage für deine Arbeit.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
-\end{document}`,
-  "chapters/methodik.tex": String.raw`\section{Methodik}
-Für die Untersuchung wurde ein Mixed-Methods-Ansatz gewählt.
-Insgesamt 120 Studierende nahmen an einer kontrollierten
-Schreibaufgabe teil. Die Experimentalgruppe nutzte ein
-KI-gestütztes Werkzeug, die Kontrollgruppe schrieb ohne KI.
+\end{document}
+`,
+  "chapters/formeln.tex": String.raw`\section{Formeln und Tabellen}
+Lange Arbeiten verteilt man auf mehrere Dateien. Dieser
+Abschnitt steht in einer eigenen Datei im Ordner chapters.
 
-\subsection{Studiendesign}
-Die Teilnehmenden wurden zufällig den beiden Gruppen
-zugeteilt. Schreibzeit und Textqualität wurden unabhängig
-voneinander erhoben. Zwei Gutachter bewerteten die Texte
-anhand eines standardisierten Kriterienkatalogs.
+\subsection{Eine Formel}
+Gleichungen werden von selbst nummeriert. Der Mittelwert ist
+\begin{equation}
+\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
+\label{eq:mittelwert}
+\end{equation}
+und im Text verweist du mit einem Befehl auf
+Gleichung~\ref{eq:mittelwert}.
 
-\subsection{Auswertung}
-Die Auswertung kombiniert deskriptive Statistiken mit
-qualitativen Interviews zur wahrgenommenen Entlastung.`,
-  "references.bib": `@article{einstein1905,
-  author = {Einstein, Albert},
-  title = {Zur Elektrodynamik bewegter Körper},
-  journal = {Annalen der Physik},
-  year = {1905},
-  volume = {322},
-  pages = {891--921},
-  doi = {10.1002/andp.19053221004}
-}`,
+\subsection{Eine Tabelle}
+\begin{table}[h]
+\centering
+\caption{Häufige Befehle}
+\begin{tabular}{ll}
+\toprule
+Zweck & Befehl \\
+\midrule
+Überschrift & \verb|\section| \\
+Quelle & \verb|\citep| \\
+Verweis & \verb|\ref| \\
+\bottomrule
+\end{tabular}
+\end{table}
+`,
+  "references.bib": SAMPLE_BIB,
 };
-export const introductionOriginal =
-  "Wissenschaftliches Schreiben ist ein wesentlicher Bestandteil\nder universitären Ausbildung. Es verlangt nicht nur fachliche\nKenntnisse, sondern auch die Fähigkeit, komplexe Gedanken\nklar und nachvollziehbar zu formulieren.";
-export const introductionImproved =
-  "Wissenschaftliches Schreiben ist ein zentraler Bestandteil\nder universitären Ausbildung und ein Prozess der Wissensbildung.\nEs verbindet fachliche Expertise mit der Fähigkeit, komplexe\nGedanken präzise, strukturiert und nachvollziehbar zu formulieren.\nDiese Arbeit untersucht, inwiefern KI-gestützte Werkzeuge diesen\nProzess unterstützen und welche Grenzen dabei zu beachten sind.";
+const introductionOriginal =
+  "Links steht der Quelltext, rechts die Vorschau. Wenn du links\netwas änderst, siehst du es kurz darauf auf der rechten Seite.";
+const introductionImproved =
+  "Links steht der Quelltext, rechts die Vorschau. Jede Änderung\nauf der linken Seite erscheint kurz darauf rechts.";
 
 export const starterFilesEn: Record<string, string> = {
   "main.tex": String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{amsmath,graphicx}
+\usepackage[english]{babel}
+\usepackage{amsmath,graphicx,booktabs}
 \usepackage{natbib}
 \usepackage[margin=2.5cm]{geometry}
 
-\title{AI-Assisted Writing and\\ Student Productivity}
-\author{Anna Weber \and Lukas Fischer}
-\date{20 December 2026}
+\title{A Short Tour}
+\author{Your name}
+\date{\today}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Artificial intelligence is changing academic writing. This paper
-examines how AI-assisted writing tools affect the productivity
-of students. It focuses on writing quality, cognitive relief and
-academic integrity. Our results show that the considered use of
-AI can support the writing process, but does not replace
-independent scientific thinking.
+This document uses small examples to show how a paper is built
+in \LaTeX{}. You can change and delete everything in it.
 \end{abstract}
 
-\section{Introduction}
-Academic writing is an essential part of a university education.
-It calls for subject knowledge, and also for the ability to
-express complex ideas clearly and in a way others can follow.
+\section{Writing Text}
+The source is on the left, the preview on the right. When you
+change something on the left, you see it on the right shortly after.
 
-AI-assisted tools open up new options: they help with
-structuring arguments, revising language and getting past
-writer's block. A critical look at their limits remains
-indispensable \cite{einstein1905}.
+An empty line starts a new paragraph. Words can be set in
+\textbf{bold} or \emph{italics}, and every heading appears in
+the outline by itself.
 
-\input{chapters/methods.tex}
+\input{chapters/formulas.tex}
 
-\section{Results and Discussion}
-Productivity is defined as the ratio between the quality of
-the text and the time invested:
-\begin{equation}
-P = \frac{Q_{\mathrm{text}}}{t_{\mathrm{writing}}}
-\end{equation}
-The results point to an improvement in efficiency.
-A follow-up study is under discussion
-\cite{fake_hallucination2026}.
+\section{Citing Sources}
+Sources are kept in the file \verb|references.bib|. In the text
+you only give their key: programs can be seen as texts written
+for people to read \citep{knuth1984}. The bibliography at the end
+is made from these entries.
 
-\section{Conclusion}
-AI should be understood as a supporting tool. Transparency,
-checking sources and independent reflection remain the basis
-of good scientific practice.
+\section{What Comes Next}
+Under \emph{My projects} you start your own document, empty or with a
+template for your paper.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
-\end{document}`,
-  "chapters/methods.tex": String.raw`\section{Methods}
-The study used a mixed-methods approach. A total of 120 students
-took part in a controlled writing task. The experimental group
-used an AI-assisted tool, the control group wrote without AI.
+\end{document}
+`,
+  "chapters/formulas.tex": String.raw`\section{Formulas and Tables}
+Long papers are split into several files. This section is in a
+file of its own in the folder chapters.
 
-\subsection{Study Design}
-Participants were assigned to the two groups at random. Writing
-time and text quality were measured independently of each other.
-Two reviewers rated the texts against a standardised set of
-criteria.
+\subsection{A Formula}
+Equations are numbered by themselves. The mean is
+\begin{equation}
+\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
+\label{eq:mean}
+\end{equation}
+and one command in the text refers to
+Equation~\ref{eq:mean}.
 
-\subsection{Analysis}
-The analysis combines descriptive statistics with qualitative
-interviews on the relief participants perceived.`,
-  "references.bib": starterFiles["references.bib"] ?? "",
+\subsection{A Table}
+\begin{table}[h]
+\centering
+\caption{Common commands}
+\begin{tabular}{ll}
+\toprule
+Purpose & Command \\
+\midrule
+Heading & \verb|\section| \\
+Source & \verb|\citep| \\
+Reference & \verb|\ref| \\
+\bottomrule
+\end{tabular}
+\end{table}
+`,
+  "references.bib": SAMPLE_BIB,
 };
 const introductionOriginalEn =
-  "Academic writing is an essential part of a university education.\nIt calls for subject knowledge, and also for the ability to\nexpress complex ideas clearly and in a way others can follow.";
+  "The source is on the left, the preview on the right. When you\nchange something on the left, you see it on the right shortly after.";
 const introductionImprovedEn =
-  "Academic writing is a central part of a university education and\na way of building knowledge. It combines subject expertise with\nthe ability to express complex ideas precisely and in a clear\nstructure. This paper examines how far AI-assisted tools support\nthis process and which limits need to be kept in mind.";
+  "The source is on the left, the preview on the right. Every change\non the left shows up on the right a moment later.";
 
-/** The example a new project starts with, in the language of the interface. */
+/** The sample project, in the language of the interface. Opens only when somebody asks for it. */
 export const starterProject = (): Record<string, string> => ({
   ...(language() === "en" ? starterFilesEn : starterFiles),
 });
@@ -210,6 +222,18 @@ export function inInterfaceLanguage(files: Record<string, string>): Record<strin
   return same(blankProject(other)) ? blankProject() : null;
 }
 
+/**
+ * The empty frame a new browser starts with, before anything was chosen, written or named. It is
+ * not a project of the visitor yet: the list leaves it out and nothing keeps it.
+ */
+export const isBlankStart = (project: Pick<ProjectData, "title" | "files" | "messages">): boolean =>
+  /^(?:Neues Projekt|New project)$/.test(project.title) &&
+  !project.messages.length &&
+  Object.keys(project.files).length === 2 &&
+  (["de", "en"] as const).some((spoken) =>
+    Object.entries(blankProject(spoken)).every(([name, text]) => project.files[name] === text),
+  );
+
 /** Whether these files are still an example nobody has written in. */
 export const isStarter = (files: Record<string, string>): boolean =>
   [starterFiles, starterFilesEn].some((example) => {
@@ -225,20 +249,20 @@ export function exampleDiff(main: string): ProposedDiff | null {
   if (main.includes(introductionOriginal))
     return {
       file: "main.tex",
-      title: "Einleitung präzisieren",
+      title: "Ersten Absatz straffen",
       original: introductionOriginal,
       replacement: introductionImproved,
       reason:
-        "Ein konkreterer Einstieg verbindet den wissenschaftlichen Kontext mit deiner Forschungsfrage. Dies ist ein Beispielvorschlag, keine KI-generierte Antwort.",
+        "So sehen Vorschläge der KI aus: alt und neu im Vergleich, zum Übernehmen oder Verwerfen. Dieser hier ist ein festes Beispiel, keine Antwort einer KI.",
     };
   if (main.includes(introductionOriginalEn))
     return {
       file: "main.tex",
-      title: "Sharpen the introduction",
+      title: "Tighten the first paragraph",
       original: introductionOriginalEn,
       replacement: introductionImprovedEn,
       reason:
-        "A more specific opening ties the academic context to your research question. This is a sample suggestion, not an answer written by AI.",
+        "This is what suggestions from the AI look like: old and new side by side, to accept or discard. This one is a fixed sample, not an answer written by AI.",
     };
   return null;
 }
