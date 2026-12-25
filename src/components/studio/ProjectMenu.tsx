@@ -4,11 +4,13 @@ import {
   Archive,
   ArchiveRestore,
   Copy,
+  FilePlus2,
   Download,
   FileUp,
   FolderInput,
   FolderOpen,
   LayoutList,
+  LayoutTemplate,
   LogOut,
   MoreHorizontal,
   Pencil,
@@ -63,6 +65,10 @@ export type ProjectEntry = {
   /** Adds files from the computer; a project that is not open is opened first. */
   onLoadFiles: (files: File[]) => void;
   onDuplicate: () => void;
+  /** Keeps a copy as a template; the project itself stays as it is. */
+  onSaveTemplate: () => void;
+  /** Starts a new project with the contents of this template. */
+  onUseTemplate: () => void;
   onDownload: () => void;
   onDelete: () => void;
 };
@@ -99,6 +105,7 @@ export function ProjectMenu(p: {
   const renaming = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const tagInput = useRef<HTMLInputElement>(null);
+  const template = place === "template";
   const away = (to: "archive" | "trash") => {
     placeProject(project.shelfId, to);
     // Beside the open project's title only the list shows where it went.
@@ -107,7 +114,7 @@ export function ProjectMenu(p: {
       to === "trash"
         ? t("{0} liegt jetzt im Papierkorb", project.title)
         : t("{0} liegt jetzt im Archiv", project.title),
-      { action: { label: t("Rückgängig"), onClick: () => placeProject(project.shelfId, null) } },
+      { action: { label: t("Rückgängig"), onClick: () => placeProject(project.shelfId, place ?? null) } },
     );
   };
   return (
@@ -134,10 +141,16 @@ export function ProjectMenu(p: {
             p.onRename();
           }}
         >
+          {template && (
+            <DropdownMenuItem onSelect={project.onUseTemplate}>
+              <FilePlus2 />
+              {t("Neues Projekt daraus")}
+            </DropdownMenuItem>
+          )}
           {(p.offerOpen || !project.open) && (
             <DropdownMenuItem onSelect={project.onOpen}>
               <FolderOpen />
-              {t("Öffnen")}
+              {template ? t("Vorlage bearbeiten") : t("Öffnen")}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => (renaming.current = true)}>
@@ -152,6 +165,12 @@ export function ProjectMenu(p: {
             <Copy />
             {t("Duplizieren")}
           </DropdownMenuItem>
+          {!template && (
+            <DropdownMenuItem onSelect={project.onSaveTemplate}>
+              <LayoutTemplate />
+              {t("Als Vorlage speichern")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={project.onDownload}>
             <Download />
             {t("Als ZIP herunterladen")}
@@ -194,7 +213,7 @@ export function ProjectMenu(p: {
           {place ? (
             <DropdownMenuItem onSelect={() => placeProject(project.shelfId, null)}>
               <ArchiveRestore />
-              {t("Zurück in die Liste")}
+              {template ? t("Als Projekt führen") : t("Zurück in die Liste")}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onSelect={() => away("archive")}>

@@ -39,21 +39,39 @@ import { AccountDialogs, AccountMenu, OPEN_PROJECT, type AccountDialog } from ".
 import { useLocalProjects } from "./useLocalProjects";
 import { useCloud } from "./useCloud";
 import { useLibrarySync } from "./useLibrarySync";
-import { mainBib } from "@/services/bib-edit";
+import { bibFiles, mainBib } from "@/services/bib-edit";
 import { useTeamChat } from "./useTeamChat";
 import { TeamChat } from "./TeamChat";
 import { useCollab, type CollabSignal } from "./useCollab";
 import { useDraft, useLive } from "./useLive";
 import { ModeControl } from "./ModeControl";
+import { CommentTour } from "./CommentTour";
+import { useChangeLog } from "./useChangeLog";
 import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
 import type { RemoteMarks } from "./collab-editor";
-import { locateComment, moveFileComments, type Thread } from "@/services/comments";
+import {
+  ALL_OPEN,
+  filterThreads,
+  locateComment,
+  moveFileComments,
+  threads,
+  type CommentFilter,
+  type PlacedThread,
+  type Thread,
+} from "@/services/comments";
 import { commentRequest } from "@/services/comment-ai";
 import { BRIEF_ROOM, briefFor, withBrief, type Brief } from "@/services/prompt-brief";
-import { LOCAL, hunks as textHunks, normalizeText, type LiveDoc } from "@/services/live-doc";
+import { AcceptedFrom, hunks as textHunks, normalizeText, type LiveDoc } from "@/services/live-doc";
 import type { Json } from "@/integrations/supabase/types";
 import { saveLiveMarker } from "@/services/live-store";
-import { applySuggestion, placeSuggestions, type Suggestion } from "@/services/suggestions";
+import {
+  applySuggestion,
+  canMoveSuggestions,
+  movedAnchors,
+  moveFileSuggestions,
+  placeSuggestions,
+  type Suggestion,
+} from "@/services/suggestions";
 import { people, peerInitials, type Peer } from "@/services/presence";
 import { PdfConsentDialog } from "./PdfDialogs";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
@@ -64,17 +82,30 @@ import { changeSettings, useEditorSettings } from "./editor-settings";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { hasPdfConsent } from "@/services/pdf";
 import { loadCompileOptions, saveCompileOptions } from "@/services/compile-settings";
-import { moveProject } from "@/services/project-shelf";
+import {
+  forgetLink,
+  openLink,
+  pendingLink,
+  takeLink,
+  type LinkInfo,
+} from "@/services/project-links";
+import { moveProject, useShelf } from "@/services/project-shelf";
+import { leaveShelfSync, ShelfSync } from "@/services/shelf-sync";
 import { currentLine, typeset, useRealPdf } from "./useRealPdf";
+import { useFigures } from "./useFigures";
+import { RenameDialog } from "./RenameDialog";
+import { renameSymbol, symbolAt, type SymbolName } from "@/services/rename-symbol";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
+import { takeDeletion, takeSignInError } from "@/services/sign-in";
+import { useSecurityOptions } from "./SecurityPanel";
 import { useFreeAi } from "@/services/free-ai";
 import { useOnline } from "@/hooks/use-online";
 import { useSettled } from "@/hooks/use-settled";
 import { readableError } from "@/lib/readable-error";
 import { loadProject, type ProjectData } from "@/services/cloud";
-import { readLocalProject } from "@/services/local-projects";
+import { freeTitle, readLocalProject } from "@/services/local-projects";
 import { readProjectFiles } from "@/services/load-files";
 import {
   checkFileName,
@@ -85,14 +116,15 @@ import {
   usersOf,
   byFileName,
 } from "@/services/project-files";
-import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
-import { parseBib } from "@/services/bibliography";
+import { collectLabels, compileProject, isEnglish, parseOutline } from "@/services/compiler";
+import { parseBib, type BibEntry } from "@/services/bibliography";
 import {
   dataUrlToBlob,
   figureSnippet,
   imageSignature,
   isImageDataUrl,
   isImageFile,
+  isPrintOnlyFigure,
   splitFiles,
 } from "@/services/assets";
 import { blankProject, exampleDiff, inInterfaceLanguage, isBlankStart, starterProject } from "@/services/starter";
@@ -102,19 +134,21 @@ import {
   exactDiff,
   parseAssistant,
   revertDiff,
+  imagesOf,
   type Message,
   type ProposedDiff,
 } from "@/services/gemini";
-import { PROVIDERS, companyOf, type AiSource, askOnce, streamChat, streamWithContext } from "@/services/ai";
+import { PROVIDERS, companyOf, type AiSource, askOnce, streamChat, streamWithContext, tooLong } from "@/services/ai";
 import { buildContext, contextBudget } from "@/services/ai-context";
 import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
 import {
   IMAGE_TASKS,
-  chatImageName,
+  chatImageNames,
   imageNote,
   imageWish,
-  meansLastImage,
-  planWithImage,
+  joinImages,
+  meansLastImages,
+  planWithImages,
   type ChatImage,
   type ImageWish,
 } from "@/services/chat-image";
@@ -130,6 +164,19 @@ import {
 import { checkPdf, checkSummary, type CheckProgress } from "@/services/pdf-check";
 import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
+import { CompareDialog } from "./CompareDialog";
+import { DocumentCheck } from "./DocumentCheck";
+import { RelatedDialog } from "./RelatedDialog";
+import { SourcePdfs, SourceViewer } from "./SourcePdfs";
+import type { BibImport } from "./LibraryPanel";
+import {
+  linkSource,
+  moveSource,
+  pageCitation,
+  passageContext,
+  pickPassages,
+  readSources,
+} from "@/services/source-pdfs";
 import { GitDialog } from "./GitDialog";
 import { LOCAL_PROJECT, moveGitLink, loadGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
@@ -168,11 +215,13 @@ import {
   saveAiConfig,
   saveAiPrefs,
   saveLayout,
-  saveWorkspace,
   storeAssets,
+  storeWorkspace,
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
+/** What saving as a template adds to a title; a project started from it goes without. */
+const TEMPLATE_MARK = / \((?:Vorlage|template)\)(?: \d+)?$/;
 const SAMPLE_TITLE = "Beispielprojekt";
 /** Free plans allow only so much per minute; the request then goes out again by itself. */
 const tellWait = (seconds: number, busy = false) => {
@@ -204,8 +253,8 @@ type Proposal = {
   content: string;
 };
 
-/** The image that went along with a message, under the name it has or gets in the project. */
-type SentImage = { name: string; file: string; wish: ImageWish };
+/** The images that went along with a message, under the names they have or get in the project. */
+type SentImages = { images: Array<{ name: string; file: string }>; wish: ImageWish };
 
 export default function Workspace() {
   const theme = useTheme();
@@ -265,6 +314,8 @@ export default function Workspace() {
   const editorSettings = useEditorSettings();
   const [chatOpen, setChatOpen] = useState(true);
   const [dialog, setDialog] = useState<string | null>(null);
+  /** The label or key at the cursor when the dialog for renaming was opened. */
+  const [renaming, setRenaming] = useState<SymbolName | null>(null);
   // Images reach the preview as short blob URLs, so recompiling never copies megabytes of image data.
   const assetUrls = useRef(new Map<string, { data: string; url: string }>());
   const imageUrl = useCallback((name: string, data: string | undefined) => {
@@ -280,10 +331,14 @@ export default function Workspace() {
       return undefined;
     }
   }, []);
+  const { figure, version: figures } = useFigures();
   const build = useCallback(
     (source: Record<string, string>) =>
-      compileProject(source, { assetUrl: (name) => imageUrl(name, source[name]) }),
-    [imageUrl],
+      compileProject(source, {
+        assetUrl: (name) => imageUrl(name, source[name]),
+        figure: (name, page) => figure(name, source[name], page),
+      }),
+    [imageUrl, figure],
   );
   const [compiled, setCompiled] = useState(() => build(files));
   const [previewFocus, setPreviewFocus] = useState<(SourceLocation & { nonce: number }) | null>(
@@ -312,7 +367,8 @@ export default function Workspace() {
   /** Counts opened projects, so a late result never lands in another one. */
   const opened = useRef(0);
   const [ai, setAi] = useState(loadAiConfig);
-  const { user, ready: authReady } = useAuth();
+  const { user, ready: authReady, locked: codeMissing } = useAuth();
+  const security = useSecurityOptions(user);
   const free = useFreeAi(user?.id ?? null);
   const apiKey = ai.keys[ai.provider] ?? "";
   const model = ai.models[ai.provider] ?? "";
@@ -329,6 +385,8 @@ export default function Workspace() {
   const importInput = useRef<HTMLInputElement>(null);
   const pendingJump = useRef<SourceLocation | null>(null);
   const storageOk = useRef({ text: true, images: true });
+  /** False while the browser refuses to keep the project; the header then says so. */
+  const [stored, setStored] = useState(true);
   const filesRef = useRef(files);
   filesRef.current = files;
 
@@ -350,6 +408,16 @@ export default function Workspace() {
     return () => link.remove();
   }, [provider, apiKey]);
 
+  // A share link is taken out of the address at once and waits until somebody is signed in.
+  const [linksArrived, setLinksArrived] = useState(0);
+  useEffect(() => {
+    const look = () => {
+      if (takeLink()) setLinksArrived((count) => count + 1);
+    };
+    look();
+    window.addEventListener("hashchange", look);
+    return () => window.removeEventListener("hashchange", look);
+  }, []);
   // An invitation link opens the sign-in for guests; signed-in people see it in the project list.
   const invited = useRef(new URLSearchParams(window.location.search).has("einladung"));
 
@@ -357,10 +425,12 @@ export default function Workspace() {
   // of a streaming answer: that would rewrite the whole project many times per second)
   useEffect(() => {
     if (busy) return;
-    const ok = saveWorkspace({ files, active, title, messages, mode, localId });
-    if (!ok && storageOk.current.text)
-      toast.warning(t("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren."));
-    storageOk.current.text = ok;
+    void storeWorkspace({ files, active, title, messages, mode, localId }).then((ok) => {
+      if (!ok && storageOk.current.text)
+        toast.warning(t("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren."));
+      storageOk.current.text = ok;
+      setStored(storageOk.current.images && ok);
+    });
   }, [files, active, title, messages, mode, localId, busy]);
 
   // Persist uploaded images separately, only when one is added, replaced or removed
@@ -373,6 +443,7 @@ export default function Workspace() {
           t("Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren."),
         );
       storageOk.current.images = ok;
+      setStored(storageOk.current.text && ok);
     });
   }, [images, restoring]);
 
@@ -515,6 +586,43 @@ export default function Workspace() {
     setLocalId(null);
     void forget(adopted).catch(() => undefined);
   }, [adopted, forget, cloudId]);
+  // Tags, archive and trash of the cloud projects are the same on every device.
+  const shelfSync = useRef<ShelfSync | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!authReady) return;
+    if (!userId) {
+      leaveShelfSync();
+      return;
+    }
+    const sync = new ShelfSync(userId);
+    shelfSync.current = sync;
+    return () => {
+      sync.stop();
+      shelfSync.current = null;
+    };
+  }, [authReady, userId]);
+  const cloudIds = cloud.projects.map((project) => project.id).sort().join(" ");
+  useEffect(() => {
+    if (!userId || !cloudIds) return;
+    const look = () => {
+      if (document.visibilityState === "visible") void shelfSync.current?.sync(cloudIds.split(" "));
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [userId, cloudIds, home]);
+  const refreshProjects = cloud.refresh;
+  // The list of projects shows what others shared or handed over meanwhile.
+  useEffect(() => {
+    if (!home) return;
+    const look = () => {
+      if (document.visibilityState === "visible") void refreshProjects();
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [home, refreshProjects]);
   /** Nothing was started here yet: the first page offers ways to begin instead of a list. */
   const blankStart = !cloudId && !localId && isBlankStart(projectData) && !loadCloudLink();
   // Whoever arrives at the editor without a project (an old bookmark) chooses one first.
@@ -585,6 +693,11 @@ export default function Workspace() {
   const [handingIn, setHandingIn] = useState(false);
   const suggesting =
     live.state === "live" && (live.role === "commenter" || (live.canEdit && suggestMode));
+  const noteOwnChanges = useChangeLog({
+    doc: live.doc,
+    projectId: cloud.projectId,
+    canEdit: live.canEdit,
+  });
   const draft = useDraft({
     doc: live.doc,
     enabled: suggesting,
@@ -639,6 +752,9 @@ export default function Workspace() {
   chatSignal.current = teamChat.signal;
   const here = useMemo(() => people(collab.peers), [collab.peers]);
   const [collabView, setCollabView] = useState<CollabView>(null);
+  const [commentFilter, setCommentFilter] = useState<CommentFilter>(ALL_OPEN);
+  /** The comment shown while walking through them. */
+  const [tour, setTour] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
   const openComments = collab.comments.filter((item) => !item.parent_id && !item.resolved_at);
   const activeText = shown[active] ?? "";
@@ -682,6 +798,61 @@ export default function Workspace() {
     window.history.replaceState(null, "", window.location.pathname);
     if (!user) setAccountDialog("auth");
   }, [authReady, user]);
+  // Back from a provider: without success the address says why, and a deletion goes on.
+  useEffect(() => {
+    const problem = takeSignInError();
+    if (problem) toast.error(problem);
+  }, []);
+  useEffect(() => {
+    if (user && takeDeletion(user.id)) setAccountDialog("delete");
+  }, [user]);
+
+  const [joining, setJoining] = useState<{ token: string; info: LinkInfo } | null>(null);
+  const joinRef = useRef<(token: string, info: LinkInfo) => void>(() => undefined);
+  joinRef.current = (token, info) => {
+    void (async () => {
+      try {
+        if (!(await openLink(token, true))) throw new Error(t("Dieser Link gilt nicht mehr."));
+        forgetLink();
+        await cloud.refresh();
+        if (info.projectId === cloud.projectId) {
+          setAccountDialog(null);
+          showEditor();
+        } else openCloud(info.projectId);
+      } catch (error) {
+        toast.error(readableError(error, t("Beitreten fehlgeschlagen.")));
+      }
+    })();
+  };
+  useEffect(() => {
+    if (!authReady) return;
+    const token = pendingLink();
+    if (!token) return;
+    if (!user) {
+      if (linksArrived) setAccountDialog("auth");
+      return;
+    }
+    if (!cloud.started) return;
+    let cancelled = false;
+    openLink(token, false)
+      .then((info) => {
+        if (cancelled) return;
+        if (!info) {
+          forgetLink();
+          toast.error(t("Dieser Link gilt nicht mehr. Bitte frag die Person, die ihn geschickt hat."));
+        } else if (info.member) joinRef.current(token, info);
+        else {
+          setJoining({ token, info });
+          setAccountDialog("join");
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) toast.error(readableError(error, t("Der Link konnte nicht geöffnet werden.")));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, cloud.started, linksArrived]);
 
   // Problems and placeholders in the preview are written in the language of the interface.
   useEffect(() => {
@@ -708,7 +879,8 @@ export default function Workspace() {
       setDirty(false);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [shown, build]);
+    // `figures`: a PDF figure the draft asked for has been drawn.
+  }, [shown, build, figures]);
 
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -963,38 +1135,68 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, settled]);
 
+  const rename = (from: string, typed: string): boolean => {
+    try {
+      const before = normalizeText(working()[from] ?? "");
+      const placed = suggestions.filter((item) => item.file === from);
+      const { files: next, name, changed } = renameFile(working(), from, typed);
+      if (name === from) return true;
+      if (!updateFiles(moveSource(next, from, name))) return false;
+      if (active === from) setActive(name);
+      const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
+      setContext(renamed);
+      setPinned(renamed);
+      setMessages((all) => renameInMessages(all, from, name));
+      const projectId = cloud.projectId;
+      if (projectId && collab.comments.some((item) => item.file === from))
+        void moveFileComments(projectId, from, name).catch((error) =>
+          toast.error(readableError(error, t("Die Kommentare blieben beim alten Dateinamen."))),
+        );
+      if (projectId && placed.length && live.doc) {
+        const anchors = movedAnchors(live.doc, name, before, placed);
+        const move = () =>
+          // The others need the renamed file first, or the new places mean nothing to them.
+          void live
+            .flush()
+            .then(() => moveFileSuggestions(projectId, from, name, anchors))
+            .catch(() =>
+              toast.error(t("Die Vorschläge blieben beim alten Dateinamen."), {
+                duration: 30_000,
+                action: { label: t("Erneut versuchen"), onClick: move },
+              }),
+            );
+        move();
+      }
+      toast.success(
+        changed === 0
+          ? t("{0} heißt jetzt {1}", from, name)
+          : changed === 1
+            ? t("{0} heißt jetzt {1}. Ein Verweis wurde angepasst.", from, name)
+            : t("{0} heißt jetzt {1}. {2} Verweise wurden angepasst.", from, name, changed),
+      );
+      return true;
+    } catch (error) {
+      toast.error(readableError(error, t("Umbenennen fehlgeschlagen.")));
+      return false;
+    }
+  };
+  const renameRef = useRef(rename);
+  renameRef.current = rename;
+
   /** What can be done with one file of the open project. */
   const fileActions: FileActions = {
     rename: (from, typed) => {
-      if (collab.suggestions.some((item) => item.file === from)) {
-        toast.info(t("Zu {0} gibt es offene Vorschläge. Bitte zuerst darüber entscheiden.", from));
-        return false;
-      }
-      try {
-        const { files: next, name, changed } = renameFile(working(), from, typed);
-        if (name === from) return true;
-        if (!updateFiles(next)) return false;
-        if (active === from) setActive(name);
-        const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
-        setContext(renamed);
-        setPinned(renamed);
-        setMessages((all) => renameInMessages(all, from, name));
-        if (cloud.projectId && collab.comments.some((item) => item.file === from))
-          void moveFileComments(cloud.projectId, from, name).catch((error) =>
-            toast.error(readableError(error, t("Die Kommentare blieben beim alten Dateinamen."))),
-          );
-        toast.success(
-          changed === 0
-            ? t("{0} heißt jetzt {1}", from, name)
-            : changed === 1
-              ? t("{0} heißt jetzt {1}. Ein Verweis wurde angepasst.", from, name)
-              : t("{0} heißt jetzt {1}. {2} Verweise wurden angepasst.", from, name, changed),
-        );
-        return true;
-      } catch (error) {
-        toast.error(readableError(error, t("Umbenennen fehlgeschlagen.")));
-        return false;
-      }
+      const projectId = cloud.projectId;
+      if (!projectId || !collab.suggestions.some((item) => item.file === from))
+        return rename(from, typed);
+      // Asked first, because a renamed file could not take its suggestions along afterwards.
+      void canMoveSuggestions(projectId)
+        .then((can) => {
+          if (can) renameRef.current(from, typed);
+          else toast.info(t("Zu {0} gibt es offene Vorschläge. Bitte zuerst darüber entscheiden.", from));
+        })
+        .catch((error: unknown) => toast.error(readableError(error, t("Umbenennen fehlgeschlagen."))));
+      return true;
     },
     duplicate: (from) => {
       const { files: next, name } = duplicateFile(working(), from);
@@ -1078,19 +1280,19 @@ export default function Workspace() {
    * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
    * and looks up every source the answer brings in. Returns what the edits make of the project, or null without any.
    */
-  const finish = (history: Message[], content: string, image: SentImage | null = null): Proposal | null => {
+  const finish = (history: Message[], content: string, sent: SentImages | null = null): Proposal | null => {
     const { diffs, sources, text } = parseAssistant(content);
     const now = working();
     const target = active.endsWith(".tex") ? active : findMainFile(now);
-    const plain = image ? null : planChanges(now, diffs);
-    const plan = image
-      ? planWithImage(now, diffs, { ...image, target })
+    const plain = sent ? null : planChanges(now, diffs);
+    const plan = sent
+      ? planWithImages(now, diffs, { ...sent, target })
       : {
           before: now,
           files: plain?.files ?? now,
           hunks: plain?.hunks ?? [],
           failed: (plain?.failed ?? []).map((diff) => diffs.indexOf(diff)),
-          used: false,
+          used: [],
         };
     const { before } = plan;
     const answer: Message = {
@@ -1101,9 +1303,14 @@ export default function Workspace() {
     };
     setMessages([...history, answer]);
     const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
-    // The change waits in the chat, but the image has to be there once it is accepted.
-    if (image && plan.used && !placed && prefs.reviewFirst && now[image.name] === undefined && updateFiles(before))
-      toast.success(t("{0} liegt jetzt bei deinen Dateien", image.name));
+    // The change waits in the chat, but its images have to be there once it is accepted.
+    const missing = plan.used.filter((name) => now[name] === undefined);
+    if (missing.length && !placed && prefs.reviewFirst && updateFiles(before))
+      toast.success(
+        missing.length === 1
+          ? t("{0} liegt jetzt bei deinen Dateien", missing[0])
+          : t("{0} Bilder liegen jetzt bei deinen Dateien", missing.length),
+      );
     const done = placed ? showChange(plan.hunks) : "";
     if (plan.failed.length)
       toast.warning(
@@ -1266,7 +1473,7 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  const lastImage = useRef<{ image: ChatImage; name: string; project: number } | null>(null);
+  const lastImages = useRef<{ images: ChatImage[]; names: string[]; project: number } | null>(null);
 
   /**
    * Asks the AI; `extra` files join the chosen context. Returns what the answer changes. `typed`
@@ -1274,7 +1481,7 @@ export default function Workspace() {
    */
   const send = async (
     text: string,
-    attached: ChatImage | null,
+    attached: ChatImage[],
     extra: string[] = [],
     typed = false,
   ): Promise<Proposal | null> => {
@@ -1284,22 +1491,27 @@ export default function Workspace() {
       return null;
     }
     // "Füge es ein" right after a question about an image means that image.
-    const last = lastImage.current;
-    const image =
-      attached ??
-      (last && last.project === opened.current && messages.filter((m) => m.role === "user").at(-1)?.image === last.name && meansLastImage(text)
-        ? last.image
-        : null);
-    const sent: SentImage | null = image && {
-      name: chatImageName(image, working()),
-      file: image.file,
-      wish: imageWish(text),
-    };
-    lastImage.current = image && sent && { image, name: sent.name, project: opened.current };
-    const history: Message[] = [
-      ...messages,
-      { role: "user", content: text, ...(sent ? { image: sent.name } : {}) },
-    ];
+    const last = lastImages.current;
+    const asked = messages.filter((m) => m.role === "user").at(-1);
+    const images = attached.length
+      ? attached
+      : last &&
+          last.project === opened.current &&
+          asked &&
+          imagesOf(asked).join("\n") === last.names.join("\n") &&
+          meansLastImages(text)
+        ? last.images
+        : [];
+    const names = chatImageNames(images, working());
+    const sent: SentImages | null = images.length
+      ? {
+          images: images.map((image, index) => ({ name: names[index] ?? image.name, file: image.file })),
+          wish: imageWish(text),
+        }
+      : null;
+    lastImages.current = sent && { images, names, project: opened.current };
+    const own: Message = { role: "user", content: text, ...(sent ? { images: names } : {}) };
+    let history: Message[] = [...messages, own];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
     setMessages(next);
     setBusy(true);
@@ -1315,16 +1527,16 @@ export default function Workspace() {
       setMessages([...history, { role: "assistant", content: latest }]);
     };
     // Only the model sees the brief and the note on the image; the chat keeps the visitor's words.
-    const told = (seen = true): Message[] => {
+    const told = (seen = true, more = ""): Message[] => {
       const words = typed ? withBrief(text, briefOf(text, sent !== null)) : text;
-      const note = sent ? imageNote(sent.name, sent.wish, seen) : "";
-      return [...messages, { role: "user", content: words + note }];
+      const note = sent ? imageNote(names, sent.wish, seen) : "";
+      return [...messages, { role: "user", content: words + note + more }];
     };
     try {
       const request = {
         mode,
         messages: told(),
-        image: image?.input ?? null,
+        images: images.map((image) => image.input),
         signal: controller.signal,
         onWait: tellWait,
         onToken: (content: string) => {
@@ -1332,15 +1544,57 @@ export default function Workspace() {
           if (!frame) frame = window.requestAnimationFrame(show);
         },
       };
-      const asked = history.filter((m) => m.role === "user").slice(-2);
-      const question = asked.map((m) => m.content).join("\n");
-      const context = (budget: number) => contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra);
-      await streamWithContext({ ...request, provider, apiKey, model }, context).catch((error: unknown) => {
+      const questions = history.filter((m) => m.role === "user").slice(-2);
+      const question = questions.map((m) => m.content).join("\n");
+      // Only what the visitor asks looks into the papers, and only where the app picks the context.
+      const papers =
+        typed && prefs.autoContext && prefs.sourcePdfs ? await readSources(working()) : [];
+      if (controller.signal.aborted) throw new DOMException("", "AbortError");
+      const context = (budget: number) => {
+        const passages = papers.length ? pickPassages(papers, question, budget / 4) : [];
+        const quoted = passageContext(passages);
+        if (papers.length) {
+          const pages = new Map(
+            passages.map((item) => [`${item.name} ${item.page}`, { file: item.name, page: item.page }]),
+          );
+          history = [
+            ...messages,
+            { ...own, ...(pages.size ? { passages: [...pages.values()] } : {}) },
+          ];
+        }
+        const found = contextFor(
+          question,
+          (typed ? budget - BRIEF_ROOM : budget) - quoted.length,
+          extra,
+        );
+        return quoted ? { ...found, text: `${found.text}\n\n${quoted}` } : found;
+      };
+      const ask = async () => {
+        try {
+          return await streamWithContext({ ...request, provider, apiKey, model }, context);
+        } catch (error) {
+          // Free plans count every image against a small limit; side by side they count as one.
+          if (images.length < 2 || !tooLong(error)) throw error;
+          const joined = await joinImages(request.images);
+          return streamWithContext(
+            {
+              ...request,
+              images: [joined],
+              messages: told(true, "\n\nDie Bilder liegen nebeneinander in einem, Bild 1 links."),
+              provider,
+              apiKey,
+              model,
+            },
+            context,
+          );
+        }
+      };
+      await ask().catch((error: unknown) => {
         // A model without eyes can still put the image where the text speaks of it.
         const blind = error instanceof AiError && [400, 404, 415, 422].includes(error.status);
         if (!sent || sent.wish !== "insert" || !blind) throw error;
         return streamWithContext(
-          { ...request, image: null, messages: told(false), provider, apiKey, model },
+          { ...request, images: [], messages: told(false), provider, apiKey, model },
           context,
         );
       });
@@ -1400,7 +1654,7 @@ export default function Workspace() {
               model,
               mode: "LaTeX / TikZ",
               messages: [{ role: "user", content: prompt }],
-              image: null,
+              images: [],
               signal,
               onWait: tellWait,
               onToken: (text) => {
@@ -1469,7 +1723,7 @@ export default function Workspace() {
     });
     const proposal = await send(
       repairPrompt(placed, now),
-      null,
+      [],
       placed.map((problem) => problem.file),
     );
     if (!checkAnswer(proposal) && proposal?.placed) compilePdf();
@@ -1571,10 +1825,30 @@ export default function Workspace() {
     if (updateFiles(next)) toast.success(t("Quelle {0} eingefügt", key));
   };
 
+  // Two states side by side, the document check, works around a source and an opened paper.
+  const [compare, setCompare] = useState<{ version: string | null } | null>(null);
+  const [checks, setChecks] = useState(false);
+  const [related, setRelated] = useState<BibEntry | null>(null);
+  const [paper, setPaper] = useState<{ name: string; page: number } | null>(null);
+  const knownEntries = useMemo(
+    () => (related ? bibFiles(shown).flatMap((name) => parseBib(shown[name] ?? "")) : []),
+    [related, shown],
+  );
+
   const tool = (value: string) => {
     if (value === "import") importInput.current?.click();
+    else if (value === "compare") setCompare({ version: null });
+    else if (value === "check") setChecks(true);
     else if (value === "comments" || value === "versions") setCollabView(value);
-    else setDialog(value);
+    else if (value === "rename") {
+      const view = editor.current;
+      setRenaming(
+        view && editorVisible
+          ? symbolAt(active, view.state.doc.toString(), view.state.selection.main.head)
+          : null,
+      );
+      setDialog(value);
+    } else setDialog(value);
   };
 
   // The notification with "Rückgängig" outlives this render.
@@ -1588,13 +1862,14 @@ export default function Workspace() {
     paused: locked || suggesting || !canEditProject,
   });
 
-  const importBib = (bibtex: string) => {
+  const importBib = (bibtex: string): BibImport => {
     const current = working();
     const name = mainBib(current);
     const merged = mergeBib(current[name] ?? "", bibtex);
-    if (merged.added && !updateFiles({ ...current, [name]: merged.text }))
-      return { added: 0, skipped: merged.skipped };
-    return { added: merged.added, skipped: merged.skipped };
+    const { added, skipped, completed, renamed } = merged;
+    if ((added || completed) && !updateFiles({ ...current, [name]: merged.text }))
+      return { added: 0, skipped, completed: 0, renamed: [] };
+    return { added, skipped, completed, renamed };
   };
 
   /** Repairs from the bibliography check, with a way back as long as those files stay untouched. */
@@ -1630,7 +1905,7 @@ export default function Workspace() {
       await streamChat({
         ...request,
         mode,
-        image: null,
+        images: [],
         signal: new AbortController().signal,
         onWait: tellWait,
         onToken: (text) => {
@@ -1682,7 +1957,7 @@ export default function Workspace() {
     // Decide first, so two people accepting at once do not put the text in twice.
     const first = await collab.decide(item.id, accept ? "accepted" : "rejected");
     if (first === false) toast.info(t("Darüber hat schon jemand anderes entschieden."));
-    else if (first && accept && !applySuggestion(doc, item, LOCAL))
+    else if (first && accept && !applySuggestion(doc, item, new AcceptedFrom(item.author_name)))
       toast.error(t("Die Stelle wurde gerade geändert. Vorgeschlagen war: {0}", item.replacement), {
         duration: 20_000,
       });
@@ -1706,6 +1981,44 @@ export default function Workspace() {
     () => (editorDoc ? crypto.randomUUID() : "local"),
     [editorDoc],
   );
+  const visitComment = (item: PlacedThread) => {
+    setCollabView(null);
+    setCommentDraft(null);
+    setTour(item.thread.id);
+    jumpTo({ file: item.thread.file, line: item.line });
+  };
+  const visitThread = (thread: Thread) =>
+    visitComment({ thread, line: locateComment(shown[thread.file] ?? "", thread.line, thread.quote) });
+  const walkComments = () => {
+    const first = filterThreads(threads(collab.comments), ALL_OPEN, user?.id ?? "", shown)[0];
+    setCommentFilter(ALL_OPEN);
+    if (first) visitComment(first);
+    else toast.info(t("Es gibt keine offenen Kommentare."));
+  };
+
+  /** For everything that reads the whole project: the files after a pause in typing. */
+  const settledFiles = useSettled(shown, 600, String(opened.current));
+  const tourItems = useMemo(
+    () =>
+      tour
+        ? filterThreads(threads(collab.comments), commentFilter, user?.id ?? "", settledFiles)
+        : [],
+    [tour, collab.comments, commentFilter, user?.id, settledFiles],
+  );
+
+  const tourBar = tour && tourItems.length > 0 && (
+    <CommentTour
+      items={tourItems}
+      current={tour}
+      canResolve={({ thread }) =>
+        live.canEdit || (live.role === "commenter" && thread.author_id === user?.id)
+      }
+      onGo={visitComment}
+      onResolve={(id) => collab.resolve(id, true)}
+      onList={() => setCollabView("comments")}
+      onClose={() => setTour(null)}
+    />
+  );
   const editorPane = (
     <EditorPane
       key={`${active}:${editorKey}`}
@@ -1720,6 +2033,7 @@ export default function Workspace() {
           : undefined
       }
       readOnly={locked}
+      below={tourBar}
       modeControl={
         cloud.projectId ? (
           <ModeControl
@@ -1784,14 +2098,16 @@ export default function Workspace() {
       onCite={citeSource}
       onPatch={patchFile}
       onFile={onFile}
-      imageUrl={(name) => imageUrl(name, shown[name])}
+      imageUrl={(name) =>
+        isPrintOnlyFigure(name) ? figure(name, shown[name])?.url : imageUrl(name, shown[name])
+      }
+      figures={figures}
       onInsertImage={(name) => insertImage(name)}
       onInsertFiles={(list) => void insertFiles(list)}
     />
   );
 
   // Shown under the chat: what a question asked right now would send along.
-  const settledFiles = useSettled(shown, 600, String(opened.current));
   const autoContext = useMemo(
     () =>
       prefs.autoContext
@@ -1826,7 +2142,7 @@ export default function Workspace() {
       mode={mode}
       onMode={setMode}
       busy={busy}
-      onSend={(text, image) => void send(text, image, [], true).then(checkAnswer)}
+      onSend={(text, images) => void send(text, images, [], true).then(checkAnswer)}
       onBrief={briefOf}
       pdfCheck={prefs.pdfCheck}
       onPdfCheck={(on) => setPrefs({ ...prefs, pdfCheck: on })}
@@ -1849,6 +2165,7 @@ export default function Workspace() {
         if (setHunks(list, applied) && applied) showChange(list);
       }}
       onJump={(file, line) => jumpTo({ file, line })}
+      onSource={(name, page) => setPaper({ name, page })}
       checking={checking}
       onAddSource={(check: CiteCheck) => {
         if (!check.record) return;
@@ -2000,6 +2317,28 @@ export default function Workspace() {
       .then(action)
       .catch((error) => toast.error(readableError(error, t("Projekt konnte nicht gelesen werden."))));
   };
+  /** A template carries no chat; its name says what it is until the person changes it. */
+  const saveTemplate = (id: string, save: (project: ProjectData) => Promise<boolean>) =>
+    withProject(id, async (project) => {
+      const taken = [...cloud.projects, ...local.projects].map((item) => item.title);
+      const name = freeTitle(t("{0} (Vorlage)", project.title.replace(TEMPLATE_MARK, "")), taken);
+      if (!(await save({ ...project, title: name, messages: [] }))) return;
+      toast.success(t("„{0}“ liegt jetzt bei deinen Vorlagen", name));
+    });
+  const startFromTemplate = (id: string) =>
+    withProject(id, async (project) => {
+      const taken = [title, ...[...cloud.projects, ...local.projects].map((item) => item.title)];
+      if (!(await local.release())) return;
+      applyProject({
+        ...project,
+        title: freeTitle(project.title.replace(TEMPLATE_MARK, ""), taken),
+        messages: [],
+      });
+      setDialog(null);
+      showEditor();
+      toast.success(t("Vorlage „{0}“ geöffnet", project.title));
+      if (user) void cloud.saveCurrentSoon();
+    });
   const renameCloud = (id: string, next: string) => {
     if (id === cloud.projectId && canEditProject) setTitle(next.trim() || t(DEFAULT_TITLE));
     void cloud.rename(id, next);
@@ -2045,6 +2384,8 @@ export default function Workspace() {
     onRename: (next) => void local.rename(id, next),
     onLoadFiles: (list) => loadInto(id, own.open === true, list),
     onDuplicate: () => withProject(id, local.copy),
+    onSaveTemplate: () => saveTemplate(id, local.saveTemplate),
+    onUseTemplate: () => startFromTemplate(id),
     onDownload: () =>
       withProject(id, async (project) =>
         deliverFile(
@@ -2083,6 +2424,7 @@ export default function Workspace() {
           onOpen: open ? showEditor : () => openCloud(project.id),
           onRename: (next) => renameCloud(project.id, next),
           onDuplicate: () => withProject(project.id, cloud.copy),
+          onSaveTemplate: () => saveTemplate(project.id, cloud.saveTemplate),
           onDelete: () => void deleteCloud(project.id),
         });
       }),
@@ -2092,6 +2434,10 @@ export default function Workspace() {
   ].sort(
     (a, b) =>
       Number(b.open) - Number(a.open) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
+  );
+  const shelf = useShelf();
+  const ownTemplates = projectEntries.filter(
+    (project) => shelf.projects[project.shelfId]?.place === "template",
   );
   const projectsBusy = cloud.busy || local.busy || restoring || starting;
 
@@ -2121,6 +2467,26 @@ export default function Workspace() {
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
+      onRelated={setRelated}
+      sources={
+        <SourcePdfs
+          files={settledFiles}
+          onUpload={(list, folder) => void loadFiles(list, folder)}
+          onMove={(from, to) => fileActions.rename(from, to)}
+          onOpen={(name, page) => setPaper({ name, page })}
+          onCite={(key, page) => {
+            const current = working();
+            insertLatex(
+              pageCitation(key, page, isEnglish(current[findMainFile(current)] ?? "")),
+              t("Zitat mit Seite {0} eingefügt", page),
+            );
+          }}
+          onLink={(name, key) => updateFiles(linkSource(working(), name, key))}
+          onAddSource={citeSource}
+          forAi={prefs.sourcePdfs}
+          onForAi={(on) => setPrefs({ ...prefs, sourcePdfs: on })}
+        />
+      }
       onUpload={(list, folder) => void loadFiles(list, folder)}
       onInsertImage={(name) => insertImage(name)}
       fileActions={fileActions}
@@ -2191,16 +2557,23 @@ export default function Workspace() {
     { group: t("Projekt"), label: t("Beispielprojekt öffnen"), run: openSample },
     { group: t("Projekt"), label: t("Teilen"), run: () => setAccountDialog("share") },
     { group: t("Projekt"), label: t("Meine Projekte"), run: showHome },
+    ...(security
+      ? [{ group: t("Konto"), label: t("Anmeldung und Sicherheit"), run: () => setAccountDialog("security") }]
+      : []),
     ...(cloud.projectId
       ? [
           { group: t("Projekt"), label: t("Versionsverlauf"), run: () => setCollabView("versions") },
+          { group: t("Projekt"), label: t("Änderungen je Person"), run: () => setCollabView("changes") },
           { group: t("Projekt"), label: t("Kommentare"), run: () => setCollabView("comments") },
+          { group: t("Projekt"), label: t("Offene Kommentare durchgehen"), run: walkComments },
         ]
       : []),
     ...(teamChat.available
       ? [{ group: t("Projekt"), label: t("Team-Chat"), run: () => setTeamChatOpen(true) }]
       : []),
     { group: t("Projekt"), label: t("Wörter zählen"), run: () => setDialog("words") },
+    { group: t("Projekt"), label: t("Dokument prüfen"), run: () => tool("check") },
+    { group: t("Projekt"), label: t("Stände vergleichen"), run: () => tool("compare") },
     { group: t("Projekt"), label: t("Browser-Vorschau drucken"), run: () => window.print() },
     { group: t("Bearbeiten"), label: t("Suchen und ersetzen"), keys: "F", run: inEditor(openSearchPanel) },
     {
@@ -2213,6 +2586,11 @@ export default function Workspace() {
         setMobileTab("Dateien");
         setSearchRequest((count) => count + 1);
       },
+    },
+    {
+      group: t("Bearbeiten"),
+      label: t("Label oder Quelle umbenennen"),
+      run: () => tool("rename"),
     },
     { group: t("Bearbeiten"), label: t("Gehe zu Zeile"), keys: "⇧L", run: inEditor(gotoLine) },
     { group: t("Ansicht"), label: t("Editor und PDF"), run: () => chooseView("split") },
@@ -2264,7 +2642,7 @@ export default function Workspace() {
     { group: t("Hilfsmittel"), label: t("Konferenz-Konverter"), run: () => setDialog("conference") },
     {
       group: t("Hilfsmittel"),
-      label: t("Vorlagen für Hochschule und Verlag"),
+      label: t("Neues Projekt aus Vorlage"),
       run: () => setDialog("templates"),
     },
     {
@@ -2308,7 +2686,10 @@ export default function Workspace() {
         )}
         <div className="header-actions">
           {!home && <span className="session-note" role="status">
-            {!online ? (
+            {!stored && cloudStatus !== "saving" && cloudStatus !== "saved" ? (
+              <>
+                <CloudAlert size={13} />{t("Nicht gespeichert · bitte als ZIP exportieren")}</>
+            ) : !online ? (
               <>
                 <CloudOff size={13} />{t("Offline · lokal gespeichert")}</>
             ) : cloudStatus === "saving" ? (
@@ -2400,6 +2781,7 @@ export default function Workspace() {
             onOpen={setAccountDialog}
             onProjects={showHome}
             inProject={!home}
+            security={security !== null}
             onSignOut={() => void cloud.signOut()}
           />
         </div>
@@ -2494,7 +2876,7 @@ export default function Workspace() {
       </>
       )}
       <StudioDialogs
-        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" ? null : dialog}
+        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" || dialog === "rename" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
         document={compiled}
@@ -2530,10 +2912,12 @@ export default function Workspace() {
           } else
             void send(
               t("Konvertiere die Präambel von {0} für {1}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.", findMainFile(files), format),
-              null,
+              [],
             ).then(checkAnswer);
         }}
         onLiterature={openLiterature}
+        ownTemplates={ownTemplates}
+        templatesBusy={projectsBusy}
         onTemplate={(template) => {
           // A template opens as its own project instead of overwriting the open one.
           void local.release().then((free) => {
@@ -2546,7 +2930,7 @@ export default function Workspace() {
             });
             setDialog(null);
             showEditor();
-            toast.success(t("Vorlage „{0}“ geöffnet", template.name));
+            toast.success(t("Vorlage „{0}“ geöffnet", t(template.name)));
             if (user) void cloud.saveCurrentSoon();
           });
         }}
@@ -2573,7 +2957,7 @@ export default function Workspace() {
           setDialog(null);
           void send(
             t("Prüfe diese möglichen Layout-Probleme und schlage konkrete Reparaturen vor:\n{0}", issues.join("\n")),
-            null,
+            [],
           ).then(checkAnswer);
         }}
       />
@@ -2588,6 +2972,22 @@ export default function Workspace() {
         commands={commands}
         files={Object.keys(shown).sort(byFileName)}
         onFile={(name) => (isImageFile(name) ? insertImage(name) : onFile(name))}
+      />
+      <RenameDialog
+        open={dialog === "rename"}
+        onClose={() => setDialog(null)}
+        files={shown}
+        start={renaming}
+        onRename={(symbol, to) => {
+          const { files: next, count } = renameSymbol(working(), symbol, to);
+          setDialog(null);
+          applyChecked(
+            next,
+            count === 1
+              ? t("„{0}“ heißt jetzt „{1}“, an einer Stelle geändert", symbol.name, to)
+              : t("„{0}“ heißt jetzt „{1}“, an {2} Stellen geändert", symbol.name, to, count),
+          );
+        }}
       />
       <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />
       <PdfConsentDialog
@@ -2653,6 +3053,8 @@ export default function Workspace() {
         dialog={accountDialog}
         onClose={() => setAccountDialog(null)}
         user={user}
+        locked={codeMissing}
+        security={security}
         profile={cloud.profile}
         projects={cloud.projects}
         activeId={cloud.projectId}
@@ -2675,6 +3077,14 @@ export default function Workspace() {
           // Starts afresh, so nothing still in memory is saved back.
           window.location.replace(window.location.pathname);
         }}
+        onHandedOver={cloud.refresh}
+        join={joining?.info ?? null}
+        onJoin={() => joining && joinRef.current(joining.token, joining.info)}
+        onDecline={() => {
+          forgetLink();
+          setAccountDialog(null);
+        }}
+        linkWaiting={linksArrived > 0 && !user}
         onSaveProfile={(next) => void cloud.updateProfile(next).then(() => setAccountDialog(null))}
       />
       <GitDialog
@@ -2711,6 +3121,51 @@ export default function Workspace() {
         onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
         onInsert={insertLatex}
       />
+      {compare && !home && (
+        <CompareDialog
+          title={title}
+          files={shown}
+          projectId={cloud.projectId}
+          version={compare.version}
+          onClose={() => setCompare(null)}
+        />
+      )}
+      <DocumentCheck
+        key={`check-${opened.current}`}
+        open={checks && !home}
+        onOpen={setChecks}
+        files={shown}
+        company={ownAi ? companyOf(provider) : null}
+        budget={contextBudget(provider)}
+        readOnly={locked}
+        onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
+        onSettings={() => {
+          setChecks(false);
+          setDialog("settings");
+        }}
+        onJump={(file, line) => jumpTo({ file, line })}
+        onApply={apply}
+      />
+      {related && !home && (
+        <RelatedDialog
+          key={related.key}
+          entry={related}
+          entries={knownEntries}
+          onAdd={(item) => {
+            const key = citeSource(item);
+            if (key) toast.success(t("Quelle {0} steht jetzt in der .bib-Datei", key));
+          }}
+          onClose={() => setRelated(null)}
+        />
+      )}
+      {paper && !home && shown[paper.name] !== undefined && (
+        <SourceViewer
+          key={`${paper.name} ${paper.page}`}
+          files={shown}
+          at={paper}
+          onClose={() => setPaper(null)}
+        />
+      )}
       {teamChatOpen && teamChat.available && !home && cloud.projectId && (
         <TeamChat
           key={cloud.projectId}
@@ -2747,10 +3202,19 @@ export default function Workspace() {
         onAdd={collab.comment}
         onResolve={collab.resolve}
         onDelete={collab.remove}
+        onView={setCollabView}
+        filter={commentFilter}
+        onFilter={setCommentFilter}
+        onVisit={visitThread}
+        noteChanges={noteOwnChanges}
         onJump={(file, line) => {
           setCollabView(null);
           setCommentDraft(null);
           jumpTo({ file, line });
+        }}
+        onCompare={(version) => {
+          setCollabView(null);
+          setCompare({ version });
         }}
         onRestore={(restored) => {
           const nextActive = restored[active] !== undefined ? active : findMainFile(restored);

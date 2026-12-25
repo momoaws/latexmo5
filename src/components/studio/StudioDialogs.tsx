@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Download,
   KeyRound,
+  LayoutTemplate,
   LoaderCircle,
   Search,
   ShieldAlert,
@@ -44,7 +45,9 @@ import { BibliographyCheck } from "./BibliographyCheck";
 import { FreeAiGuide, StudioAi } from "./FreeAiGuide";
 import type { FreeAiState } from "@/services/free-ai";
 import { ExportPanel, type ExportFormat } from "./ExportPanel";
-import { TEMPLATES, TEMPLATE_GROUPS, type Template } from "@/services/templates";
+import type { Template } from "@/services/templates";
+import type { ProjectEntry } from "./ProjectMenu";
+import { TemplateCatalog } from "./TemplateCatalog";
 import type { CompiledDocument } from "@/services/compiler";
 export function StudioDialogs(p: {
   dialog: string | null;
@@ -62,12 +65,12 @@ export function StudioDialogs(p: {
   onRepair: (issues: string[]) => void;
   onReset: () => void;
   onTemplate: (template: Template) => void;
+  /** Projects the person keeps as templates. */
+  ownTemplates: ProjectEntry[];
+  templatesBusy: boolean;
   /** Takes over a repaired bibliography; the message says what changed. */
   onFiles: (files: Record<string, string>, message: string) => void;
 }) {
-  const [template, setTemplate] = useState<Template | null>(null);
-  const [group, setGroup] = useState<Template["group"]>("Allgemein");
-  const chosen = template;
   const [provider, setChoice] = useState<ProviderId>(p.ai.provider);
   const [key, setKey] = useState(p.ai.keys[provider] ?? "");
   const [model, setModel] = useState(p.ai.models[provider] ?? "");
@@ -170,6 +173,8 @@ export function StudioDialogs(p: {
               <ShieldCheck size={22} />
             ) : p.dialog === "conference" ? (
               <BookOpen size={22} />
+            ) : p.dialog === "templates" ? (
+              <LayoutTemplate size={22} />
             ) : p.dialog === "newfile" ? (
               <FilePlus2 size={22} />
             ) : (
@@ -432,54 +437,7 @@ export function StudioDialogs(p: {
           </>
         )}
         {p.dialog === "templates" && (
-          <>
-            <div className="auth-tabs template-tabs" role="tablist" aria-label={t("Art der Vorlage")}>
-              {TEMPLATE_GROUPS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-selected={group === name}
-                  className={group === name ? "active" : ""}
-                  onClick={() => {
-                    setGroup(name);
-                    setTemplate(null);
-                  }}
-                >
-                  {t(name)}
-                </button>
-              ))}
-            </div>
-            <div className="citation-list">
-              {TEMPLATES.filter((template) => template.group === group).map((template) => (
-                <button
-                  key={template.id}
-                  className={template.id === chosen?.id ? "template-card active" : "template-card"}
-                  aria-pressed={template.id === chosen?.id}
-                  onClick={() => setTemplate(template)}
-                >
-                  <strong>{t(template.name)}</strong>
-                  <span>{t(template.description)}</span>
-                </button>
-              ))}
-            </div>
-            {chosen?.source && (
-              <p className="field-hint">{t("Grundlage:")}{" "}<a href={chosen.source.url} target="_blank" rel="noreferrer">
-                  {t(chosen.source.label)}
-                  <ExternalLink size={11} />
-                </a>
-              </p>
-            )}
-            <button
-              className="primary-button full-width"
-              disabled={!chosen}
-              onClick={() => chosen && p.onTemplate(chosen)}
-            >
-              <FilePlus2 size={14} />
-              {chosen ? t("{0} als neues Projekt öffnen", t(chosen.name)) : t("Vorlage auswählen")}
-            </button>
-            <p className="field-hint">{t("Die Vorlage ersetzt, was gerade geöffnet ist. Ein Cloud-Projekt bleibt in deiner Cloud erhalten; ein nur lokal gespeichertes Projekt bitte vorher als ZIP exportieren.")}</p>
-          </>
+          <TemplateCatalog own={p.ownTemplates} busy={p.templatesBusy} onTemplate={p.onTemplate} />
         )}
         {p.dialog === "conference" && (
           <>

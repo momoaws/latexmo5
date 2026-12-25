@@ -3,9 +3,12 @@ import type { AuthError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { splitFiles } from "./assets";
+import { notInDatabase } from "./database-ready";
 import { deleteLargeImages, hasLargeImages, loadLargeImages, storeLargeImages } from "./cloud-images";
 import type { Message } from "./gemini";
 import { findMainFile } from "./migrate";
+import { separateClient } from "./separate-client";
+import { enterCode, hasSecondFactor } from "./sign-in";
 
 export type ProjectData = {
   title: string;
@@ -16,11 +19,21 @@ export type ProjectData = {
 export type CloudProjectMeta = { id: string; title: string; updated_at: string; user_id: string };
 export type CloudProject = ProjectData & { id: string; updated_at: string; user_id: string };
 export type ShareRole = "editor" | "commenter" | "viewer";
-export type ProjectShare = { id: string; email: string; role: ShareRole; created_at: string };
+export type ProjectShare = {
+  id: string;
+  email: string;
+  role: ShareRole;
+  created_at: string;
+  /** The link this person came through; null for people the owner invited by name. */
+  link_id: string | null;
+};
 
-const toShare = (row: { id: string; email: string; role: string; created_at: string }): ProjectShare => ({
+const toShare = (
+  row: Omit<ProjectShare, "role" | "link_id"> & { role: string; link_id?: string | null },
+): ProjectShare => ({
   ...row,
   role: row.role === "commenter" || row.role === "viewer" ? row.role : "editor",
+  link_id: row.link_id ?? null,
 });
 export type Profile = { display_name: string; avatar_url: string | null };
 /** Which cloud project this browser's local copy belongs to, and whether it has unsaved edits. */
@@ -174,14 +187,33 @@ export function inviteEmail(
 }
 
 export async function listShares(projectId: string): Promise<ProjectShare[]> {
+  // All columns: link_id exists only once docs/datenbank/0011 is applied.
   const { data, error } = await supabase
     .from("project_shares")
-    .select("id, email, role, created_at")
+    .select("*")
     .eq("project_id", projectId)
     .order("created_at")
     .order("id");
   if (error) throw fail(t("Einladungen laden"), error);
   return data.map(toShare);
+}
+
+/**
+ * Gives the project to somebody who was invited; the previous owner stays as an editor. Only the
+ * new owner can give it back.
+ */
+export async function transferProject(projectId: string, share: ProjectShare): Promise<void> {
+  const { error } = await supabase.rpc("transfer_project", {
+    p_project: projectId,
+    p_share: share.id,
+  });
+  if (!error) return;
+  if (error.code === "P0002")
+    throw new Error(
+      t("{0} hat noch kein Konto. Übergeben geht erst, wenn sich die Person angemeldet hat.", share.email),
+    );
+  if (notInDatabase(error)) throw new Error(t("Übergeben ist noch nicht eingerichtet."));
+  throw fail(t("Übergeben"), error);
 }
 
 export async function addShare(
@@ -254,23 +286,36 @@ export async function saveProfile(userId: string, profile: Profile): Promise<voi
 export async function confirmPassword(
   email: string,
   password: string,
-  proof: { captchaToken?: string } = {},
-): Promise<void> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password, options: proof });
-  if (!error) return;
-  const text = authErrorMessage(error);
-  throw new Error(text === t("E-Mail oder Passwort ist falsch.") ? t("Das Passwort ist falsch.") : text);
+  { code = "", ...proof }: { captchaToken?: string; code?: string } = {},
+): Promise<Pick<typeof supabase, "auth" | "rpc">> {
+  const client = separateClient();
+  const { data, error } = await client.auth.signInWithPassword({ email, password, options: proof });
+  if (error) {
+    const text = authErrorMessage(error);
+    throw new Error(text === t("E-Mail oder Passwort ist falsch.") ? t("Das Passwort ist falsch.") : text);
+  }
+  if (hasSecondFactor(data.user))
+    try {
+      await enterCode(code, client);
+    } catch (problem) {
+      await client.auth.signOut({ scope: "local" });
+      throw problem;
+    }
+  return client;
 }
 
 /**
  * Deletes the signed-in account with its profile, projects and invitations. What the person wrote
  * in other people's projects stays there without their name (docs/datenbank/0006).
  */
-export async function deleteAccount(userId: string): Promise<void> {
+export async function deleteAccount(
+  userId: string,
+  client: Pick<typeof supabase, "rpc"> = supabase,
+): Promise<void> {
   // Afterwards nobody would be allowed to remove the images of the own projects any more.
   for (const project of await listProjects())
     if (project.user_id === userId) await deleteLargeImages(project.id);
-  const { error } = await supabase.rpc("delete_my_account");
+  const { error } = await client.rpc("delete_my_account");
   if (error) throw fail(t("Konto löschen"), error);
 }
 

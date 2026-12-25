@@ -6,6 +6,10 @@ import { isImageFile } from "./assets";
 export const REMOTE = Symbol("remote");
 /** Origin of changes this browser makes outside the editor: AI edits, imports, restored versions. */
 export const LOCAL = Symbol("local");
+/** Origin of an accepted suggestion, so its text is not taken for that of whoever accepted it. */
+export class AcceptedFrom {
+  constructor(readonly name: string) {}
+}
 
 export type Files = Record<string, string>;
 /** A place in a file that stays put while others type, as stored in the database. */

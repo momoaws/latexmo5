@@ -95,6 +95,12 @@
 
 - [x] Ausgewählte Zotero- und Mendeley-Sammlungen gleichen sich automatisch mit der .bib-Datei ab (beim Öffnen, alle 5 Minuten, auf Knopfdruck), mit PDF-Links und Duplikaterkennung.
 - [x] Prüfung der Literaturdatei: zurückgezogene Studien, fehlende Angaben (aus Crossref ergänzbar), Zitierstil APA/IEEE/DIN mit Umstellung, doppelte und ungenutzte Einträge. Crossref und OpenAlex live geprüft.
+- [x] Quellen-PDFs im Ordner „quellen“ im Browser lesen, alle auf einmal durchsuchen, mit Seite zitieren; passende Textstellen gehen mit Seitenzahl an die KI.
+- [x] „Zitiert von“, „Verwandte Arbeiten“ und „Zitiert selbst“ zu jeder Quelle über OpenAlex, mit einem Klick in die .bib-Datei. Live geprüft.
+- [x] Import aus BibTeX (JabRef, EndNote), RIS und ENW, Export als BibTeX und RIS; Duplikate mit Auswahl bei Widersprüchen, Preprint und gedruckte Fassung werden erkannt.
+- [x] Zwei Stände als rot-grün markiertes Dokument vergleichen, als HTML sichern oder drucken.
+- [x] „Dokument prüfen“: Regeln ohne KI sofort, mit eigenem Schlüssel liest die KI jeden Abschnitt.
+- [ ] Dokumentprüfung und Textstellen aus PDFs mit echtem KI-Schlüssel ausprobieren (bisher nur mit simulierten Antworten im Browser geprüft).
 - [ ] Persönliches Zotero-Konto (Schlüssel, PDFs) und Mendeley-Anmeldung ausprobieren; geprüft ist bisher eine öffentliche Zotero-Bibliothek ohne Schlüssel.
 - [ ] Mendeley-App unter dev.mendeley.com anlegen (Weiterleitung `<Adresse der App>/mendeley.html`) und ihre ID als `VITE_MENDELEY_CLIENT_ID` eintragen; bis dahin trägt jeder Nutzer eine eigene App-ID ein.
 
@@ -102,6 +108,8 @@
 
 - [x] Vorlagen für IEEE, ACM, Springer LNCS und Elsevier in den Originalklassen; mit TeX Live 2023 übersetzt.
 - [x] Hochschulvorlagen nach veröffentlichten Vorgaben: TUM Informatik, LMU Medieninformatik, RWTH Informatik, HU Informatik (nach einer veröffentlichten Arbeit, das Merkblatt war nicht abrufbar), Heidelberg Mathematik und Informatik.
+- [x] Weitere Hochschulvorlagen nach veröffentlichten Mustern: Stuttgart Informatik, KIT Physik, Köln WiSo, TU Dresden Mathematik, Hamburg SLM, Freiburg Mathematik. Dazu Beamer-Vorträge, Poster, Lebensläufe und Anschreiben; Katalog mit Suche und Filtern.
+- [x] Projekt duplizieren und Projekte als eigene Vorlage speichern.
 - [x] Export als Abgabe-ZIP, arXiv-Paket, Word und Markdown.
 - [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
 - [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
@@ -142,11 +150,16 @@
 - [x] Befehlspalette, Ansichten, Fokusmodus, PDF in eigenem Tab, Präsentation.
 - [x] Suche mit Groß/klein, ganzen Wörtern und regulären Ausdrücken; Wörter des ganzen Projekts zählen.
 - [x] Eine einzelne Datei aus einer Version zurückholen, alte Version als ZIP laden.
-- [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung (nur in diesem Browser).
+- [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung.
 - [x] Farbschemata und Schriften im Editor, Dateien und Bilder hineinziehen.
 - [x] Kompilieren und Herunterladen zeigen immer das echte PDF; der Entwurf nennt sich vereinfachte Vorschau.
 - [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
-- [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
-- [ ] Team-Chat: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0009_team_chat.sql`).
-- [ ] Freigabe per Link, Projekt übergeben (Datenbank).
-- [ ] Dropbox, Google Drive, Anmeldung mit Google oder ORCID (Entwicklerkonten nötig).
+- [x] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank `0011`).
+- [x] Team-Chat in Cloud-Projekten, live, mit Formeln und Links.
+- [x] Freigabe per Link (lesen, kommentieren, bearbeiten), abschaltbar; Projekt an eine eingeladene Person übergeben (Datenbank `0011`).
+- [x] Kommentare filtern (Stand, eigene, Datei) und durch alle Dateien durchgehen; Änderungen je Person ansehen (Datenbank `0011`).
+- [x] Dateien mit offenen Vorschlägen umbenennen, die Vorschläge wandern mit (Datenbank `0011`).
+- [ ] Einen Link ohne Konto öffnen (nur lesen).
+- [ ] Dropbox, Google Drive, Anmeldung mit ORCID (Entwicklerkonten nötig).
+- [ ] Anmeldung mit Google, GitHub und Passkeys: fertig gebaut, erscheint, sobald sie in Supabase eingeschaltet ist.
+- [ ] Zwei-Faktor-Anmeldung: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0016_anmeldung.sql`).

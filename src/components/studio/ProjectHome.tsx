@@ -33,11 +33,12 @@ const ORDERS: Record<ProjectOrder, string> = {
   name: "Name A bis Z",
   "name-down": "Name Z bis A",
 };
-type Section = "all" | "own" | "shared" | "archive" | "trash";
+type Section = "all" | "own" | "shared" | "template" | "archive" | "trash";
 const SECTIONS: Record<Section, string> = {
   all: "Alle",
   own: "Eigene",
   shared: "Geteilte",
+  template: "Vorlagen",
   archive: "Archiv",
   trash: "Papierkorb",
 };
@@ -70,7 +71,7 @@ function FirstStart(p: {
     {
       icon: LayoutTemplate,
       title: t("Mit einer Vorlage"),
-      text: t("Abschlussarbeit, Hausarbeit oder Paper mit fertigem Aufbau"),
+      text: t("Abschlussarbeit, Vortrag, Poster, Lebenslauf oder Paper mit fertigem Aufbau"),
       run: p.onTemplates,
     },
     {
@@ -152,7 +153,8 @@ export function ProjectHome(p: {
   const tagsOf = (project: ProjectEntry) => shelf.projects[project.shelfId]?.tags ?? [];
   const inSection = (project: ProjectEntry, wantedSection: Section) => {
     const where = placeOf(project);
-    if (wantedSection === "archive" || wantedSection === "trash") return where === wantedSection;
+    if (wantedSection === "archive" || wantedSection === "trash" || wantedSection === "template")
+      return where === wantedSection;
     return !where && (wantedSection === "all" || project.shared === (wantedSection === "shared"));
   };
   const count = (which: Section) => p.projects.filter((project) => inSection(project, which)).length;
@@ -204,7 +206,7 @@ export function ProjectHome(p: {
             <div className="project-home-sections" role="group" aria-label={t("Projekte filtern")}>
               {sections.map((which) => (
                 <button key={which} aria-pressed={section === which} onClick={() => setSection(which)}>
-                  {which === "archive" ? <Archive size={12} /> : which === "trash" ? <Trash2 size={12} /> : null}
+                  {which === "template" ? <LayoutTemplate size={12} /> : which === "archive" ? <Archive size={12} /> : which === "trash" ? <Trash2 size={12} /> : null}
                   {t(SECTIONS[which])}
                   <span>{count(which)}</span>
                 </button>
@@ -310,9 +312,9 @@ export function ProjectHome(p: {
                   className="project-home-open"
                   title={project.title}
                   disabled={p.busy && !project.open}
-                  onClick={project.onOpen}
+                  onClick={section === "template" ? project.onUseTemplate : project.onOpen}
                 >
-                  <FileText size={17} />
+                  {section === "template" ? <LayoutTemplate size={17} /> : <FileText size={17} />}
                   <strong>
                     {project.title}
                     {tagsOf(project).map((name) => (
@@ -346,11 +348,13 @@ export function ProjectHome(p: {
                 ? t("Der Papierkorb ist leer.")
                 : t("Hier liegt kein Projekt.")}</p>
         )}
-        {shown.length > 0 && (section === "trash" || section === "archive") && (
+        {shown.length > 0 && ["trash", "archive", "template"].includes(section) && (
           <p className="project-home-note">
             {section === "trash"
               ? t("Diese Projekte sind noch gespeichert. Endgültig löschst du sie über die drei Punkte.")
-              : t("Archivierte Projekte bleiben erhalten und lassen sich wie gewohnt öffnen.")}{" "}
+              : section === "template"
+                ? t("Ein Klick beginnt ein neues Projekt aus der Vorlage. Ändern kannst du sie über die drei Punkte.")
+                : t("Archivierte Projekte bleiben erhalten und lassen sich wie gewohnt öffnen.")}{" "}
             {t("Die Ordnung der Liste gilt in diesem Browser.")}
           </p>
         )}

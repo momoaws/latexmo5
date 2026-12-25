@@ -167,7 +167,8 @@ export type ChatOptions = {
   mode: string;
   messages: Message[];
   files: Record<string, string>;
-  image: ImageInput | null;
+  /** Go out with the last message. */
+  images: ImageInput[];
   signal: AbortSignal;
   onToken: (text: string) => void;
   /** Prepared project context; replaces the plain list of files. */
@@ -239,21 +240,19 @@ export async function streamChat(options: ChatOptions): Promise<void> {
           ...recent.map((message, index) => ({
             role: message.role,
             content:
-              options.image && index === recent.length - 1
+              options.images.length && index === recent.length - 1
                 ? [
                     { type: "text", text: message.content },
-                    {
+                    ...options.images.map((image) => ({
                       type: "image_url",
-                      image_url: {
-                        url: `data:${options.image.mimeType};base64,${options.image.data}`,
-                      },
-                    },
+                      image_url: { url: `data:${image.mimeType};base64,${image.data}` },
+                    })),
                   ]
                 : message.content,
           })),
         ],
     };
-    if (options.provider === "studio") return askFree(body, Boolean(options.image), options.signal);
+    if (options.provider === "studio") return askFree(body, options.images.length > 0, options.signal);
     return fetch(`${provider.base}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${options.apiKey}` },
@@ -266,7 +265,7 @@ export async function streamChat(options: ChatOptions): Promise<void> {
   let response = await ask(model);
   for (let waits = 0; !response.ok; ) {
     const retryAfter = response.headers.get("retry-after");
-    const error = await refused(provider.label, response, Boolean(options.image));
+    const error = await refused(provider.label, response, options.images.length > 0);
     if (options.provider === "openrouter") {
       const limit = minuteLimit(error);
       const seconds = limit !== null ? Math.ceil(limit) + 1 : busy(error) ? BUSY_WAITS[waits] : undefined;
@@ -274,7 +273,7 @@ export async function streamChat(options: ChatOptions): Promise<void> {
       waits++;
       options.onWait?.(seconds, limit === null);
       await pause(seconds, options.signal);
-    } else if (options.image && error.status === 400 && provider.vision && model !== provider.vision)
+    } else if (options.images.length && error.status === 400 && provider.vision && model !== provider.vision)
       model = provider.vision;
     else {
       const seconds = error.status === 429 && !tooLong(error) ? retrySeconds(retryAfter, error.detail) : null;
@@ -287,7 +286,7 @@ export async function streamChat(options: ChatOptions): Promise<void> {
     }
     response = await ask(model);
   }
-  if (!response.body) throw await refused(provider.label, response, Boolean(options.image));
+  if (!response.body) throw await refused(provider.label, response, options.images.length > 0);
 
   let full = "";
   await readEvents(response.body, (event) => {
@@ -371,7 +370,7 @@ export async function askOnce(
     maxTokens: options.maxTokens ?? 4096,
     mode: "",
     files: {},
-    image: options.image ?? null,
+    images: options.image ? [options.image] : [],
     messages: [{ role: "user", content: options.prompt }],
     onToken: (text) => {
       answer = text;

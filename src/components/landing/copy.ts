@@ -87,7 +87,7 @@ export const COPY: Record<Language, Copy> = {
       items: [
         [
           "Vorlagen",
-          "Bachelor-, Master- und Seminararbeit, Dissertation und Exposé. Dazu inoffizielle Vorlagen nach den Vorgaben von TU München, LMU, RWTH Aachen, HU Berlin und Heidelberg sowie für IEEE, ACM, Springer LNCS und Elsevier.",
+          "Bachelor-, Master- und Seminararbeit, Dissertation und Exposé. Dazu Vorträge, Poster und Lebensläufe, Paper für IEEE, ACM, Springer LNCS und Elsevier und inoffizielle Vorlagen nach den Vorgaben von elf Hochschulen. Eigene Projekte lassen sich als Vorlage speichern.",
         ],
         [
           "Gemeinsam schreiben",
@@ -185,7 +185,7 @@ export const COPY: Record<Language, Copy> = {
       items: [
         [
           "Templates",
-          "Bachelor's, master's and seminar papers, dissertations and proposals. Also IEEE, ACM, Springer LNCS and Elsevier, plus unofficial templates for five German universities. Thesis templates are in German.",
+          "Bachelor's, master's and seminar papers, dissertations and proposals. Also talks, posters and CVs, papers for IEEE, ACM, Springer LNCS and Elsevier, plus unofficial templates for eleven German universities. Thesis templates are in German. Any project can be saved as a template.",
         ],
         [
           "Writing together",

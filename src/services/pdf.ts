@@ -7,6 +7,7 @@ import {
   type PdfCompiler,
 } from "./compile-settings";
 import { findMainFile } from "./migrate";
+import { sourcePdfs } from "./source-pdfs";
 import { parseSyncTex, type SyncMap } from "./synctex";
 
 /**
@@ -103,8 +104,10 @@ export function buildPdfRequest(
   const resources: Resource[] = [
     { main: true, content: before ? before + source.replace(/^\uFEFF/, "") : source },
   ];
+  // Papers somebody reads for the work are not part of it.
+  const papers = new Set(sourcePdfs(files));
   for (const [path, value] of Object.entries(files)) {
-    if (path === main) continue;
+    if (path === main || papers.has(path)) continue;
     if (isImageFile(path)) {
       if (isImageDataUrl(value)) resources.push({ path, file: dataUrlBase64(value) });
     } else resources.push({ path, content: value });

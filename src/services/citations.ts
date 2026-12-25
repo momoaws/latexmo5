@@ -4,8 +4,12 @@ import { locateBib, parseBib, type BibEntry } from "./bibliography";
 import {
   arxivId,
   bibFiles,
+  clearlyDifferent,
+  editEntries,
   findCitations,
+  missingFields,
   normalizeDoi,
+  setFields,
   titleSimilarity,
   WorkIndex,
   yearOf,
@@ -29,6 +33,12 @@ export type LiteratureResult = {
   arxiv?: string;
   /** PubMed identifier, when the entry comes from PubMed. */
   pmid?: string;
+  /** Kind of BibTeX entry; an article when nothing is known. */
+  type?: string;
+  volume?: string;
+  number?: string;
+  pages?: string;
+  publisher?: string;
 };
 export function bibKeys(bib: string): Set<string> {
   return new Set([...bib.matchAll(/@\w+\s*\{\s*([^,\s]+)\s*,/g)].map((m) => m[1] ?? ""));
@@ -102,6 +112,7 @@ export async function verifyDoi(doi: string): Promise<boolean> {
 }
 export function toBibTex(item: LiteratureResult, existing: string): { key: string; entry: string } {
   const safe = (v: string) => v.replace(/[{}\\]/g, "");
+  const shown = (v: string) => escapeLatex(safe(v));
   const base =
     `${item.authors.split(",")[0]?.split(" ").pop() ?? "quelle"}${item.year}`
       .normalize("NFD")
@@ -114,11 +125,37 @@ export function toBibTex(item: LiteratureResult, existing: string): { key: strin
   if (item.arxiv)
     return {
       key,
-      entry: `@misc{${key},\n  title = {${safe(item.title)}},\n  author = {${safe(item.authors).replace(/, /g, " and ")}},\n  year = {${safe(item.year)}},\n  eprint = {${safe(item.arxiv)}},\n  archivePrefix = {arXiv}${item.doi ? `,\n  doi = {${safe(item.doi)}}` : ""}\n}`,
+      entry: `@misc{${key},\n  title = {${shown(item.title)}},\n  author = {${shown(item.authors).replace(/, /g, " and ")}},\n  year = {${safe(item.year)}},\n  eprint = {${safe(item.arxiv)}},\n  archivePrefix = {arXiv}${item.doi ? `,\n  doi = {${safe(item.doi)}}` : ""}\n}`,
     };
+  const type = item.type ?? "article";
+  const venue =
+    type === "article"
+      ? "journal"
+      : type === "incollection" || type === "inproceedings"
+        ? "booktitle"
+        : type === "misc"
+          ? "howpublished"
+          : "";
+  const publisher =
+    type === "phdthesis" ? "school" : type === "techreport" ? "institution" : "publisher";
+  const more: Array<[string, string | undefined]> = [
+    ...(venue && (item.journal || venue === "journal")
+      ? [[venue, shown(item.journal)] as [string, string]]
+      : []),
+    ["volume", item.volume],
+    ["number", item.number],
+    ["pages", item.pages],
+    // Readers of an article need no publisher; the other kinds do.
+    ...(type === "article" || type === "misc"
+      ? []
+      : [[publisher, item.publisher ?? item.journal] as [string, string]]),
+  ];
   return {
     key,
-    entry: `@article{${key},\n  title = {${safe(item.title)}},\n  author = {${safe(item.authors).replace(/, /g, " and ")}},\n  year = {${safe(item.year)}},\n  journal = {${safe(item.journal)}},\n  doi = {${safe(item.doi)}}\n}`,
+    entry: `@${type}{${key},\n  title = {${shown(item.title)}},\n  author = {${shown(item.authors).replace(/, /g, " and ")}},\n  year = {${safe(item.year)}},\n${more
+      .filter(([name, value]) => value || name === "journal")
+      .map(([name, value]) => `  ${name} = {${name === "journal" || name === venue ? value : shown(value ?? "")}},\n`)
+      .join("")}  doi = {${safe(item.doi)}}\n}`,
   };
 }
 
@@ -430,25 +467,75 @@ export async function checkSource(
 
 // Importing a .bib file -------------------------------------------------------------------------
 
-/** Adds the entries of `incoming` that the bibliography does not have yet, by key or by content. */
-export function mergeBib(existing: string, incoming: string): { text: string; added: number; skipped: number } {
+export type BibMerge = {
+  text: string;
+  added: number;
+  /** Already there, with nothing new. */
+  skipped: number;
+  /** Already there, and now with fields only the import had. */
+  completed: number;
+  /** Other works under a key that was taken; they came in under a new one. */
+  renamed: Array<{ from: string; to: string }>;
+};
+
+/** Fields of an import that only fill space, or that a known entry should not take over. */
+const NOT_COMPLETED = /^(abstract|file|keywords|groups|annote|annotation|note|comment.*|studiosync|key|language)$/;
+
+/**
+ * Adds the entries of `incoming` that the bibliography does not have yet, by key or by content.
+ * Known works gain the fields they lack; nothing that is there changes.
+ */
+export function mergeBib(existing: string, incoming: string): BibMerge {
   const known = parseBib(existing);
-  const keys = new Set(known.map((entry) => entry.key));
+  const byKey = new Map(known.map((entry) => [entry.key, entry]));
+  const taken = new Set(byKey.keys());
   const index = new WorkIndex(known);
   const fresh: string[] = [];
+  const gaps = new Map<string, Record<string, string>>();
+  const renamed: BibMerge["renamed"] = [];
   let skipped = 0;
+  const complete = (own: BibEntry, other: BibEntry) => {
+    const extra = Object.fromEntries(
+      Object.entries(missingFields(own, [other])).filter(([name]) => !NOT_COMPLETED.test(name)),
+    );
+    if (!known.includes(own) || !Object.keys(extra).length) skipped++;
+    else gaps.set(own.key, { ...extra, ...gaps.get(own.key) });
+  };
   for (const entry of locateBib(incoming)) {
-    if (keys.has(entry.key) || index.find(entry)) {
+    const raw = incoming.slice(entry.start, entry.end);
+    const twin = index.find(entry);
+    if (twin) {
+      complete(twin, entry);
+      continue;
+    }
+    const sameKey = byKey.get(entry.key);
+    if (sameKey && !clearlyDifferent(sameKey, entry)) {
       skipped++;
       continue;
     }
-    keys.add(entry.key);
+    let key = entry.key;
+    for (let n = 2; taken.has(key); n++) key = `${entry.key}_${n}`;
+    if (key !== entry.key) renamed.push({ from: entry.key, to: key });
+    taken.add(key);
+    byKey.set(key, entry);
     index.add(entry);
-    fresh.push(incoming.slice(entry.start, entry.end));
+    fresh.push(
+      key === entry.key ? raw : raw.replace(/^(@\w+\s*\{\s*)[^,\s]+/, (_, start: string) => start + key),
+    );
   }
+  const base = gaps.size
+    ? editEntries(existing, (entry, raw) => {
+        const extra = gaps.get(entry.key);
+        return extra ? setFields(raw, extra) : raw;
+      })
+    : existing;
   return {
-    text: fresh.length ? `${existing.trimEnd()}${existing.trim() ? "\n\n" : ""}${fresh.join("\n\n")}\n` : existing,
+    text: fresh.length
+      ? `${base.trimEnd()}${base.trim() ? "\n\n" : ""}${fresh.join("\n\n")}\n`
+      : base,
     added: fresh.length,
     skipped,
+    completed: gaps.size,
+    renamed,
   };
 }

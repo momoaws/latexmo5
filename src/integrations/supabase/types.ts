@@ -42,6 +42,7 @@ export type Database = {
           created_at: string
           display_name: string
           id: string
+          project_tags: string[]
           updated_at: string
         }
         ComputedFields: never
@@ -50,6 +51,7 @@ export type Database = {
           created_at?: string
           display_name?: string
           id: string
+          project_tags?: string[]
           updated_at?: string
         }
         Update: {
@@ -57,6 +59,7 @@ export type Database = {
           created_at?: string
           display_name?: string
           id?: string
+          project_tags?: string[]
           updated_at?: string
         }
         Relationships: []
@@ -149,12 +152,112 @@ export type Database = {
           },
         ]
       }
+      project_changes: {
+        Row: {
+          author_id: string
+          author_name: string
+          changes: Json
+          created_at: string
+          id: string
+          project_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string
+          author_name?: string
+          changes: Json
+          created_at?: string
+          id?: string
+          project_id: string
+        }
+        Update: {
+          author_id?: string
+          author_name?: string
+          changes?: Json
+          created_at?: string
+          id?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_changes_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_links: {
+        Row: {
+          created_at: string
+          id: string
+          project_id: string
+          role: string
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          project_id: string
+          role: string
+          token?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          project_id?: string
+          role?: string
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_links_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_shelf: {
+        Row: {
+          place: string | null
+          project_id: string
+          tags: string[]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          place?: string | null
+          project_id: string
+          tags?: string[]
+          user_id?: string
+        }
+        Update: {
+          place?: string | null
+          project_id?: string
+          tags?: string[]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_shelf_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_shares: {
         Row: {
           created_at: string
           email: string
           id: string
           invited_by: string
+          link_id: string | null
           project_id: string
           role: string
         }
@@ -164,6 +267,7 @@ export type Database = {
           email: string
           id?: string
           invited_by?: string
+          link_id?: string | null
           project_id: string
           role?: string
         }
@@ -172,6 +276,7 @@ export type Database = {
           email?: string
           id?: string
           invited_by?: string
+          link_id?: string | null
           project_id?: string
           role?: string
         }
@@ -418,6 +523,11 @@ export type Database = {
         Args: { p_from: string; p_project: string; p_to: string }
         Returns: undefined
       }
+      move_file_suggestions: {
+        Args: { p_anchors: Json; p_from: string; p_project: string; p_to: string }
+        Returns: undefined
+      }
+      open_project_link: { Args: { p_join: boolean; p_token: string }; Returns: Json }
       owned_project_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       project_role: { Args: { p_project: string }; Returns: string }
       pull_project_doc: {
@@ -428,6 +538,8 @@ export type Database = {
         Args: { p_data: string; p_project: string }
         Returns: number
       }
+      revoke_project_link: { Args: { p_link: string; p_remove: boolean }; Returns: undefined }
+      second_factor_done: { Args: Record<PropertyKey, never>; Returns: boolean }
       seed_project_doc: {
         Args: { p_project: string; p_state: string }
         Returns: undefined
@@ -436,6 +548,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      transfer_project: { Args: { p_project: string; p_share: string }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

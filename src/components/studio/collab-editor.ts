@@ -19,7 +19,7 @@ import {
 } from "@codemirror/view";
 import { yCollab, ySyncAnnotation, ySyncFacet, yUndoManagerKeymap } from "y-codemirror.next";
 import { UndoManager } from "yjs";
-import { LOCAL, hunks, type LiveDoc } from "@/services/live-doc";
+import { AcceptedFrom, LOCAL, hunks, type LiveDoc } from "@/services/live-doc";
 
 export type RemoteCursor = {
   id: string;
@@ -153,7 +153,7 @@ function undoManager(live: LiveDoc, file: string): UndoManager {
   if (!files) undoManagers.set(live, (files = new Map()));
   let manager = files.get(file);
   if (!manager)
-    files.set(file, (manager = new UndoManager(live.text(file), { trackedOrigins: new Set([LOCAL]) })));
+    files.set(file, (manager = new UndoManager(live.text(file), { trackedOrigins: new Set<unknown>([LOCAL, AcceptedFrom]) })));
   return manager;
 }
 

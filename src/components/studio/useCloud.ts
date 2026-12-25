@@ -23,6 +23,7 @@ import {
   type Profile,
   type ProjectData,
 } from "@/services/cloud";
+import { placeProject } from "@/services/project-shelf";
 import { baseFromDirtyParts, changedParts, mergeProject } from "@/services/collab";
 import { imageSignature, splitFiles } from "@/services/assets";
 import { clearLiveStores } from "@/services/live-store";
@@ -168,6 +169,18 @@ export function useCloud(options: {
   const touch = (meta: CloudProjectMeta) =>
     setProjects((list) => [meta, ...list.filter((project) => project.id !== meta.id)]);
 
+  /** Asks for the list again: projects may have been shared, handed over or deleted elsewhere. */
+  const refresh = useCallback(async () => {
+    const current = userRef.current;
+    if (!current) return;
+    try {
+      const list = await listProjects();
+      if (userRef.current?.id === current.id) setProjects(list);
+    } catch {
+      /* The list of before stays until the next time. */
+    }
+  }, []);
+
   const gone = useCallback(
     (id: string) => {
       link(null);
@@ -210,7 +223,7 @@ export function useCloud(options: {
     setProjects((list) =>
       list.map((project) =>
         project.id === remote.id
-          ? { ...project, title: remote.title, updated_at: remote.updated_at }
+          ? { ...project, title: remote.title, updated_at: remote.updated_at, user_id: remote.user_id }
           : project,
       ),
     );
@@ -529,6 +542,7 @@ export function useCloud(options: {
       .on("broadcast", { event: "access" }, () => {
         signalRef.current?.("access", null);
         checkRemote();
+        void refresh();
       })
       .subscribe((state) => {
         if (state !== "SUBSCRIBED") return;
@@ -545,7 +559,7 @@ export function useCloud(options: {
       document.removeEventListener("visibilitychange", visible);
       void supabase.removeChannel(channel);
     };
-  }, [userId, projectId, checkRemote]);
+  }, [userId, projectId, checkRemote, refresh]);
 
   /** True when the action went through; a failure is shown to the user. */
   const run = async (action: () => Promise<void>, fallback: string): Promise<boolean> => {
@@ -658,9 +672,17 @@ export function useCloud(options: {
         touch(await createProject({ ...project, title }));
         toast.success(t("„{0}“ angelegt", title));
       }, t("Projekt konnte nicht angelegt werden.")),
+    /** Keeps a copy among the templates of the list. */
+    saveTemplate: (project: ProjectData) =>
+      run(async () => {
+        const meta = await createProject(project);
+        placeProject(meta.id, "template");
+        touch(meta);
+      }, t("Vorlage konnte nicht gespeichert werden.")),
     /** Offers to save the project that was just put into the workspace (after a ZIP import). */
     saveCurrentSoon: async () => setOffer(true),
     open,
+    refresh,
     dismissOffer: () => setOffer(false),
     /**
      * Stops syncing the open project so another one can take its place. False, with a notice, when
@@ -714,15 +736,19 @@ export function useCloud(options: {
         toast.success(t("Profil gespeichert"));
       }, t("Profil konnte nicht gespeichert werden.")),
     /**
-     * Deletes the account after checking the password. Rejects with a readable message, so the
+     * Deletes the account after checking the password; null when the person just signed in through
+     * their provider, which the database checks. Rejects with a readable message, so the
      * dialog can show it; the open project stays in this browser.
      */
-    deleteAccount: async (password: string, proof?: { captchaToken?: string }): Promise<void> => {
+    deleteAccount: async (
+      password: string | null,
+      proof?: { captchaToken?: string; code?: string },
+    ): Promise<void> => {
       const current = userRef.current;
       if (!current?.email) throw new Error(t("Bitte melde dich neu an."));
       setBusy(true);
       try {
-        await confirmPassword(current.email, password, proof);
+        const client = password === null ? supabase : await confirmPassword(current.email, password, proof);
         // What was typed last in somebody else's project still belongs there.
         await flush().catch(() => undefined);
         const id = idRef.current;
@@ -730,7 +756,7 @@ export function useCloud(options: {
         // Disconnected first, so the deletion is not reported as a project that disappeared.
         link(null);
         try {
-          await deleteAccount(current.id);
+          await deleteAccount(current.id, client);
         } catch (error) {
           if (id) {
             link(id, before.version, true);

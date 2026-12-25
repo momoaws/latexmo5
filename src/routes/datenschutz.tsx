@@ -22,6 +22,7 @@ import {
   LITERATURE_RECIPIENTS,
   PDF_IN_EU,
   PDF_RECIPIENT,
+  SIGN_IN_RECIPIENTS,
   PRIVACY_CHECKED,
   type Recipient,
 } from "@/services/privacy";
@@ -156,6 +157,7 @@ function PrivacyPage() {
         <h2>{t("KI-Anfragen")}</h2>
         <p>{t("Mit eigenem Schlüssel gehen Fragen direkt aus deinem Browser an dessen Anbieter, und dort gelten dessen Bedingungen. Übertragen werden deine Frage, markierter Text, der jüngste Gesprächsverlauf, angehängte Bilder, der Schlüssel dieses Anbieters und der Kontext aus deinem Projekt.")}</p>
         <p>{t("Der Kontext kann bei kurzen Arbeiten der gesamte Text sein. Bei langen sind es passende Abschnitte aus allen Kapiteln, dazu Gliederung, Labels und Literaturliste. Unter dem Chat siehst du, was mitgeht, und kannst es selbst auswählen.")}</p>
+        <p>{t("Hast du Paper als Quellen-PDFs im Projekt, liest dein Browser sie selbst. Zu deiner Frage gehen nur passende Textstellen daraus mit. Welche das waren, steht an der Frage; im Reiter „Literatur“ schaltest du es ab. „Dokument prüfen“ schickt den ganzen Text Abschnitt für Abschnitt an den Anbieter deines Schlüssels, und zwar erst, wenn du es startest.")}</p>
         <p>{t("Ist ein Schlüssel gespeichert, baut die App beim Öffnen schon eine leere Verbindung zu diesem Anbieter auf; Inhalte gehen erst mit deiner Frage hinaus.")}</p>
         <p>{t("Wird die kostenlose KI angeboten und schaltest du sie ein, laufen Fragen ohne eigenen Schlüssel über den Server dieser App. Dort zählen wir nur, wie viele Anfragen dein Konto an einem Tag gestellt hat; die Texte werden nicht gespeichert.")}</p>
         <Recipients list={[FREE_AI_RECIPIENT]} />
@@ -172,8 +174,8 @@ function PrivacyPage() {
       <section>
         <h2>{t("Konto und Cloud")}</h2>
         <p>{t("Ein Konto ist freiwillig. Zugriff auf ein Cloud-Projekt haben du und die Personen, die du einlädst. Wer die Datenbank betreibt, kann technisch darauf zugreifen; die Projekte sind nicht Ende-zu-Ende-verschlüsselt.")}</p>
-        <p>{t("Wer an einem Projekt mitarbeitet, sieht die Namen und Beiträge der anderen und wer gerade daran arbeitet. Hat dich jemand eingeladen, stammt deine E-Mail-Adresse von dieser Person.")}</p>
-        <Recipients list={[CLOUD_RECIPIENT, INVITE_RECIPIENT, BOT_RECIPIENT]} />
+        <p>{t("Wer an einem Projekt mitarbeitet, sieht die Namen und Beiträge der anderen, wer gerade daran arbeitet und wer welche Stelle geändert hat. Hat dich jemand eingeladen, stammt deine E-Mail-Adresse von dieser Person. Trittst du über einen Link bei, sehen sie die Person, der das Projekt gehört, und alle, die namentlich eingeladen sind. Deine Schlagwörter, dein Archiv und dein Papierkorb sieht nur dein Konto.")}</p>
+        <Recipients list={[CLOUD_RECIPIENT, ...SIGN_IN_RECIPIENTS, INVITE_RECIPIENT, BOT_RECIPIENT]} />
       </section>
 
       <section>
@@ -214,7 +216,7 @@ function PrivacyPage() {
           <li>
             <strong>{t("Echtes PDF und Fehlerberichte:")}</strong>{" "}{t("deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).")}</li>
         </ul>
-        <p>{t("Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.")}</p>
+        <p>{t("Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort oder, wo angeboten, ein Konto bei Google oder GitHub, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.")}</p>
       </section>
 
       <section>
@@ -226,9 +228,9 @@ function PrivacyPage() {
         <h2>{t("Wie lange Daten bleiben")}</h2>
         <ul className="legal-list">
           <li>
-            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Nachrichten im Team-Chat bleiben, bis du oder die Person, der das Projekt gehört, sie löscht. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
+            <strong>{t("Konto und Projekte:")}</strong>{" "}{t("bis du sie löschst. Von automatisch gesicherten Versionen bleiben die letzten 50 je Projekt. Nachrichten im Team-Chat bleiben, bis du oder die Person, der das Projekt gehört, sie löscht. Wer welche Stelle geändert hat, bleibt 90 Tage gespeichert; ältere Einträge löscht die nächste Änderung im Projekt. Bilder über 2 MB bleiben im Dateispeicher der Cloud, bis das ganze Projekt gelöscht wird.")}</li>
           <li>
-            <strong>{t("Einladungen:")}</strong>{" "}{t("bis die Person entfernt, das Projekt oder das Konto gelöscht wird. Der Nachweis einer versandten Einladungs-E-Mail bleibt bis zur Löschung eines der beiden Konten.")}</li>
+            <strong>{t("Einladungen:")}</strong>{" "}{t("bis die Person entfernt, das Projekt oder das Konto gelöscht wird. Links zum Teilen gelten, bis sie abgeschaltet werden. Der Nachweis einer versandten Einladungs-E-Mail bleibt bis zur Löschung eines der beiden Konten.")}</li>
           <li>
             <strong>{t("Hinweise, wer gerade mitarbeitet:")}</strong>{" "}{t("etwa drei Tage.")}</li>
           <li>
@@ -244,8 +246,8 @@ function PrivacyPage() {
 
       <section id="konto-loeschen">
         <h2>{t("Konto löschen")}</h2>
-        <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
-        <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge und Chat-Nachrichten stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
+        <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts oder, bei einem Konto ohne Passwort, nach erneuter Anmeldung bei Google oder GitHub werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
+        <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge, Chat-Nachrichten und aufgezeichneten Änderungen stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
       </section>
 
       <section>

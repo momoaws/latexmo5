@@ -1,0 +1,294 @@
+/* Comparison of two versions, papers of the project, works around a source, document check */
+
+/* ---- Comparison ---- */
+.studio-dialog.compare-dialog {
+  max-width: min(1000px, calc(100vw - 32px));
+}
+.compare-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.compare-sides .field {
+  margin-top: 6px;
+}
+.compare-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+.compare-bar .consent-label {
+  margin: 0;
+}
+.compare-page {
+  max-height: 56dvh;
+  overflow: auto;
+  padding: 28px clamp(16px, 5vw, 56px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+:is(.compare-page, .compare-print) h1 {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 22px;
+  letter-spacing: 0;
+}
+:is(.compare-page, .compare-print) h2 {
+  letter-spacing: 0;
+}
+:is(.compare-page, .compare-print) :is(.paper-author, .paper-date) {
+  margin: 4px 0;
+  text-align: center;
+}
+:is(.compare-page, .compare-print) .paper-abstract {
+  margin-top: 20px;
+}
+:is(.compare-page, .compare-print) :is(ins, .compare-added) {
+  background: color-mix(in oklab, var(--success) 18%, transparent);
+  /* Darker than the theme's own: the page stays white in the dark design. */
+  color: color-mix(in oklab, var(--success) 55%, var(--paper-ink));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+:is(.compare-page, .compare-print) :is(del, .compare-removed) {
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  color: color-mix(in oklab, var(--destructive) 75%, var(--paper-ink));
+  text-decoration: line-through;
+}
+:is(.compare-page, .compare-print) :is(ins, del, .compare-added, .compare-removed) a {
+  color: inherit;
+}
+.compare-page .compare-here {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.compare-print {
+  display: none;
+}
+@media print {
+  html.print-compare body > *:not(.compare-print) {
+    display: none !important;
+  }
+  html.print-compare .compare-print {
+    display: block;
+    color: var(--paper-ink);
+    background: var(--paper);
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 11pt;
+    line-height: 1.4;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .compare-note {
+    margin-bottom: 14pt;
+    font-size: 8pt;
+  }
+}
+@media (max-width: 600px) {
+  .compare-sides {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Papers of the project ---- */
+.source-pdfs .consent-label {
+  align-items: center;
+  margin: 8px 0;
+}
+.source-pdfs .library-entry .field {
+  height: auto;
+  margin: 2px 0;
+  padding: 5px 6px;
+  font-size: 10px;
+}
+.source-hit p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow-wrap: anywhere;
+}
+.library-entry div {
+  flex-wrap: wrap;
+}
+.studio-dialog.source-viewer {
+  max-width: min(900px, calc(100vw - 32px));
+}
+.source-viewer .image-viewer-stage {
+  display: block;
+  height: 72dvh;
+  overflow: auto;
+}
+.message-passages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 2px 0 6px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+
+/* ---- Literature files ---- */
+.library-export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+/* ---- Works around a source ---- */
+.studio-dialog.related-dialog {
+  max-width: 640px;
+}
+.related-dialog .auth-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+.related-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 11px;
+}
+.related-path span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.related-path button {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.related-here {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.related-here span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.related-list {
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.related-list .literature-result h4 {
+  font-size: 13px;
+}
+.related-list .literature-result p,
+.related-list .literature-result > span {
+  font-size: 11px;
+}
+.related-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 7px;
+}
+.related-actions > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 11px;
+}
+.related-actions button {
+  margin: 0;
+  font-size: 11px;
+}
+
+/* ---- Merging duplicates ---- */
+.merge-details summary {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  cursor: pointer;
+}
+.merge-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 11px;
+}
+.merge-choice fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.merge-choice legend {
+  color: var(--muted-foreground);
+}
+.merge-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Document check ---- */
+.check-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.check-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.check-list h4 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.check-list h4 span {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.check-clean,
+.check-item > p:first-child {
+  display: flex;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.check-item {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+.check-item svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+}
+.check-item.fehler > p:first-child svg {
+  color: var(--destructive);
+}
+.check-item > p > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.check-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}

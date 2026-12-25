@@ -59,7 +59,7 @@ export const AI_RECIPIENTS: Recipient[] = PROVIDER_IDS.map((id) => ({
   name: PROVIDERS[id].label,
   hosts: [new URL(PROVIDERS[id].base ?? "https://generativelanguage.googleapis.com").hostname],
   when: "Wenn du mit deinem Schlüssel dieses Anbieters eine Frage stellst",
-  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf, der Kontext aus deinem Projekt, angehängte Bilder und dein API-Schlüssel",
+  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf, der Kontext aus deinem Projekt mit passenden Textstellen aus deinen Quellen-PDFs, angehängte Bilder und dein API-Schlüssel. Bei der Dokumentprüfung der ganze Text",
   ...AI[id],
 }));
 
@@ -68,7 +68,7 @@ export const FREE_AI_RECIPIENT: Recipient = {
   name: `${FREE_AI.company} (kostenlose KI)`,
   hosts: ["api.groq.com"],
   when: "Wenn die kostenlose KI angeboten wird, du sie eingeschaltet hast und eine Frage ohne eigenen Schlüssel stellst",
-  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf und der Kontext aus deinem Projekt. Nicht dabei sind Name und E-Mail-Adresse deines Kontos und Bilder",
+  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf und der Kontext aus deinem Projekt mit passenden Textstellen aus deinen Quellen-PDFs. Nicht dabei sind Name und E-Mail-Adresse deines Kontos und Bilder",
   place: { kind: "outside", label: "USA" },
   note: "Die Anfrage läuft über den Server dieser App bei Supabase, der den Text nur weiterreicht und nicht speichert. Groq nutzt Anfragen laut Vertrag nicht zum Training und speichert sie im Normalfall nicht. Bei Störungen oder Missbrauchsverdacht bleiben Protokolle bis zu 30 Tage in den USA. Das Angebot gilt erst ab 18 Jahren.",
   source: "https://console.groq.com/docs/your-data",
@@ -81,7 +81,7 @@ export const PDF_RECIPIENT: Recipient = {
   name: PDF_SERVICE.name,
   hosts: [new URL(PDF_SERVICE.url).hostname],
   when: "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung",
-  what: "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind Chat, Konto und Schlüssel",
+  what: "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind die Quellen-PDFs im Ordner „quellen“, Chat, Konto und Schlüssel",
   place: PDF_IN_EU ? { kind: "eu", label: "EU" } : { kind: "unverified", label: "ungeprüft" },
   ...(PDF_IN_EU
     ? {}
@@ -97,7 +97,7 @@ export const CLOUD_RECIPIENT: Recipient = {
   name: "Supabase (Konto und Cloud)",
   hosts: ["supabase.co"],
   when: "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist",
-  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen",
+  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), was Google oder GitHub bei der Anmeldung übermittelt, eingerichtete Passkeys und Authenticator-Apps, Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen",
   place: { kind: "eu", label: "Irland (EU)" },
   note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen; Metadaten, Protokolle und Supportdaten können laut Anbieter auch außerhalb der EU verarbeitet werden.",
   source: "https://supabase.com/privacy",
@@ -114,6 +114,26 @@ export const INVITE_RECIPIENT: Recipient = {
   source: "https://resend.com/security/gdpr",
 };
 
+/** Worded to hold before and after the owner turns the providers on (see sign-in.ts). */
+export const SIGN_IN_RECIPIENTS: Recipient[] = [
+  {
+    name: "Google (Anmeldung)",
+    hosts: ["accounts.google.com"],
+    when: "Wenn die Anmeldung mit Google angeboten wird und du sie benutzt",
+    what: "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von Google deine E-Mail-Adresse, deinen Namen und dein Profilbild. Keine Projekte",
+    place: { kind: "outside", label: "weltweit" },
+    source: "https://policies.google.com/privacy",
+  },
+  {
+    name: "GitHub (Anmeldung)",
+    hosts: ["github.com"],
+    when: "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt",
+    what: "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte",
+    place: { kind: "outside", label: "USA" },
+    source: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+  },
+];
+
 /** Worded to hold before and after the owner turns the check on (see bot-check.ts). */
 export const BOT_RECIPIENT: Recipient = {
   name: "Cloudflare Turnstile (Schutz vor Bots)",
@@ -129,8 +149,8 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "Crossref",
     hosts: ["api.crossref.org"],
-    when: "Bei Literatursuche und Quellenprüfung, auch automatisch, wenn die KI eine neue Quelle nennt",
-    what: "Suchbegriffe; bei der Prüfung Titel, Erstautor und DOI deiner Quellen",
+    when: "Bei Literatursuche und Quellenprüfung, wenn du zu einem Quellen-PDF einen Eintrag anlegst, und automatisch, wenn die KI eine neue Quelle nennt",
+    what: "Suchbegriffe oder die DOI aus dem PDF; bei der Prüfung Titel, Erstautor und DOI deiner Quellen",
     place: { kind: "unverified", label: "ungeprüft" },
   },
   {
@@ -164,8 +184,8 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "OpenAlex",
     hosts: ["api.openalex.org"],
-    when: "Bei der Literatursuche und wenn du die Literaturdatei prüfen lässt",
-    what: "DOIs der gefundenen oder geprüften Quellen",
+    when: "Bei der Literatursuche, wenn du die Literaturdatei prüfen lässt und wenn du zu einer Quelle zitierende oder verwandte Arbeiten ansiehst",
+    what: "DOIs der gefundenen oder geprüften Quellen; ohne DOI der Titel der Quelle, zu der du verwandte Arbeiten suchst",
     place: { kind: "unverified", label: "ungeprüft" },
   },
 ];
@@ -173,7 +193,7 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
 const GIT_WHEN =
   "Nur wenn du ein Projekt mit einem Repository verbindest: beim Öffnen des Git-Fensters und bei jedem Abgleich";
 const GIT_WHAT =
-  "Dein Zugangsschlüssel für diesen Dienst und beim Abgleichen alle Projektdateien: Text, Literatur und Bilder, dazu deine Beschreibung der Änderung. Nicht dabei sind Chat und andere Schlüssel";
+  "Dein Zugangsschlüssel für diesen Dienst und beim Abgleichen alle Projektdateien: Text, Literatur, Bilder und Quellen-PDFs, dazu deine Beschreibung der Änderung. Nicht dabei sind Chat und andere Schlüssel";
 
 /** Repositories the visitor connects; each gets data straight from the browser. */
 export const GIT_RECIPIENTS: Recipient[] = [
@@ -225,6 +245,7 @@ export const RECIPIENTS: Recipient[] = [
   HOSTING_RECIPIENT,
   ANALYTICS_RECIPIENT,
   CLOUD_RECIPIENT,
+  ...SIGN_IN_RECIPIENTS,
   INVITE_RECIPIENT,
   BOT_RECIPIENT,
   PDF_RECIPIENT,

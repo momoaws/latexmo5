@@ -1,7 +1,8 @@
 import { t } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
-import type { LiveDoc } from "./live-doc";
+import { notInDatabase } from "./database-ready";
+import { hunks, type LiveDoc } from "./live-doc";
 
 export type Suggestion = {
   id: string;
@@ -95,4 +96,58 @@ export async function decideSuggestion(
 export async function withdrawSuggestion(id: string): Promise<void> {
   const { error } = await supabase.from("project_suggestions").delete().eq("id", id);
   if (error) throw fail(t("Vorschlag zurückziehen"), error);
+}
+
+/** Whether the database can take suggestions along when a file gets a new name. */
+export async function canMoveSuggestions(projectId: string): Promise<boolean> {
+  // Moves nothing: no file has an empty name.
+  const { error } = await supabase.rpc("move_file_suggestions", {
+    p_project: projectId,
+    p_from: "",
+    p_to: "",
+    p_anchors: {},
+  });
+  if (error && !notInDatabase(error)) throw fail(t("Vorschläge mitnehmen"), error);
+  return !error;
+}
+
+/**
+ * The places of a file's suggestions in the same text under its new name. Renaming can change the
+ * text a little (a file that mentions itself), so the places are carried over that difference; a
+ * suggestion whose own text changed gets none and shows as outdated.
+ */
+export function movedAnchors(
+  live: LiveDoc,
+  to: string,
+  before: string,
+  placed: PlacedSuggestion[],
+): Record<string, unknown> {
+  const after = live.files()[to];
+  if (after === undefined) return {};
+  const changes = hunks(before, after);
+  const anchors: Record<string, unknown> = {};
+  for (const { id, at } of placed) {
+    if (!at || changes.some((change) => change.from < at.to && change.to > at.from)) continue;
+    const by = changes
+      .filter((change) => change.to <= at.from)
+      .reduce((sum, change) => sum + change.replacement.length - change.original.length, 0);
+    anchors[id] = live.anchor(to, at.from + by, at.to + by);
+  }
+  return anchors;
+}
+
+/** Open suggestions follow their file to its new name, for everyone in the project. */
+export async function moveFileSuggestions(
+  projectId: string,
+  from: string,
+  to: string,
+  anchors: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await supabase.rpc("move_file_suggestions", {
+    p_project: projectId,
+    p_from: from,
+    p_to: to,
+    p_anchors: anchors as Json & object,
+  });
+  if (error) throw fail(t("Vorschläge mitnehmen"), error);
 }

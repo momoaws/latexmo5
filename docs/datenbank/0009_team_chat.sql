@@ -1,5 +1,5 @@
 -- Team-Chat: Nachrichten zwischen allen, die an einem Projekt mitarbeiten.
--- Noch nicht angewendet. Danach hier vermerken: Migration "team_chat".
+-- Angewendet im Supabase-Projekt der App als Migration "team_chat".
 
 CREATE TABLE public.project_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

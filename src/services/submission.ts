@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import { findMainFile } from "./migrate";
 import { pickCompiler } from "./pdf";
+import { sourcePdfs } from "./source-pdfs";
 import { folderOf, removeComments, usedFiles } from "./tex-refs";
 
 export type SubmissionKind = "abgabe" | "arxiv";
@@ -44,7 +45,10 @@ export function buildSubmission(files: Record<string, string>, kind: SubmissionK
         "Einige Dateinamen setzt ein Makro zusammen. Deshalb sind alle Projektdateien im Paket, auch vielleicht ungenutzte.",
       ),
     );
-  const names = Object.keys(files).filter((name) => uncertain || used.has(name));
+  const papers = new Set(sourcePdfs(files));
+  const names = Object.keys(files).filter(
+    (name) => used.has(name) || (uncertain && !papers.has(name)),
+  );
   if (missing.length)
     notes.push(t("Im Projekt fehlt: {0}.", list([...new Set(missing.map((item) => item.path))])));
 
