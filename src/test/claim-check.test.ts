@@ -48,6 +48,17 @@ describe("sentences with a citation", () => {
     ]);
   });
 
+  it("copes with a long footnote or citation at the end of a paragraph", () => {
+    // It once tried every way to split the footnote, which froze the page for good.
+    const note = `\\footnote{${"Eine lange Anmerkung. ".repeat(40)}}`;
+    const files = {
+      "main.tex": `Das zeigt eine Studie \\cite{a}.${note}\n\n\\begin{center}x\\end{center}`,
+    };
+    const start = performance.now();
+    expect(citedClaims(files).map((claim) => claim.key)).toEqual(["a"]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("checks every source of a sentence, and leaves out what claims nothing", () => {
     const found = claims(
       "\\section{Eins}\n% \\cite{x}\n\\nocite{y}\n\\begin{itemize}\n\\item Das zeigen\nzwei Studien \\cite{a, b}\n\\item Nichts\n\\end{itemize}\n\\section{Zwei}\nDavor war es anders. Das gilt auch hier \\cite[S. 12--14]{c}, siehe \\cite[Kap.~3]{c}.",
