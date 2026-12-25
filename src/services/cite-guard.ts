@@ -162,7 +162,20 @@ type Lookups = {
   search: (query: string, source: LiteratureSource) => Promise<LiteratureResult[]>;
 };
 
-async function crossrefRecord(doi: string): Promise<LiteratureResult | null> {
+const CROSSREF_KINDS: Record<string, string> = {
+  "book-chapter": "incollection",
+  "proceedings-article": "inproceedings",
+  book: "book",
+  monograph: "book",
+  "edited-book": "book",
+  dissertation: "phdthesis",
+  report: "techreport",
+  dataset: "misc",
+  "posted-content": "misc",
+};
+
+/** What Crossref has under a DOI, complete enough for an entry in the bibliography. */
+export async function lookupDoi(doi: string): Promise<LiteratureResult | null> {
   const response = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(t("Crossref ist gerade nicht erreichbar."));
@@ -173,6 +186,11 @@ async function crossrefRecord(doi: string): Promise<LiteratureResult | null> {
       published?: { "date-parts"?: number[][] };
       "container-title"?: string[];
       DOI?: string;
+      type?: string;
+      volume?: string;
+      issue?: string;
+      page?: string;
+      publisher?: string;
     };
   };
   return {
@@ -183,11 +201,16 @@ async function crossrefRecord(doi: string): Promise<LiteratureResult | null> {
     year: String(message.published?.["date-parts"]?.[0]?.[0] ?? ""),
     journal: message["container-title"]?.[0] ?? "",
     doi: message.DOI ?? doi,
+    type: CROSSREF_KINDS[message.type ?? ""] ?? "article",
+    ...(message.volume ? { volume: message.volume } : {}),
+    ...(message.issue ? { number: message.issue } : {}),
+    ...(message.page ? { pages: message.page.replace(/\s*[-–]+\s*/, "--") } : {}),
+    ...(message.publisher ? { publisher: message.publisher } : {}),
   };
 }
 
 const LOOKUPS: Lookups = {
-  doi: crossrefRecord,
+  doi: lookupDoi,
   arxiv: (id) => lookupArxiv({ data: { id } }),
   search: searchLiterature,
 };

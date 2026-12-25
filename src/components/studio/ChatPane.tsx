@@ -18,7 +18,9 @@ import {
   ShieldAlert,
   Check,
   Undo2,
+  FileText,
 } from "lucide-react";
+import "./science.css";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -185,6 +187,8 @@ export function ChatPane(p: {
   check: CheckProgress | null;
   onSetHunks: (hunks: Hunk[], applied: boolean) => void;
   onJump: (file: string, line: number) => void;
+  /** Opens a source PDF at a page. */
+  onSource: (file: string, page: number) => void;
   /** The sources of the newest answer are being looked up. */
   checking: boolean;
   onAddSource: (check: CiteCheck) => void;
@@ -319,6 +323,24 @@ export function ChatPane(p: {
                     <span>{name}</span>
                   </div>
                 ))}
+                {m.passages && m.passages.length > 0 && (
+                  <div className="message-passages">
+                    <span>{t("Aus deinen Quellen-PDFs:")}</span>
+                    {m.passages
+                      .filter((item) => p.files[item.file] !== undefined)
+                      .map((item) => (
+                        <button
+                          key={`${item.file}-${item.page}`}
+                          className="context-more"
+                          title={t("Seite öffnen")}
+                          onClick={() => p.onSource(item.file, item.page)}
+                        >
+                          <FileText size={10} />
+                          {item.file.split("/").pop()}, {t("S. {0}", item.page)}
+                        </button>
+                      ))}
+                  </div>
+                )}
                 <div className="message-text">
                   {parsed.text ||
                     (p.busy && index === p.messages.length - 1

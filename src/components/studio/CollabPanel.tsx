@@ -15,6 +15,7 @@ import {
   Trash2,
   Undo2,
   X,
+  GitCompare,
 } from "lucide-react";
 import { readableError } from "@/lib/readable-error";
 import { toast } from "sonner";
@@ -512,6 +513,7 @@ function Versions(p: {
   canEdit: boolean;
   canRestore: boolean;
   onRestore: (files: Record<string, string>) => void;
+  onCompare: (version: string) => void;
 }) {
   const [list, setList] = useState<VersionMeta[] | null>(null);
   const [label, setLabel] = useState("");
@@ -630,6 +632,13 @@ function Versions(p: {
               {t("Nur {0} wiederherstellen", shownFile)}
             </button>
           )}
+          <button
+            className="secondary-button"
+            onClick={() => p.onCompare(selected.meta.id)}
+          >
+            <GitCompare size={14} />
+            {t("Als Dokument vergleichen")}
+          </button>
           <button
             className="secondary-button"
             disabled={busy}
@@ -752,6 +761,8 @@ export function CollabPanel(p: {
   onResolve: (id: string, resolved: boolean) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
   onJump: (file: string, line: number) => void;
+  /** Shows a version and today's state as one marked document. */
+  onCompare: (version: string) => void;
   onRestore: (files: Record<string, string>) => void;
   canEdit: boolean;
   canComment: boolean;
@@ -828,6 +839,7 @@ export function CollabPanel(p: {
             canEdit={p.canEdit}
             canRestore={p.canRestore}
             onRestore={p.onRestore}
+            onCompare={p.onCompare}
           />
         )}
         {p.projectId && p.view === "suggestions" && <Suggestions {...p} />}

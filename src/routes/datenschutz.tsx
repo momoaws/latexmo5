@@ -157,6 +157,7 @@ function PrivacyPage() {
         <h2>{t("KI-Anfragen")}</h2>
         <p>{t("Mit eigenem Schlüssel gehen Fragen direkt aus deinem Browser an dessen Anbieter, und dort gelten dessen Bedingungen. Übertragen werden deine Frage, markierter Text, der jüngste Gesprächsverlauf, angehängte Bilder, der Schlüssel dieses Anbieters und der Kontext aus deinem Projekt.")}</p>
         <p>{t("Der Kontext kann bei kurzen Arbeiten der gesamte Text sein. Bei langen sind es passende Abschnitte aus allen Kapiteln, dazu Gliederung, Labels und Literaturliste. Unter dem Chat siehst du, was mitgeht, und kannst es selbst auswählen.")}</p>
+        <p>{t("Hast du Paper als Quellen-PDFs im Projekt, liest dein Browser sie selbst. Zu deiner Frage gehen nur passende Textstellen daraus mit. Welche das waren, steht an der Frage; im Reiter „Literatur“ schaltest du es ab. „Dokument prüfen“ schickt den ganzen Text Abschnitt für Abschnitt an den Anbieter deines Schlüssels, und zwar erst, wenn du es startest.")}</p>
         <p>{t("Ist ein Schlüssel gespeichert, baut die App beim Öffnen schon eine leere Verbindung zu diesem Anbieter auf; Inhalte gehen erst mit deiner Frage hinaus.")}</p>
         <p>{t("Wird die kostenlose KI angeboten und schaltest du sie ein, laufen Fragen ohne eigenen Schlüssel über den Server dieser App. Dort zählen wir nur, wie viele Anfragen dein Konto an einem Tag gestellt hat; die Texte werden nicht gespeichert.")}</p>
         <Recipients list={[FREE_AI_RECIPIENT]} />

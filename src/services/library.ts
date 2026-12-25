@@ -1,6 +1,15 @@
 import { t } from "@/lib/i18n";
 import { parseBib, type BibEntry } from "./bibliography";
-import { editEntries, normalizeDoi, renderEntry, setFields, WorkIndex } from "./bib-edit";
+import {
+  bibFiles,
+  editEntries,
+  mainBib,
+  mergeDuplicates,
+  normalizeDoi,
+  renderEntry,
+  setFields,
+  WorkIndex,
+} from "./bib-edit";
 
 // Zotero and Mendeley collections that keep the project's bibliography up to date.
 //
@@ -92,6 +101,28 @@ export function dropEntries(bib: string, keys: Set<string>): string {
     return null;
   });
   return skipped.length ? `${skipped.join("\n")}\n${text}` : text;
+}
+
+/**
+ * Merges entries like mergeDuplicates and remembers those from a linked library that disappear, so
+ * the next sync does not bring them back.
+ */
+export function mergeEntries(
+  files: Record<string, string>,
+  group: BibEntry[],
+  chosen: Parameters<typeof mergeDuplicates>[2] = {},
+): { files: Record<string, string>; key: string } {
+  const merged = mergeDuplicates(files, group, chosen);
+  const name = mainBib(merged.files);
+  const left = new Set(
+    bibFiles(merged.files).flatMap((file) =>
+      parseBib(merged.files[file] ?? "").flatMap((entry) => syncOrigin(entry)?.id ?? []),
+    ),
+  );
+  const gone = group.flatMap((entry) => syncOrigin(entry)?.id ?? []).filter((id) => !left.has(id));
+  if (!gone.length || merged.files[name] === undefined) return merged;
+  const marks = [...new Set(gone)].map((id) => `% studio-sync-skip: ${id}\n`).join("");
+  return { ...merged, files: { ...merged.files, [name]: marks + merged.files[name] } };
 }
 
 // Merging ---------------------------------------------------------------------------------------
