@@ -9,7 +9,7 @@ export type Macros = {
   commands: Map<string, Command>;
   environments: Map<string, Environment>;
   /** Names given with \newtheorem: what they are called, and whether they are numbered. */
-  theorems: Map<string, { name: string; numbered: boolean }>;
+  theorems: Map<string, { name: string; numbered: boolean; within?: string; shared?: string }>;
 };
 export const noMacros = (): Macros => ({
   commands: new Map(),
@@ -181,7 +181,12 @@ function definition(text: string, word: string, start: number, macros: Macros): 
     const within = bracket(text, i, "[", "]");
     if (within) i = within.end;
     if (!name || title === undefined) return null;
-    macros.theorems.set(name, { name: title, numbered: text[start] !== "*" });
+    macros.theorems.set(name, {
+      name: title,
+      numbered: text[start] !== "*",
+      ...(within ? { within: within.content.trim() } : {}),
+      ...(shared ? { shared: shared.content.trim() } : {}),
+    });
     return i;
   }
   return null;

@@ -151,7 +151,8 @@ function block(element: Element): string {
       `## ${element.querySelector("h2")?.textContent ?? "Literaturverzeichnis"}`,
       ...[...element.querySelectorAll("li")].map((item) => {
         const text = item.querySelector("div");
-        return `\\[${item.querySelector("span")?.textContent?.replace(/\D/g, "")}\\] ${text ? inline(text).trim() : ""}`;
+        const number = item.querySelector("span")?.textContent?.replace(/^\[|\]$/g, "");
+        return `${number ? `\\[${number}\\] ` : ""}${text ? inline(text).trim() : ""}`;
       }),
     ].join("\n\n");
   return blocks(element);

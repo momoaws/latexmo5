@@ -233,7 +233,8 @@ button:not([class]) {
   white-space: nowrap;
 }
 @media (max-width: 430px) {
-  .key-label {
+  .key-label,
+  .app-header .version-label {
     display: none;
   }
 }
@@ -578,6 +579,10 @@ button:not([class]) {
 }
 .outline-item.level-2 {
   padding-left: 15px;
+  font-size: 9px;
+}
+.outline-item.level-3 {
+  padding-left: 30px;
   font-size: 9px;
 }
 .outline-dot {
@@ -2770,6 +2775,18 @@ dl.paper-list dd {
 .paper-toc a span:not(:empty) {
   display: inline-block;
   min-width: 30px;
+}
+.paper-toc li.level-0 {
+  font-weight: 700;
+  margin-top: 12px;
+}
+.paper-bibliography.by-author li {
+  display: block;
+  padding-left: 22px;
+  text-indent: -22px;
+}
+.paper-bibliography.by-author li > div {
+  display: inline;
 }
 .paper-bibliography ol,
 .paper-footnotes ol {
