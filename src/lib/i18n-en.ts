@@ -1,3 +1,4 @@
+import { handin } from "./i18n-en-handin";
 import { claims } from "./i18n-en-claims";
 import { science } from "./i18n-en-science";
 
@@ -8,6 +9,7 @@ import { science } from "./i18n-en-science";
  */
 export const en: Record<string, string> = {
   ...science,
+  ...handin,
   ...claims,
   Design: "Theme",
   Anmelden: "Sign in",

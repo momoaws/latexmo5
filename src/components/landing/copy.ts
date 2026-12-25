@@ -103,7 +103,7 @@ export const COPY: Record<Language, Copy> = {
         ],
         [
           "Abgabe",
-          "ZIP mit genau den Dateien, die dein Dokument braucht, arXiv-Paket, Word mit bearbeitbaren Formeln oder Markdown.",
+          "Ein Check nach den Vorgaben von zehn Hochschulen findet fehlende Angaben, Platzhalter und Mängel im PDF. Export als ZIP, arXiv-Paket, Word oder Markdown.",
         ],
         ["Offline", "Nach dem ersten Besuch öffnet sich das Studio auch ohne Verbindung."],
       ],
@@ -201,7 +201,7 @@ export const COPY: Record<Language, Copy> = {
         ],
         [
           "Submission",
-          "A ZIP with exactly the files your document needs, an arXiv package, Word with editable formulas, or Markdown.",
+          "A check based on the rules of ten German universities finds missing details, placeholders and flaws in the PDF. Export as ZIP, arXiv package, Word or Markdown.",
         ],
         ["Offline", "After your first visit, the studio also opens without a connection."],
       ],

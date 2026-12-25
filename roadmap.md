@@ -111,6 +111,8 @@
 - [x] Weitere Hochschulvorlagen nach veröffentlichten Mustern: Stuttgart Informatik, KIT Physik, Köln WiSo, TU Dresden Mathematik, Hamburg SLM, Freiburg Mathematik. Dazu Beamer-Vorträge, Poster, Lebensläufe und Anschreiben; Katalog mit Suche und Filtern.
 - [x] Projekt duplizieren und Projekte als eigene Vorlage speichern.
 - [x] Export als Abgabe-ZIP, arXiv-Paket, Word und Markdown.
+- [x] Abgabe-Check für deutsche Hochschulen: Titelblatt, Erklärung, KI-Angabe, Platzhalter und das fertige PDF (Format, Schriften, Seitenzahl), nach den veröffentlichten Vorgaben von zehn Fakultäten oder allgemein. Mit einem echten PDF des LaTeX-Dienstes geprüft.
+- [ ] HU Berlin in den Abgabe-Check aufnehmen (das Merkblatt der Informatik war nicht abrufbar).
 - [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
 - [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).
 - [ ] Neue Vorlagen über den LaTeX-Dienst latex.ytotech.com übersetzen (von der Entwicklungsumgebung nicht erreichbar).
