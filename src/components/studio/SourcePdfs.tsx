@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { FileText, FileUp, LoaderCircle, Plus, Quote, Search, Sparkles } from "lucide-react";
+import { FileText, FileUp, LoaderCircle, Plus, Quote, ScanSearch, Search, Sparkles } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +41,8 @@ export function SourcePdfs(p: {
   /** Ties a PDF to an entry of the bibliography. */
   onLink: (name: string, key: string) => void;
   onAddSource: (item: LiteratureResult) => string;
+  /** Opens the check whether the sources say what the text claims. */
+  onCheckClaims: () => void;
   forAi: boolean;
   onForAi: (on: boolean) => void;
 }) {
@@ -150,6 +152,10 @@ export function SourcePdfs(p: {
             <Sparkles size={11} />
             {t("Passende Textstellen mit Seitenzahl an die KI geben")}
           </label>
+          <button className="secondary-button full-width" onClick={p.onCheckClaims}>
+            <ScanSearch size={13} />
+            {t("Belege prüfen")}
+          </button>
           <div className="literature-search">
             <input
               aria-label={t("In allen Quellen-PDFs suchen")}

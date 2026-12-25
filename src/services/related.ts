@@ -124,3 +124,75 @@ export async function relatedWorks(
   );
   return { works: results.map(readWork), total: count };
 }
+
+type AbstractItem = OpenAlexItem & {
+  abstract_inverted_index?: Record<string, number[]> | null;
+  best_oa_location?: { pdf_url?: string | null } | null;
+};
+export type FoundAbstract = { abstract: string; pdf: string };
+
+/** OpenAlex hands abstracts out as a list of words with their positions. */
+export function joinAbstract(index: Record<string, number[]> | null | undefined): string {
+  const words: string[] = [];
+  for (const [word, places] of Object.entries(index ?? {}))
+    for (const place of places) words[place] = word;
+  return plainText(words.filter(Boolean).join(" "));
+}
+
+/** Searches by title cost one question each, so a long list ends here. */
+const MOST_TITLES = 20;
+
+/** Abstracts and free PDFs for entries of the bibliography, by key; what is unknown is left out. */
+export async function findAbstracts(
+  entries: BibEntry[],
+  signal?: AbortSignal,
+): Promise<Record<string, FoundAbstract>> {
+  const found: Record<string, FoundAbstract> = {};
+  const select = "select=doi,title,publication_year,abstract_inverted_index,best_oa_location";
+  const keep = (entry: BibEntry, item: AbstractItem) => {
+    const pdf = item.best_oa_location?.pdf_url ?? "";
+    found[entry.key] = {
+      abstract: joinAbstract(item.abstract_inverted_index),
+      pdf: /^https?:\/\//i.test(pdf) ? pdf : "",
+    };
+  };
+  const ask = async (query: string): Promise<AbstractItem[]> => {
+    const response = await fetch(`${API}?${select}&${query}`, signal ? { signal } : {});
+    if (response.status === 429)
+      throw new Error(
+        t("Das kostenlose Tageskontingent von OpenAlex ist aufgebraucht. Bitte morgen erneut versuchen."),
+      );
+    if (!response.ok) throw new Error(t("OpenAlex ist gerade nicht erreichbar."));
+    return ((await response.json()) as { results?: AbstractItem[] }).results ?? [];
+  };
+  const doiOf = (entry: BibEntry) => {
+    const arxiv = arxivId(entry).replace(/v\d+$/, "");
+    const doi = (normalizeDoi(entry.fields["doi"]) || (arxiv ? `10.48550/arxiv.${arxiv}` : "")).toLowerCase();
+    return /^10\.\S+$/.test(doi) && !/[,|]/.test(doi) ? doi : "";
+  };
+  const titleOf = (entry: BibEntry) => entry.fields["title"]?.replace(/[{}\\,|:]/g, " ").trim() ?? "";
+  const withDoi = entries.filter((entry) => doiOf(entry));
+  for (let start = 0; start < withDoi.length; start += 50) {
+    const part = withDoi.slice(start, start + 50);
+    const dois = [...new Set(part.map(doiOf))].join("|");
+    for (const item of await ask(`per-page=50&filter=doi:${encodeURIComponent(dois)}`))
+      for (const entry of part)
+        // A mistyped DOI leads to another paper, whose abstract would prove nothing.
+        if (
+          doiOf(entry) === normalizeDoi(item.doi ?? "").toLowerCase() &&
+          (!titleOf(entry) || titleSimilarity(titleOf(entry), item.title ?? "") >= 0.5)
+        )
+          keep(entry, item);
+  }
+  const byTitle = entries.filter((entry) => !doiOf(entry) && titleOf(entry)).slice(0, MOST_TITLES);
+  for (const entry of byTitle) {
+    const year = Number(yearOf(entry));
+    const items = await ask(`per-page=5&filter=title.search:${encodeURIComponent(titleOf(entry))}`);
+    const match = items
+      .filter((item) => titleSimilarity(titleOf(entry), item.title ?? "") >= 0.85)
+      .filter((item) => !year || !item.publication_year || Math.abs(item.publication_year - year) <= 2)
+      .sort((a, b) => Number(Boolean(b.abstract_inverted_index)) - Number(Boolean(a.abstract_inverted_index)))[0];
+    if (match) keep(entry, match);
+  }
+  return found;
+}
