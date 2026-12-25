@@ -38,6 +38,8 @@ export type CompiledDocument = {
   date: string;
   abstract: string;
   body: string;
+  /** The body piece by piece, so the preview only has to redraw what changed. */
+  blocks: string[];
   warnings: string[];
   diagnostics: Diagnostic[];
 };
@@ -430,9 +432,20 @@ function blank(text: string, from: number, to: number): string {
   return text.slice(0, from) + text.slice(from, to).replace(/[^\n]/g, " ") + text.slice(to);
 }
 
+const formulas = new Map<string, string>();
+const MAX_FORMULAS = 5000;
+
 function math(ctx: Context, expression: string, displayMode: boolean): string {
   const code = expression.replace(/\\ensuremath(?![a-zA-Z])\s*/g, "");
-  return katex.renderToString(mathColors(code, ctx.colors.names), { displayMode, throwOnError: false, trust: false });
+  const colored = mathColors(code, ctx.colors.names);
+  // The preview is compiled again after every pause in typing, and hardly any formula has changed.
+  const key = `${displayMode ? "D" : "I"}${colored}`;
+  const known = formulas.get(key);
+  if (known !== undefined) return known;
+  const html = katex.renderToString(colored, { displayMode, throwOnError: false, trust: false });
+  if (formulas.size >= MAX_FORMULAS) formulas.clear();
+  formulas.set(key, html);
+  return html;
 }
 
 function attrs(ctx: Context, offset: number, id?: string): string {
@@ -1421,16 +1434,16 @@ function renderHeading(
   return `<${tag}${attrs(ctx, base + offset, id)}>${number ? `${number}&nbsp;&nbsp; ` : ""}${html}</${tag}>`;
 }
 
-function renderBlocks(text: string, base: number, ctx: Context): string {
+/** Renders paragraphs and environments; `parts` receives them one by one. */
+function renderBlocks(text: string, base: number, ctx: Context, parts: string[] = []): string {
   const pattern = new RegExp(BLOCK.source, "g");
-  let out = "";
   let paragraph = 0;
   const flush = (to: number) => {
     const raw = text.slice(paragraph, to);
     const lead = raw.length - raw.trimStart().length;
     if (!raw.trim()) return;
     const html = inline(raw.trim(), ctx, base + paragraph + lead);
-    if (html.trim()) out += `<p${attrs(ctx, base + paragraph + lead)}>${html}</p>`;
+    if (html.trim()) parts.push(`<p${attrs(ctx, base + paragraph + lead)}>${html}</p>`);
   };
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
@@ -1516,12 +1529,12 @@ function renderBlocks(text: string, base: number, ctx: Context): string {
       else if (token.startsWith("\\bibliography{") || token.startsWith("\\printbibliography"))
         block = "\u0001BIB\u0001";
     }
-    out += block;
+    if (block) parts.push(block);
     paragraph = end;
     pattern.lastIndex = end;
   }
   flush(text.length);
-  return out;
+  return parts.join("");
 }
 
 // ---------------------------------------------------------------------------
@@ -1680,18 +1693,33 @@ export function compileProject(
   const begin = text.indexOf("\\begin{document}");
   const bodyStart = begin >= 0 ? begin + 16 : 0;
   const finish = text.indexOf("\\end{document}", bodyStart);
-  let body = renderBlocks(text.slice(bodyStart, finish < 0 ? text.length : finish), bodyStart, ctx);
-  if (keywords) body = `<p class="paper-keywords"><strong>${ctx.english ? "Keywords" : "Schlüsselwörter"}:</strong> ${keywords}</p>${body}`;
+  const parts: string[] = [];
+  renderBlocks(text.slice(bodyStart, finish < 0 ? text.length : finish), bodyStart, ctx, parts);
+  if (keywords)
+    parts.unshift(
+      `<p class="paper-keywords"><strong>${ctx.english ? "Keywords" : "Schlüsselwörter"}:</strong> ${keywords}</p>`,
+    );
 
+  /** Puts a list in place of the first mark for it and takes out the others. */
+  const place = (mark: string, html: string): boolean => {
+    let found = false;
+    parts.forEach((part, index) => {
+      if (!part.includes(mark)) return;
+      parts[index] = part
+        .split(mark)
+        .reduce((before, after) => `${before}${found ? "" : ((found = true), html)}${after}`);
+    });
+    return found;
+  };
   const bibliography = renderBibliography(ctx);
-  body = body.includes("\u0001BIB\u0001")
-    ? body.replace("\u0001BIB\u0001", bibliography).replace(/\u0001BIB\u0001/g, "")
-    : body + bibliography;
-  body = body.replace("\u0001TOC\u0001", renderToc(ctx)).replace(/\u0001TOC\u0001/g, "");
+  if (!place("\u0001BIB\u0001", bibliography)) parts.push(bibliography);
+  place("\u0001TOC\u0001", renderToc(ctx));
   if (ctx.footnotes.length)
-    body += `<section class="paper-footnotes"><ol>${ctx.footnotes
-      .map((note, index) => `<li id="fn-${index + 1}"><span>${index + 1}</span><div>${note}</div></li>`)
-      .join("")}</ol></section>`;
+    parts.push(
+      `<section class="paper-footnotes"><ol>${ctx.footnotes
+        .map((note, index) => `<li id="fn-${index + 1}"><span>${index + 1}</span><div>${note}</div></li>`)
+        .join("")}</ol></section>`,
+    );
 
   const reported = new Set<number>();
   const resolve = (html: string): string =>
@@ -1736,13 +1764,16 @@ export function compileProject(
           a.line - b.line,
       );
 
+  const abstractHtml = resolve(abstract);
+  const blocks = parts.map(resolve).filter(Boolean);
   const result = {
     english: ctx.english,
     title: resolve(title),
     author: resolve(author),
     date: resolve(date),
-    abstract: resolve(abstract),
-    body: resolve(body),
+    abstract: abstractHtml,
+    body: blocks.join(""),
+    blocks,
     warnings: checkLayout(source),
   };
   return { ...result, diagnostics: diagnostics() };

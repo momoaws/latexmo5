@@ -1,5 +1,5 @@
 import { t, useLanguage } from "@/lib/i18n";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -34,6 +34,7 @@ import { StudioLogo } from "@/components/StudioLogo";
 import { ChatPane } from "./ChatPane";
 import { StudioDialogs } from "./StudioDialogs";
 import { MathFonts } from "./MathFonts";
+import { Html, PaperBody } from "./PaperHtml";
 import { AccountDialogs, AccountMenu, OPEN_PROJECT, type AccountDialog } from "./AccountDialogs";
 import { useLocalProjects } from "./useLocalProjects";
 import { useCloud } from "./useCloud";
@@ -70,6 +71,7 @@ import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log
 import { useAuth } from "@/hooks/use-auth";
 import { useFreeAi } from "@/services/free-ai";
 import { useOnline } from "@/hooks/use-online";
+import { useSettled } from "@/hooks/use-settled";
 import { readableError } from "@/lib/readable-error";
 import { loadProject, type ProjectData } from "@/services/cloud";
 import { readLocalProject } from "@/services/local-projects";
@@ -779,8 +781,10 @@ export default function Workspace() {
   };
 
   const example = exampleDiff(files["main.tex"] ?? "");
-  const outline = useMemo(() => parseOutline(files), [files]);
-  const labels = useMemo(() => collectLabels(files), [files]);
+  // Read from the whole project, so they follow a moment after the last key instead of with each.
+  const paused = useSettled(files, 250, String(opened.current));
+  const outline = useMemo(() => parseOutline(paused), [paused]);
+  const labels = useMemo(() => collectLabels(paused), [paused]);
   const bibText = Object.entries(files)
     .filter(([name]) => name.endsWith(".bib"))
     .map(([, text]) => text)
@@ -1787,7 +1791,7 @@ export default function Workspace() {
   );
 
   // Shown under the chat: what a question asked right now would send along.
-  const settledFiles = useDeferredValue(shown);
+  const settledFiles = useSettled(shown, 600, String(opened.current));
   const autoContext = useMemo(
     () =>
       prefs.autoContext
@@ -2633,16 +2637,16 @@ export default function Workspace() {
       </Dialog>
       <div className="print-document">
         <article className="print-paper">
-          <h1 dangerouslySetInnerHTML={{ __html: compiled.title }} />
-          <div className="print-author" dangerouslySetInnerHTML={{ __html: compiled.author }} />
-          <div className="print-date" dangerouslySetInnerHTML={{ __html: compiled.date }} />
+          <Html as="h1" html={compiled.title} />
+          <Html className="print-author" html={compiled.author} />
+          <Html className="print-date" html={compiled.date} />
           {compiled.abstract && (
             <section className="print-abstract">
               <h4>{compiled.english ? "Abstract" : "Zusammenfassung"}</h4>
-              <p dangerouslySetInnerHTML={{ __html: compiled.abstract }} />
+              <Html as="p" html={compiled.abstract} />
             </section>
           )}
-          <div className="print-body" dangerouslySetInnerHTML={{ __html: compiled.body }} />
+          <PaperBody className="print-body" blocks={compiled.blocks} />
         </article>
       </div>
       <AccountDialogs

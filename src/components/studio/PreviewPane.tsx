@@ -25,6 +25,7 @@ import type { SyncPoint } from "@/services/synctex";
 import { checkCost } from "./PdfCheck";
 import { PDF_SERVICE, hasPdfConsent } from "@/services/pdf";
 import { PdfPages } from "./PdfPages";
+import { Html, PaperBody } from "./PaperHtml";
 import { CompileMenu, type CompileMenuProps } from "./CompileMenu";
 import { Presentation } from "./Presentation";
 import { ZoomMenu, type Zoom } from "./ZoomMenu";
@@ -432,22 +433,17 @@ export function PreviewPane({
             >
               {/* A title page of its own already says what \maketitle would. */}
               {(document.title || !document.body.includes("paper-titlepage")) && (
-                <h1
-                  dangerouslySetInnerHTML={{ __html: document.title || t("Unbenanntes Dokument") }}
-                />
+                <Html as="h1" html={document.title || t("Unbenanntes Dokument")} />
               )}
-              <div
-                className="paper-authors"
-                dangerouslySetInnerHTML={{ __html: document.author }}
-              />
-              <div className="paper-date" dangerouslySetInnerHTML={{ __html: document.date }} />
+              <Html className="paper-authors" html={document.author} />
+              <Html className="paper-date" html={document.date} />
               {document.abstract && (
                 <div className="paper-abstract">
                   <h4>{document.english ? "Abstract" : "Zusammenfassung"}</h4>
-                  <p dangerouslySetInnerHTML={{ __html: document.abstract }} />
+                  <Html as="p" html={document.abstract} />
                 </div>
               )}
-              <div className="paper-body" dangerouslySetInnerHTML={{ __html: document.body }} />
+              <PaperBody className="paper-body" blocks={document.blocks} />
               {Array.from({ length: pages - 1 }, (_, index) => (
                 <div
                   key={index}
