@@ -3107,6 +3107,60 @@ dl.paper-list dd {
   min-height: 65px;
   margin-bottom: 12px;
 }
+.other-sign-in {
+  display: grid;
+  gap: 8px;
+}
+.other-sign-in .field-hint {
+  margin: 0;
+}
+.or-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.or-line::before,
+.or-line::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.code-field {
+  font-size: 16px;
+  letter-spacing: 0.3em;
+}
+.security-part {
+  display: grid;
+  gap: 10px;
+}
+.security-part + .security-part {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.security-part h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.security-part .field-hint {
+  margin: 0;
+}
+.security-part code {
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.code-image {
+  justify-self: center;
+  width: 176px;
+  height: 176px;
+  padding: 8px;
+  border-radius: 8px;
+  /* Scanners need dark squares on white in both designs. */
+  background: white;
+}
 .auth-sent {
   display: grid;
   justify-items: center;

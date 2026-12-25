@@ -22,6 +22,7 @@ import {
   LITERATURE_RECIPIENTS,
   PDF_IN_EU,
   PDF_RECIPIENT,
+  SIGN_IN_RECIPIENTS,
   PRIVACY_CHECKED,
   type Recipient,
 } from "@/services/privacy";
@@ -173,7 +174,7 @@ function PrivacyPage() {
         <h2>{t("Konto und Cloud")}</h2>
         <p>{t("Ein Konto ist freiwillig. Zugriff auf ein Cloud-Projekt haben du und die Personen, die du einlädst. Wer die Datenbank betreibt, kann technisch darauf zugreifen; die Projekte sind nicht Ende-zu-Ende-verschlüsselt.")}</p>
         <p>{t("Wer an einem Projekt mitarbeitet, sieht die Namen und Beiträge der anderen, wer gerade daran arbeitet und wer welche Stelle geändert hat. Hat dich jemand eingeladen, stammt deine E-Mail-Adresse von dieser Person. Trittst du über einen Link bei, sehen sie die Person, der das Projekt gehört, und alle, die namentlich eingeladen sind. Deine Schlagwörter, dein Archiv und dein Papierkorb sieht nur dein Konto.")}</p>
-        <Recipients list={[CLOUD_RECIPIENT, INVITE_RECIPIENT, BOT_RECIPIENT]} />
+        <Recipients list={[CLOUD_RECIPIENT, ...SIGN_IN_RECIPIENTS, INVITE_RECIPIENT, BOT_RECIPIENT]} />
       </section>
 
       <section>
@@ -214,7 +215,7 @@ function PrivacyPage() {
           <li>
             <strong>{t("Echtes PDF und Fehlerberichte:")}</strong>{" "}{t("deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).")}</li>
         </ul>
-        <p>{t("Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.")}</p>
+        <p>{t("Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort oder, wo angeboten, ein Konto bei Google oder GitHub, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.")}</p>
       </section>
 
       <section>
@@ -244,7 +245,7 @@ function PrivacyPage() {
 
       <section id="konto-loeschen">
         <h2>{t("Konto löschen")}</h2>
-        <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
+        <p>{t("Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts oder, bei einem Konto ohne Passwort, nach erneuter Anmeldung bei Google oder GitHub werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.")}</p>
         <p>{t("In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge, Chat-Nachrichten und aufgezeichneten Änderungen stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.")}</p>
       </section>
 

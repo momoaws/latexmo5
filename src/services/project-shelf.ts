@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * How a person keeps their list of projects in order: tags, archive, trash and own
- * templates. This belongs to the person, not to the project, and is kept in this browser;
- * shelf-sync.ts carries the part about cloud projects to the other devices. A project in the trash is still stored; only deleting it there
- * removes it.
+ * How a person keeps their list of projects in order: tags, archive, trash and own templates. This
+ * belongs to the person, not to the project, and is kept in this browser; shelf-sync.ts carries the
+ * part about cloud projects to the other devices. A project in the trash is still stored; only
+ * deleting it there removes it.
  */
 export type ShelfPlace = "archive" | "trash" | "template";
 export type ShelfEntry = { tags: string[]; place?: ShelfPlace };

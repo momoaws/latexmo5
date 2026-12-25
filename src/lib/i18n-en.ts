@@ -1297,8 +1297,8 @@ export const en: Record<string, string> = {
   "Supabase (Konto und Cloud)": "Supabase (account and cloud)",
   "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist":
     "Only with an account: continuously while a cloud project is open",
-  "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen":
-    "Email address, password (stored only as a hash), profile, projects with images and chat history, every change to the text, suggestions, comments, team chat messages, versions and invited addresses",
+  "E-Mail-Adresse, Passwort (nur als Hash gespeichert), was Google oder GitHub bei der Anmeldung übermittelt, eingerichtete Passkeys und Authenticator-Apps, Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen":
+    "Email address, password (stored only as a hash), what Google or GitHub pass on when you sign in, passkeys and authenticator apps you have set up, profile, projects with images and chat history, every change to the text, suggestions, comments, team chat messages, versions and invited addresses",
   "Irland (EU)": "Ireland (EU)",
   "Resend (Einladungen per E-Mail)": "Resend (invitations by email)",
   "Wenn du jemanden einlädst und der automatische E-Mail-Versand eingeschaltet ist":
@@ -1559,8 +1559,8 @@ export const en: Record<string, string> = {
   "unser Interesse, die App sicher und zuverlässig auszuliefern und zu verbessern (Art. 6 Abs. 1 lit. f DSGVO).":
     "our interest in delivering the app securely and reliably and in improving it (Art. 6(1)(f) GDPR).",
   "deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).": "your consent (Art. 6(1)(a) GDPR).",
-  "Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.":
-    "For an account you need an email address and a password; everything else is optional. There are no automated decisions about you and no profiling.",
+  "Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort oder, wo angeboten, ein Konto bei Google oder GitHub, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.":
+    "For an account you need an email address and a password or, where offered, an account with Google or GitHub; everything else is optional. There are no automated decisions about you and no profiling.",
   "Übertragung in Länder außerhalb der EU": "Transfers to countries outside the EU",
   "Bei jedem Empfänger oben steht, wo er Daten verarbeitet, soweit das belegt ist. Mit Supabase gelten dafür die Standardvertragsklauseln der EU-Kommission (Art. 46 Abs. 2 lit. c DSGVO), sie sind Teil des":
     "Each recipient above is listed with the place where it processes data, as far as there is evidence. With Supabase, the standard contractual clauses of the European Commission apply (Art. 46(2)(c) GDPR); they are part of the",
@@ -1579,6 +1579,10 @@ export const en: Record<string, string> = {
     "In the workspace, click your picture at the top right, then “Edit profile” and “Delete account”. After you enter your password, your account, profile, your projects with all versions, comments and messages, and the invitations sent to you are deleted immediately and permanently.",
   "In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge, Chat-Nachrichten und aufgezeichneten Änderungen stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.":
     "In other people's projects your texts, comments, suggestions, chat messages and recorded changes stay, but without your name. If you want them removed too, delete them first or write to us.",
+  "Klicke im Arbeitsbereich oben rechts auf dein Bild, dann auf „Profil bearbeiten“ und „Konto löschen“. Nach Eingabe deines Passworts oder, bei einem Konto ohne Passwort, nach erneuter Anmeldung bei Google oder GitHub werden Konto, Profil, deine Projekte mit allen Versionen, Kommentaren und Nachrichten und die Einladungen an dich sofort und endgültig gelöscht.":
+    "In the workspace, click your picture at the top right, then “Edit profile” and “Delete account”. After you enter your password or, for an account without one, sign in again with Google or GitHub, your account, profile, your projects with all versions, comments and messages, and the invitations sent to you are deleted immediately and permanently.",
+  "In Projekten anderer Personen bleiben deine Texte, Kommentare, Vorschläge und Chat-Nachrichten stehen, aber ohne deinen Namen. Möchtest du auch sie entfernen, lösche sie vorher oder schreib uns.":
+    "In other people's projects your texts, comments, suggestions and chat messages stay, but without your name. If you want them removed too, delete them first or write to us.",
   "Deine Rechte": "Your rights",
   "Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit (Art. 15 bis 18 und 20 DSGVO). Deine Projekte kannst du jederzeit selbst als ZIP exportieren.":
     "You have the right of access, rectification, erasure, restriction of processing and data portability (Art. 15 to 18 and 20 GDPR). You can export your projects as a ZIP yourself at any time.",
@@ -2401,4 +2405,52 @@ export const en: Record<string, string> = {
     "Title page after the examination office's sample with place of birth and semester. Unofficial.",
   "Abschlussarbeit Universität Freiburg · Mathematik":
     "Thesis University of Freiburg · Mathematics",
+  "Anmeldung und Sicherheit": "Sign-in and security",
+  "Bestätige zuerst mit {0}, dass du es bist. Danach kommst du hierher zurück und kannst löschen.": "First confirm with {0} that it is you. Afterwards you come back here and can delete.",
+  "Mit {0} bestätigen": "Confirm with {0}",
+  "Wie du dich anmeldest und wie dein Konto zusätzlich geschützt ist.": "How you sign in and how your account is additionally protected.",
+  "Zweiter Schritt": "Second step",
+  "Dein Konto ist mit einem zusätzlichen Code geschützt.": "Your account is protected with an additional code.",
+  "seit {0}": "since {0}",
+  "Wirklich entfernen": "Really remove",
+  "Laden fehlgeschlagen.": "Loading failed.",
+  "Das hat nicht geklappt. Bitte versuche es erneut.": "That did not work. Please try again.",
+  "Zwei-Faktor-Anmeldung ist eingeschaltet. Auf anderen Geräten musst du dich neu anmelden.": "Two-factor sign-in is on. You have to sign in again on your other devices.",
+  "Zwei-Faktor-Anmeldung": "Two-factor sign-in",
+  "Nach dem Anmelden fragt das Studio zusätzlich nach einem Code aus einer Authenticator-App auf deinem Handy, etwa Google Authenticator, 2FAS oder Apple Passwörter.": "After signing in, the studio also asks for a code from an authenticator app on your phone, such as Google Authenticator, 2FAS or Apple Passwords.",
+  "Scanne das Bild mit deiner Authenticator-App und gib danach den Code ein, den sie zeigt.": "Scan the image with your authenticator app, then enter the code it shows.",
+  "QR-Code für die Authenticator-App": "QR code for the authenticator app",
+  "Kein Scannen möglich? Gib in der App diesen Schlüssel ein:": "Cannot scan? Enter this key in the app:",
+  "Einschalten": "Turn on",
+  "Noch nicht eingeschaltet.": "Not turned on yet.",
+  "Richte ein zweites Gerät ein. Verlierst du dein einziges, kommst du nicht mehr in dein Konto.": "Set up a second device. If you lose your only one, you can no longer get into your account.",
+  "Weiteres Gerät einrichten": "Set up another device",
+  "Authenticator-App einrichten": "Set up authenticator app",
+  "Passkeys": "Passkeys",
+  "Damit meldest du dich ohne Passwort an, mit Fingerabdruck, Gesicht oder der PIN deines Geräts.": "They let you sign in without a password, using your fingerprint, face or your device's PIN.",
+  "Noch kein Passkey eingerichtet.": "No passkey set up yet.",
+  "Passkey hinzufügen": "Add passkey",
+  "Der Passkey hat nicht funktioniert. Bitte versuche es erneut.": "The passkey did not work. Please try again.",
+  "Weiter mit {0}": "Continue with {0}",
+  "Mit Passkey anmelden": "Sign in with passkey",
+  "Beim ersten Mal wird damit ein Konto angelegt. Was mit deinen Daten passiert, steht in der": "The first time, this creates an account. What happens to your data is described in the",
+  "Code aus deiner Authenticator-App": "Code from your authenticator app",
+  "Der Code konnte nicht geprüft werden. Bitte versuche es erneut.": "The code could not be checked. Please try again.",
+  "Code bestätigen": "Confirm code",
+  "Abbrechen und abmelden": "Cancel and sign out",
+  "Auf diesem Gerät gibt es schon einen Passkey für dein Konto.": "This device already has a passkey for your account.",
+  "Dieser Passkey gehört zu keinem Konto. Bitte melde dich anders an.": "This passkey belongs to no account. Please sign in another way.",
+  "Mehr Passkeys sind nicht möglich. Entferne zuerst einen alten.": "No more passkeys are possible. Remove an old one first.",
+  "Der Code stimmt nicht oder ist abgelaufen. Bitte gib den aktuellen Code ein.": "The code is wrong or has expired. Please enter the current one.",
+  "Gerät {0}": "Device {0}",
+  "Die Einrichtung konnte nicht gestartet werden. Bitte versuche es später erneut.": "The setup could not be started. Please try again later.",
+  "Dieser Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.": "This link is invalid or has expired. Please request a new one.",
+  "Die Anmeldung wurde abgebrochen.": "The sign-in was cancelled.",
+  "Der Anbieter hat keine bestätigte E-Mail-Adresse übermittelt. Bitte bestätige sie dort oder melde dich mit E-Mail und Passwort an.": "The provider did not pass on a confirmed email address. Please confirm it there or sign in with email and password.",
+  "Google (Anmeldung)": "Google (sign-in)",
+  "GitHub (Anmeldung)": "GitHub (sign-in)",
+  "Wenn die Anmeldung mit Google angeboten wird und du sie benutzt": "When signing in with Google is offered and you use it",
+  "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt": "When signing in with GitHub is offered and you use it",
+  "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von Google deine E-Mail-Adresse, deinen Namen und dein Profilbild. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From Google we receive your email address, your name and your profile picture. No projects",
+  "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From GitHub we receive your email address, your name and your profile picture, but no access to your repositories. No projects",
 };

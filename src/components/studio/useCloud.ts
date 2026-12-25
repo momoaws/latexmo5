@@ -736,15 +736,19 @@ export function useCloud(options: {
         toast.success(t("Profil gespeichert"));
       }, t("Profil konnte nicht gespeichert werden.")),
     /**
-     * Deletes the account after checking the password. Rejects with a readable message, so the
+     * Deletes the account after checking the password; null when the person just signed in through
+     * their provider, which the database checks. Rejects with a readable message, so the
      * dialog can show it; the open project stays in this browser.
      */
-    deleteAccount: async (password: string, proof?: { captchaToken?: string }): Promise<void> => {
+    deleteAccount: async (
+      password: string | null,
+      proof?: { captchaToken?: string; code?: string },
+    ): Promise<void> => {
       const current = userRef.current;
       if (!current?.email) throw new Error(t("Bitte melde dich neu an."));
       setBusy(true);
       try {
-        await confirmPassword(current.email, password, proof);
+        const client = password === null ? supabase : await confirmPassword(current.email, password, proof);
         // What was typed last in somebody else's project still belongs there.
         await flush().catch(() => undefined);
         const id = idRef.current;
@@ -752,7 +756,7 @@ export function useCloud(options: {
         // Disconnected first, so the deletion is not reported as a project that disappeared.
         link(null);
         try {
-          await deleteAccount(current.id);
+          await deleteAccount(current.id, client);
         } catch (error) {
           if (id) {
             link(id, before.version, true);

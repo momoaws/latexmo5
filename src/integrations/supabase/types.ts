@@ -539,6 +539,7 @@ export type Database = {
         Returns: number
       }
       revoke_project_link: { Args: { p_link: string; p_remove: boolean }; Returns: undefined }
+      second_factor_done: { Args: Record<PropertyKey, never>; Returns: boolean }
       seed_project_doc: {
         Args: { p_project: string; p_state: string }
         Returns: undefined

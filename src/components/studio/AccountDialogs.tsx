@@ -14,6 +14,7 @@ import {
   Mail,
   MailCheck,
   Plus,
+  ShieldCheck,
   Trash2,
   UserRound,
   Users,
@@ -38,6 +39,8 @@ import {
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useBotCheck } from "./BotCheck";
+import { SecurityPanel, type SecurityOptions } from "./SecurityPanel";
+import { CodeField, CodeForm, OtherSignIn, ProviderButton } from "./SignInMethods";
 import { resizeAvatar } from "@/services/assets";
 import {
   addShare,
@@ -53,11 +56,12 @@ import {
   type ProjectShare,
   type ShareRole,
 } from "@/services/cloud";
+import { hasSecondFactor, markDeletion, onlyProvider, PROVIDER_NAMES, providerProof } from "@/services/sign-in";
 
 import type { LinkInfo } from "@/services/project-links";
 import { JoinForm, ShareLinks } from "./ShareLinks";
 
-export type AccountDialog = "auth" | "profile" | "share" | "delete" | "join" | null;
+export type AccountDialog = "auth" | "profile" | "security" | "share" | "delete" | "join" | null;
 
 export function initials(profile: Profile, user: User): string {
   const source = profile.display_name.trim() || user.email || "?";
@@ -84,6 +88,8 @@ export function AccountMenu(p: {
   onProjects: () => void;
   /** False in the project list, where no project is in view that "share" could mean. */
   inProject: boolean;
+  /** True when there is something to set up in the dialog "security". */
+  security: boolean;
   onSignOut: () => void;
 }) {
   if (!p.ready) return <span className="account-placeholder" aria-hidden="true" />;
@@ -114,6 +120,10 @@ export function AccountMenu(p: {
         )}
         <DropdownMenuItem onSelect={() => p.onOpen("profile")}>
           <UserRound />{t("Profil bearbeiten")}</DropdownMenuItem>
+        {p.security && (
+          <DropdownMenuItem onSelect={() => p.onOpen("security")}>
+            <ShieldCheck />{t("Anmeldung und Sicherheit")}</DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={p.onSignOut}>
           <LogOut />{t("Abmelden")}</DropdownMenuItem>
@@ -281,6 +291,9 @@ function AuthForm({ onDone }: { onDone: () => void }) {
         >
           {mode === "forgot" ? t("Zurück zur Anmeldung") : t("Passwort vergessen?")}
         </button>
+      )}
+      {mode !== "forgot" && (
+        <OtherSignIn signup={mode === "signup"} bot={bot} onDone={onDone} onError={setError} />
       )}
       <p className="field-hint">{t("Ohne Konto bleibt alles wie bisher: Dein Projekt wird lokal in diesem Browser gespeichert.")}{mode === "signup" && (
           <>{" "}{t("Was mit deinen Daten passiert, steht in der")}{" "}<Link to="/datenschutz">{t("Datenschutzerklärung")}</Link>.
@@ -646,11 +659,18 @@ function ProfileForm(p: {
   );
 }
 
+/** The password is null when the person just confirmed the deletion through their provider. */
+type DeleteAccount = (
+  password: string | null,
+  wipe: boolean,
+  proof: { captchaToken?: string; code?: string },
+) => Promise<void>;
+
 function DeleteAccountForm(p: {
   user: User;
   projects: CloudProjectMeta[];
   busy: boolean;
-  onDelete: (password: string, wipe: boolean, proof: { captchaToken?: string }) => Promise<void>;
+  onDelete: DeleteAccount;
   onCancel: () => void;
 }) {
   const [password, setPassword] = useState("");
@@ -658,12 +678,30 @@ function DeleteAccountForm(p: {
   const bot = useBotCheck();
   const [error, setError] = useState("");
   const own = p.projects.filter((project) => project.user_id === p.user.id);
+  const provider = onlyProvider(p.user);
+  const [code, setCode] = useState("");
+  // Read from the session itself: the second factor may be newer than `user`.
+  const [session, setSession] = useState({ asksCode: hasSecondFactor(p.user), confirmed: false });
+  useEffect(() => {
+    let gone = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (gone || !data.session) return;
+      setSession({
+        asksCode: hasSecondFactor(data.session.user),
+        confirmed: providerProof(data.session),
+      });
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  const asksCode = session.asksCode && !provider;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         setError("");
-        p.onDelete(password, wipe, bot.proof).catch((problem: unknown) => {
+        p.onDelete(provider ? null : password, wipe, { ...bot.proof, ...(asksCode ? { code } : {}) }).catch((problem: unknown) => {
           setError(readableError(problem, t("Das Konto konnte nicht gelöscht werden.")));
           bot.renew();
         });
@@ -682,15 +720,21 @@ function DeleteAccountForm(p: {
           <li>{t("Was du behalten willst, exportiere vorher über „Exportieren“ als ZIP.")}</li>
         )}
       </ul>
-      <label className="form-label">{t("Passwort zur Bestätigung")}<input
-          className="field"
-          type="password"
-          required
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
+      {!provider && (
+        <label className="form-label">{t("Passwort zur Bestätigung")}<input
+            className="field"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+      )}
+      {asksCode && <CodeField value={code} onChange={setCode} />}
+      {provider && !session.confirmed && (
+        <p className="field-hint">{t("Bestätige zuerst mit {0}, dass du es bist. Danach kommst du hierher zurück und kannst löschen.", PROVIDER_NAMES[provider])}</p>
+      )}
       <label className="delete-wipe">
         <input type="checkbox" checked={wipe} onChange={(e) => setWipe(e.target.checked)} />
         <span>{t("Auch alles in diesem Browser löschen: alle lokalen Projekte, API-Schlüssel und Einstellungen")}</span>
@@ -700,9 +744,23 @@ function DeleteAccountForm(p: {
           {error}
         </p>
       )}
-      {bot.field}
-      <button className="danger-button full-width" disabled={p.busy || bot.waiting || !password}>
-        {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}{t("Konto endgültig löschen")}</button>
+      {!provider && bot.field}
+      {provider && !session.confirmed ? (
+        <ProviderButton
+          provider={provider}
+          label={t("Mit {0} bestätigen", PROVIDER_NAMES[provider])}
+          onLeave={() => markDeletion(p.user.id)}
+          onError={setError}
+        />
+      ) : (
+        <button
+          className="danger-button full-width"
+          disabled={
+            p.busy || (!provider && (bot.waiting || !password)) || (asksCode && code.length !== 6)
+          }
+        >
+          {p.busy ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}{t("Konto endgültig löschen")}</button>
+      )}
       <button
         type="button"
         className="secondary-button full-width"
@@ -730,7 +788,6 @@ export function AccountDialogs(p: {
   onOpenProject: (id: string) => void;
   onSaveProfile: (profile: Profile) => void;
   /** Rejects with a message to show when the account could not be deleted. */
-  onDeleteAccount: (password: string, wipe: boolean, proof: { captchaToken?: string }) => Promise<void>;
   onHandedOver: () => Promise<void>;
   /** The project a link leads to, once it is known. */
   join: LinkInfo | null;
@@ -738,9 +795,14 @@ export function AccountDialogs(p: {
   onDecline: () => void;
   /** A link waits for the person to sign in. */
   linkWaiting: boolean;
+  onDeleteAccount: DeleteAccount;
+  /** The person signed in, but the code of their second factor is missing. */
+  locked?: boolean;
+  security?: SecurityOptions | null;
 }) {
   // The offer appears by itself after sign-in and gives way to any dialog the user opens.
-  const kind = p.dialog ?? (p.offer && p.user ? "offer" : null);
+  // The missing code comes before everything: nothing in the cloud answers without it.
+  const kind = p.locked ? "code" : (p.dialog ?? (p.offer && p.user ? "offer" : null));
   const titles = {
     auth: [
       t("Anmelden"),
@@ -753,6 +815,11 @@ export function AccountDialogs(p: {
       t("Du bist angemeldet. Was soll mit dem Projekt passieren, das gerade in diesem Browser geöffnet ist?"),
     ],
     profile: [t("Profil"), t("Dein Name und Bild erscheinen oben rechts in der Kopfzeile.")],
+    security: [
+      t("Anmeldung und Sicherheit"),
+      t("Wie du dich anmeldest und wie dein Konto zusätzlich geschützt ist."),
+    ],
+    code: [t("Zweiter Schritt"), t("Dein Konto ist mit einem zusätzlichen Code geschützt.")],
     delete: [t("Konto löschen"), t("Das lässt sich nicht rückgängig machen.")],
     join: [t("Projekt beitreten?"), t("Du hast einen Link zu diesem Projekt geöffnet.")],
     share: [t("Projekt teilen"), t("Lade andere ein und arbeitet gemeinsam an diesem Projekt.")],
@@ -762,7 +829,8 @@ export function AccountDialogs(p: {
       open={kind !== null}
       onOpenChange={(open) => {
         if (open) return;
-        if (p.dialog === "join") p.onDecline();
+        if (p.locked) void supabase.auth.signOut({ scope: "local" });
+        else if (p.dialog === "join") p.onDecline();
         else if (p.dialog) p.onClose();
         else p.onDismissOffer();
       }}
@@ -774,6 +842,8 @@ export function AccountDialogs(p: {
               <LogIn size={22} />
             ) : kind === "profile" ? (
               <UserRound size={22} />
+            ) : kind === "security" || kind === "code" ? (
+              <ShieldCheck size={22} />
             ) : kind === "delete" ? (
               <Trash2 size={22} />
             ) : kind === "share" || kind === "join" ? (
@@ -787,6 +857,8 @@ export function AccountDialogs(p: {
           <DialogTitle>{kind ? titles[kind][0] : ""}</DialogTitle>
           <DialogDescription>{kind ? titles[kind][1] : ""}</DialogDescription>
         </DialogHeader>
+        {kind === "code" && <CodeForm />}
+        {kind === "security" && p.security && <SecurityPanel options={p.security} />}
         {kind === "auth" && <AuthForm onDone={p.onClose} />}
         {kind === "offer" && (
           <>

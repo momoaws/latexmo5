@@ -7,6 +7,8 @@ import { notInDatabase } from "./database-ready";
 import { deleteLargeImages, hasLargeImages, loadLargeImages, storeLargeImages } from "./cloud-images";
 import type { Message } from "./gemini";
 import { findMainFile } from "./migrate";
+import { separateClient } from "./separate-client";
+import { enterCode, hasSecondFactor } from "./sign-in";
 
 export type ProjectData = {
   title: string;
@@ -284,23 +286,36 @@ export async function saveProfile(userId: string, profile: Profile): Promise<voi
 export async function confirmPassword(
   email: string,
   password: string,
-  proof: { captchaToken?: string } = {},
-): Promise<void> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password, options: proof });
-  if (!error) return;
-  const text = authErrorMessage(error);
-  throw new Error(text === t("E-Mail oder Passwort ist falsch.") ? t("Das Passwort ist falsch.") : text);
+  { code = "", ...proof }: { captchaToken?: string; code?: string } = {},
+): Promise<Pick<typeof supabase, "auth" | "rpc">> {
+  const client = separateClient();
+  const { data, error } = await client.auth.signInWithPassword({ email, password, options: proof });
+  if (error) {
+    const text = authErrorMessage(error);
+    throw new Error(text === t("E-Mail oder Passwort ist falsch.") ? t("Das Passwort ist falsch.") : text);
+  }
+  if (hasSecondFactor(data.user))
+    try {
+      await enterCode(code, client);
+    } catch (problem) {
+      await client.auth.signOut({ scope: "local" });
+      throw problem;
+    }
+  return client;
 }
 
 /**
  * Deletes the signed-in account with its profile, projects and invitations. What the person wrote
  * in other people's projects stays there without their name (docs/datenbank/0006).
  */
-export async function deleteAccount(userId: string): Promise<void> {
+export async function deleteAccount(
+  userId: string,
+  client: Pick<typeof supabase, "rpc"> = supabase,
+): Promise<void> {
   // Afterwards nobody would be allowed to remove the images of the own projects any more.
   for (const project of await listProjects())
     if (project.user_id === userId) await deleteLargeImages(project.id);
-  const { error } = await supabase.rpc("delete_my_account");
+  const { error } = await client.rpc("delete_my_account");
   if (error) throw fail(t("Konto löschen"), error);
 }
 
