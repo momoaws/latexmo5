@@ -40,6 +40,7 @@ import {
   Percent,
   LocateFixed,
   FileSearch,
+  ListChecks,
   GitBranch,
   GitCompare,
   GraduationCap,
@@ -689,6 +690,8 @@ export function EditorPane(p: EditorProps) {
                 <ShieldCheck />{t("Zitations-Firewall")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("check")}>
                 <FileSearch />{t("Dokument prüfen")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("handin")}>
+                <ListChecks />{t("Abgabe-Check")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("compare")}>
                 <GitCompare />{t("Stände vergleichen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("conference")}>

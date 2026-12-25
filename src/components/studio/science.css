@@ -292,3 +292,53 @@
   gap: 12px;
   margin-top: 6px;
 }
+
+/* ---- Hand-in check ---- */
+.handin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.handin-form a svg {
+  display: inline;
+  vertical-align: -1px;
+}
+.handin-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.handin-pages .field {
+  width: 68px;
+  height: 30px;
+  margin: 0;
+}
+.handin-sum {
+  font-weight: 600;
+}
+.check-item.ok > p:first-child svg {
+  color: var(--success);
+}
+.handin-done summary {
+  margin-top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.handin-own label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.handin-own input {
+  flex: none;
+  margin-top: 3px;
+}

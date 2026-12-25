@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { useMemo, useState } from "react";
-import { Download, LoaderCircle, ShieldAlert } from "lucide-react";
+import { Download, ListChecks, LoaderCircle, ShieldAlert } from "lucide-react";
 import { PDF_SERVICE } from "@/services/pdf";
 import { buildSubmission, type SubmissionKind } from "@/services/submission";
 
@@ -48,6 +48,7 @@ const FORMATS: Array<{ id: ExportFormat; name: string; badge: string; text: stri
 export function ExportPanel(p: {
   files: Record<string, string>;
   onExport: (format: ExportFormat) => Promise<void>;
+  onHandin: () => void;
 }) {
   const [format, setFormat] = useState<ExportFormat>("pdf");
   const [busy, setBusy] = useState(false);
@@ -116,6 +117,11 @@ export function ExportPanel(p: {
             "Grundlage ist die Browser-Vorschau. Seitenlayout und eigene LaTeX-Makros werden nicht übernommen, bitte das Ergebnis durchsehen.",
           )}
         </p>
+      )}
+      {(format === "pdf" || format === "abgabe") && (
+        <button className="text-button" onClick={p.onHandin}>
+          <ListChecks size={12} /> {t("Vor der Abgabe an der Hochschule: Abgabe-Check öffnen")}
+        </button>
       )}
       <button
         className="primary-button full-width export-submit"

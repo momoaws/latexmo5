@@ -549,12 +549,15 @@ const hamburg = files({
   \vspace*{4cm}
   {\huge\bfseries Titel der Bachelorarbeit\par}
   \vspace{3cm}
-  {\Large Bachelorarbeit\par}
+  {\Large Wissenschaftliche Hausarbeit\par}
   \vspace{0.5cm}
   zur Erlangung des akademischen Grades B.\,A.\par
   \vspace{0.5cm}
   im Studiengang Name des Studiengangs\par
+  der Universität Hamburg\par
   \vfill
+  vorgelegt von\par
+  \vspace{0.3cm}
   {\Large Vorname Nachname\par}
   \vspace{1cm}
   Hamburg, JJJJ\par

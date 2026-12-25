@@ -35,7 +35,7 @@ export type Finding = {
   replacement?: string;
 };
 
-const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
+export const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
 const finding = (value: Omit<Finding, "id">): Finding => ({
   ...value,
   id: `${value.area}|${value.file}|${value.line}|${value.text}`,
@@ -51,13 +51,13 @@ function readable(source: string): string {
     .replace(/(?<!\\)((?:\\\\)*)%.*/g, (all, slashes: string) => slashes.padEnd(all.length));
 }
 
-const HEADING =
+export const HEADING =
   /\\(part|chapter|section|subsection|subsubsection)(\*?)\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}/g;
 const DEPTH = ["part", "chapter", "section", "subsection", "subsubsection"];
 const REFERENCES =
   /\\(?:ref|eqref|autoref|cref|Cref|pageref|nameref|vref|Vref|subref|labelcref|cpageref|hyperref)\*?\s*(?:\{([^{}]+)\}|\[([^\]]+)\])/g;
 const RANGES = /\\[cC]refrange\*?\{([^{}]+)\}\{([^{}]+)\}/g;
-const plainTitle = (title: string) =>
+export const plainTitle = (title: string) =>
   title.replace(/\\[a-zA-Z]+\*?|[{}~]/g, " ").replace(/\s+/g, " ").trim();
 
 /** Everything that can be told without an AI. Files the document does not use are left out. */
@@ -254,7 +254,7 @@ export function inspectDocument(files: Files): Finding[] {
 }
 
 /** A file cut where it pulls others in, so that headings come in the order readers see. */
-function joined(
+export function joined(
   files: Files,
   texts: Array<{ file: string; text: string }>,
 ): Array<{ file: string; text: string; from: number }> {
