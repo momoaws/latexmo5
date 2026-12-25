@@ -3932,8 +3932,34 @@ dl.paper-list dd {
 .template-card:disabled {
   opacity: 0.6;
 }
-.template-tabs {
-  grid-template-columns: repeat(3, 1fr);
+.template-card em {
+  margin-left: 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+}
+.template-search {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.template-search .project-home-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.template-search .project-home-order {
+  height: 38px;
+}
+/* The button below stays in sight. */
+.template-list {
+  max-height: min(380px, 42dvh);
+  overflow-y: auto;
+}
+.template-list > * {
+  flex-shrink: 0;
 }
 .export-card strong {
   display: flex;
@@ -5262,6 +5288,34 @@ dl.paper-list dd {
 }
 .paper-box > :last-child {
   margin-bottom: 0;
+}
+/* Slides and posters made with beamer */
+.paper-slide {
+  margin: 14px 0;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--paper-ink) 30%, transparent);
+  border-radius: 3px;
+}
+.paper-slide > :last-child,
+.paper-column > :last-child {
+  margin-bottom: 0;
+}
+.paper-slide-title {
+  font-size: 1.15em;
+}
+.paper-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.paper-column {
+  min-width: 0;
+}
+.paper-column > :first-child {
+  margin-top: 0;
+}
+.paper-alert {
+  color: #b3261e;
 }
 .paper-part {
   display: inline-block;

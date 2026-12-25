@@ -688,7 +688,7 @@ export function EditorPane(p: EditorProps) {
               <DropdownMenuItem onSelect={() => p.onTool("conference")}>
                 <BookOpen />{t("Konferenz-Konverter")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("templates")}>
-                <GraduationCap />{t("Vorlagen für Hochschule und Verlag")}</DropdownMenuItem>
+                <GraduationCap />{t("Neues Projekt aus Vorlage")}</DropdownMenuItem>
               {p.onComment && (
                 <>
                   <DropdownMenuSeparator />

@@ -1,9 +1,18 @@
+import { CAREER_TEMPLATES } from "./templates-career";
 import { PUBLISHER_TEMPLATES } from "./templates-publishers";
+import { TALK_TEMPLATES } from "./templates-talks";
 import { UNIVERSITY_TEMPLATES } from "./templates-universities";
 
-export const TEMPLATE_GROUPS = ["Allgemein", "Hochschule", "Verlag"] as const;
+export const TEMPLATE_GROUPS = [
+  "Allgemein",
+  "Hochschule",
+  "Verlag",
+  "Präsentation",
+  "Poster",
+  "Lebenslauf",
+] as const;
 
-/** Starting points for theses, term papers and papers; every one is a complete project. */
+/** Starting points for theses, papers, talks, posters and CVs; every one is a complete project. */
 export type Template = {
   id: string;
   group: (typeof TEMPLATE_GROUPS)[number];
@@ -266,4 +275,45 @@ export const TEMPLATES: Template[] = [
   ...GENERAL_TEMPLATES,
   ...UNIVERSITY_TEMPLATES,
   ...PUBLISHER_TEMPLATES,
+  ...TALK_TEMPLATES,
+  ...CAREER_TEMPLATES,
 ];
+
+/** The language the document is written in. */
+export const templateLanguage = (template: Template): "de" | "en" =>
+  /\bngerman\b/.test(template.files["main.tex"] ?? "") ? "de" : "en";
+
+/** Other words people look for; the names on the cards rarely contain them. */
+const WORDS: Record<Template["group"], string> = {
+  Allgemein: "abschlussarbeit thesis seminararbeit",
+  Hochschule: "universität uni university abschlussarbeit bachelorarbeit masterarbeit thesis",
+  Verlag: "paper artikel article journal zeitschrift konferenz conference",
+  Präsentation: "beamer folien slides vortrag talk presentation",
+  Poster: "beamer plakat a0 konferenz conference",
+  Lebenslauf: "cv resume bewerbung karriere job application",
+};
+
+/** Without accents and upper case, so "universitat" finds "Universität". */
+export const searchForm = (text: string): string =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * The templates that contain every word of the search, whatever the interface speaks. `shown`
+ * translates a text into the language on the screen.
+ */
+export function findTemplates(
+  search: string,
+  filter: { group?: Template["group"] | undefined; language?: "de" | "en" | undefined } = {},
+  shown: (text: string) => string = (text) => text,
+): Template[] {
+  const words = searchForm(search).split(/\s+/).filter(Boolean);
+  return TEMPLATES.filter((template) => {
+    if (filter.group && template.group !== filter.group) return false;
+    if (filter.language && templateLanguage(template) !== filter.language) return false;
+    const { name, description, group } = template;
+    const text = searchForm(
+      [name, description, group, shown(name), shown(description), shown(group), WORDS[group]].join(" "),
+    );
+    return words.every((word) => text.includes(word));
+  });
+}

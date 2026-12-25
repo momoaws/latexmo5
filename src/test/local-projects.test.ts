@@ -29,6 +29,7 @@ vi.mock("@/services/local-projects", async (original) => ({
 import { useLocalProjects } from "@/components/studio/useLocalProjects";
 import { LOCAL_PROJECT, loadGitLink, saveGitLink, type GitLink } from "@/services/git-sync";
 import { freeTitle } from "@/services/local-projects";
+import { readShelf } from "@/services/project-shelf";
 import { readProjectFiles } from "@/services/load-files";
 import { blankProject, isStarter, starterProject } from "@/services/starter";
 import { loadWorkspace, saveCloudLink, saveWorkspace } from "@/services/workspace-storage";
@@ -202,5 +203,17 @@ describe("projects without an account", () => {
     expect(freeTitle("Neu", ["Neu", "Neu 2"])).toBe("Neu 3");
     saveWorkspace({ ...thesis, mode: "M", localId: "x" });
     expect(loadWorkspace()?.localId).toBe("x");
+  });
+
+  it("keeps a copy as a template and leaves the open project alone", async () => {
+    const { result } = setup(thesis);
+    await act(async () => {
+      expect(await result.current.local.saveTemplate({ ...thesis, title: "Muster" })).toBe(true);
+    });
+    const [template] = result.current.local.projects;
+    expect(template?.title).toBe("Muster");
+    expect(result.current.open.project).toBe(thesis);
+    const { projects } = readShelf(localStorage.getItem("latex-studio-shelf"));
+    expect(projects[template?.id ?? ""]?.place).toBe("template");
   });
 });

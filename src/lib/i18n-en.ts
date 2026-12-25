@@ -12,8 +12,6 @@ export const en: Record<string, string> = {
   "Aus Vorlage": "From template",
   "Womit möchtest du anfangen?": "How would you like to start?",
   "Mit einer Vorlage": "With a template",
-  "Abschlussarbeit, Hausarbeit oder Paper mit fertigem Aufbau":
-    "Thesis, term paper or article with the structure in place",
   "Leeres Dokument": "Empty document",
   "Nur Titel und Einleitung, den Rest schreibst du": "Just a title and an introduction, you write the rest",
   "Projekt mitbringen": "Bring a project",
@@ -348,7 +346,6 @@ export const en: Record<string, string> = {
   "Overleaf / Prism ZIP importieren": "Import Overleaf / Prism ZIP",
   "Zitations-Firewall": "Citation firewall",
   "Konferenz-Konverter": "Conference converter",
-  "Vorlagen für Hochschule und Verlag": "University and publisher templates",
   "Exportieren: PDF, Abgabe, arXiv, Word": "Export: PDF, submission, arXiv, Word",
   "Kommentar umschalten (⌘/ · Strg+/)": "Toggle comment (⌘/ · Ctrl+/)",
   "In Vorschau zeigen": "Show in preview",
@@ -698,8 +695,6 @@ export const en: Record<string, string> = {
   "Grundlage:": "Based on:",
   "{0} als neues Projekt öffnen": "Open {0} as a new project",
   "Vorlage auswählen": "Choose a template",
-  "Die Vorlage ersetzt, was gerade geöffnet ist. Ein Cloud-Projekt bleibt in deiner Cloud erhalten; ein nur lokal gespeichertes Projekt bitte vorher als ZIP exportieren.":
-    "The template replaces what is open right now. A cloud project is kept in your cloud; please export a project that is only stored locally as a ZIP first.",
   "Technik & Informatik": "Engineering & computer science",
   "Maschinelles Lernen": "Machine learning",
   "Psychologie & Sozialforschung": "Psychology & social research",
@@ -2313,4 +2308,97 @@ export const en: Record<string, string> = {
   "Das Label „{0}“ gibt es schon.": "The label “{0}” already exists.",
   "Füge jedes angehängte Bild selbst als Abbildung ein, nicht seinen Inhalt als Text.": "Insert each attached image itself as a figure, not its content as text.",
   "Übertrage den Inhalt jedes angehängten Bildes in LaTeX und setze nur diesen Code ins Dokument. Schreibe keinen Satz davor oder danach.": "Transfer the content of each attached image into LaTeX and put only this code into the document. Don't write a sentence before or after it.",
+  "Neues Projekt aus Vorlage": "New project from template",
+  "Abschlussarbeit, Vortrag, Poster, Lebenslauf oder Paper mit fertigem Aufbau":
+    "Thesis, talk, poster, CV or paper with a ready-made structure",
+  "Vorlagen durchsuchen": "Search templates",
+  "Zum Beispiel Poster oder Köln":
+    "For example poster or Cologne",
+  "Sprache der Vorlage": "Language of the template",
+  "Jede Sprache": "Any language",
+  "Eigene Vorlage": "Your template",
+  "Zuletzt geändert: {0}": "Last changed: {0}",
+  "Gerade geöffnet": "Open right now",
+  "Du hast noch keine eigene Vorlage. Wähle bei einem Projekt über die drei Punkte „Als Vorlage speichern“.":
+    "You have no template of your own yet. Choose “Save as template” from the three dots of a project.",
+  "Keine Vorlage passt zu dieser Suche.": "No template matches this search.",
+  "Deine anderen Projekte bleiben, wie sie sind.": "Your other projects stay as they are.",
+  "Neues Projekt daraus": "New project from it",
+  "Vorlage bearbeiten": "Edit template",
+  "Als Vorlage speichern": "Save as template",
+  "Als Projekt führen": "Keep as a project",
+  "Ein Klick beginnt ein neues Projekt aus der Vorlage. Ändern kannst du sie über die drei Punkte.":
+    "One click starts a new project from the template. You can change it through the three dots.",
+  "Vorlage konnte nicht gespeichert werden.": "The template couldn't be saved.",
+  "{0} (Vorlage)": "{0} (template)",
+  "„{0}“ liegt jetzt bei deinen Vorlagen": "“{0}” is now among your templates",
+  "Poster": "Poster",
+  "Lebenslauf": "CV",
+  "Seminarvortrag": "Seminar talk",
+  "Schlichte Folien im Format 16:9 mit Gliederung, Vergleich, Zitat und Literatur.":
+    "Plain 16:9 slides with outline, comparison, quotation and references.",
+  "Kolloquium zur Abschlussarbeit": "Thesis defence",
+  "Verteidigung mit Forschungsfrage, Methode, Ergebnissen, Grenzen und Zusatzfolien für Rückfragen.":
+    "Defence with research question, method, results, limits and extra slides for questions.",
+  "Kolloquium": "Thesis defence",
+  "Vorlesung oder Übung": "Lecture or exercise class",
+  "Folien mit Lernzielen, Sätzen, Aufgaben und Lösungen, die nacheinander erscheinen.":
+    "Slides with learning goals, theorems, exercises and solutions that appear step by step.",
+  "Vorlesung": "Lecture",
+  "Konferenzvortrag (Englisch)": "Conference talk",
+  "Kurzer englischer Vortrag: Problem, Idee, Ergebnisse und eine Kernaussage.":
+    "Short talk in English: problem, idea, results and one take-away.",
+  "Konferenzvortrag": "Conference talk",
+  "Poster A0 Hochformat": "Poster A0 portrait",
+  "Wissenschaftliches Poster mit zwei Spalten, Tabelle und hervorgehobenem Fazit.":
+    "Scientific poster with two columns, a table and a highlighted conclusion.",
+  "Konferenzposter A0 Querformat (Englisch)": "Conference poster A0 landscape",
+  "Englisches Poster mit drei Spalten für Motivation, Methode und Ergebnisse.":
+    "Poster in English with three columns for motivation, method and results.",
+  "Konferenzposter": "Conference poster",
+  "Tabellarischer Lebenslauf": "CV in table form",
+  "Eine Seite für Bewerbungen: Berufserfahrung, Ausbildung, Kenntnisse, Ehrenamt.":
+    "One page for applications: work experience, education, skills, volunteering.",
+  "Wissenschaftlicher Lebenslauf": "Academic CV",
+  "Mit Forschungsschwerpunkten, Publikationen, Lehre, Drittmitteln und Gremien.":
+    "With research interests, publications, teaching, funding and committees.",
+  "Lebenslauf auf Englisch (CV)": "CV in English",
+  "Eine Seite ohne Foto und Geburtsdatum, wie in Großbritannien und den USA üblich.":
+    "One page without photo or date of birth, as is usual in the UK and the US.",
+  "CV": "CV",
+  "Bewerbungsanschreiben": "Cover letter",
+  "Geschäftsbrief mit Anschriftfeld nach DIN, passend zum tabellarischen Lebenslauf.":
+    "Business letter with a German standard address field, to go with the CV in table form.",
+  "Anschreiben": "Cover letter",
+  "Vorgaben der Fakultät, 25.12.2026": "Faculty requirements, 25 December 2026",
+  "Universität Stuttgart · Informatik": "University of Stuttgart · Computer Science",
+  "Titelblatt mit Institut und Anschrift, Tabelle zur Nutzung von KI und Erklärung auf der letzten Seite. Inoffiziell.":
+    "Title page with institute and address, table on the use of AI and declaration on the last page. Unofficial.",
+  "Abschlussarbeit Universität Stuttgart · Informatik":
+    "Thesis University of Stuttgart · Computer Science",
+  "KIT Karlsruhe · Physik": "KIT Karlsruhe · Physics",
+  "Deckblatt mit zwei Gutachten nach dem Muster der Fakultät, Erklärung mit Verweis auf die Satzung. Inoffiziell.":
+    "Cover with two reviewers after the faculty's sample, declaration that refers to the statutes. Unofficial.",
+  "Abschlussarbeit KIT Karlsruhe · Physik": "Thesis KIT Karlsruhe · Physics",
+  "Universität zu Köln · Wirtschaft und Soziales":
+    "University of Cologne · Economics and Social Sciences",
+  "Titelblatt nach dem Muster der WiSo-Fakultät mit Themensteller/in, Quellen mit Autor und Jahr. Inoffiziell.":
+    "Title page after the WiSo faculty's sample with supervisor, sources by author and year. Unofficial.",
+  "Abschlussarbeit Universität zu Köln · Wirtschaft und Soziales":
+    "Thesis University of Cologne · Economics and Social Sciences",
+  "TU Dresden · Mathematik": "TU Dresden · Mathematics",
+  "Deckblatt und Erklärung in der Reihenfolge des Musters für die Bachelorarbeit. Inoffiziell.":
+    "Cover and declaration in the order of the sample for bachelor's theses. Unofficial.",
+  "Abschlussarbeit TU Dresden · Mathematik": "Thesis TU Dresden · Mathematics",
+  "Universität Hamburg · Sprache, Literatur, Medien":
+    "University of Hamburg · Language, Literature, Media",
+  "Knappes Titelblatt ohne Logo, eidesstattliche Versicherung, Quellen mit Autor und Jahr. Inoffiziell.":
+    "Brief title page without a logo, statutory declaration, sources by author and year. Unofficial.",
+  "Abschlussarbeit Universität Hamburg · Sprache, Literatur, Medien":
+    "Thesis University of Hamburg · Language, Literature, Media",
+  "Universität Freiburg · Mathematik": "University of Freiburg · Mathematics",
+  "Titelblatt nach dem Muster des Prüfungsamts mit Geburtsort und Semester. Inoffiziell.":
+    "Title page after the examination office's sample with place of birth and semester. Unofficial.",
+  "Abschlussarbeit Universität Freiburg · Mathematik":
+    "Thesis University of Freiburg · Mathematics",
 };
