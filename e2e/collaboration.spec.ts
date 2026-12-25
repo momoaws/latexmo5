@@ -208,7 +208,11 @@ test("Rollen gelten im Studio und in der Datenbank", async ({ person }) => {
   await anna.page.getByRole("button", { name: `${ben.email} entfernen` }).click();
   await expect(anna.page.getByText("Noch niemand eingeladen.")).toBeVisible();
   await ben.page.goto("/studio");
+  // His copy is now a project of this browser only, so the studio asks what to do with it.
+  await expect(ben.page.getByRole("dialog", { name: "Lokales Projekt in die Cloud?" })).toBeVisible();
+  await ben.page.getByRole("button", { name: /^Später/ }).click();
   await expect(ben.page.getByRole("button", { name: "Konto", exact: true })).toBeVisible();
+  await expect(ben.page.getByText("Mit dir geteilt")).toHaveCount(0);
   expect((await write(ben.token)).status).toBe(403);
   expect((await write((await createAccount("Fremd")).token)).status).toBe(403);
   for (const table of ["projects?id", "project_docs?project_id", "project_updates?project_id"])
