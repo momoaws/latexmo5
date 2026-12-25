@@ -78,31 +78,65 @@ export async function searchLiterature(
 ): Promise<LiteratureResult[]> {
   if (source === "arxiv") return searchArxiv({ data: { query } });
   if (source === "pubmed") return searchPubmed(query);
-  const response = await fetch(
-    `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=6`,
-  );
-  if (!response.ok)
-    throw new Error(t("Crossref ist gerade nicht erreichbar. Bitte erneut versuchen."));
-  const data = (await response.json()) as {
-    message: {
-      items: Array<{
-        title?: string[];
-        author?: Array<{ given?: string; family?: string }>;
-        published?: { "date-parts"?: number[][] };
-        "container-title"?: string[];
-        DOI?: string;
-      }>;
-    };
-  };
-  return data.message.items.map((item) => ({
-    title: item.title?.[0] ?? t("Ohne Titel"),
+  const offline = t("Crossref ist gerade nicht erreichbar. Bitte erneut versuchen.");
+  // Crossref searches a DOI like any other words and answers with works that have nothing to do with it.
+  const doi = /\b10\.\d{4,9}\/[^\s"<>]+/.exec(query)?.[0].replace(/[.,;)\]]+$/, "");
+  if (doi) {
+    const response = await crossref(`/${encodeURIComponent(doi)}`);
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error(offline);
+    return [crossrefResult(((await response.json()) as { message: CrossrefWork }).message)];
+  }
+  const response = await crossref(`?query=${encodeURIComponent(query)}&rows=8`);
+  if (!response.ok) throw new Error(offline);
+  const data = (await response.json()) as { message: { items: CrossrefWork[] } };
+  // Issues and mastheads without title or author are no source anybody could cite.
+  return data.message.items
+    .filter((item) => item.title?.[0] && (item.author?.length || item.editor?.length))
+    .slice(0, 6)
+    .map(crossrefResult);
+}
+
+const CROSSREF_TYPES: Record<string, string> = {
+  "journal-article": "article",
+  book: "book",
+  monograph: "book",
+  "edited-book": "book",
+  "reference-book": "book",
+  "book-chapter": "incollection",
+  "book-section": "incollection",
+  "reference-entry": "incollection",
+  "proceedings-article": "inproceedings",
+  dissertation: "phdthesis",
+  report: "techreport",
+  "posted-content": "misc",
+};
+
+/** A record with everything a list of sources needs, volume and pages included. */
+function crossrefResult(work: CrossrefWork): LiteratureResult {
+  const names = (work.author?.length ? work.author : work.editor) ?? [];
+  const full = plainVenue(work.title?.[0]) || t("Ohne Titel");
+  const sub = plainVenue(work.subtitle?.[0]);
+  const year = (work.published ?? work.issued)?.["date-parts"]?.[0]?.[0];
+  const some = (name: "volume" | "number" | "pages" | "publisher", value: string | undefined) =>
+    value ? { [name]: value } : {};
+  return {
+    title: sub && !full.toLowerCase().includes(sub.toLowerCase()) ? `${full}: ${sub}` : full,
+    // The commas between names part them, so none may stand inside of one.
     authors:
-      item.author?.map((a) => `${a.given ?? ""} ${a.family ?? ""}`.trim()).join(", ") ??
-      t("Unbekannt"),
-    year: String(item.published?.["date-parts"]?.[0]?.[0] ?? ""),
-    journal: item["container-title"]?.[0] ?? "",
-    doi: item.DOI ?? "",
-  }));
+      names
+        .map((name) => (name.name ?? `${name.given ?? ""} ${name.family ?? ""}`).replace(/,/g, "").trim())
+        .filter(Boolean)
+        .join(", ") || t("Unbekannt"),
+    year: year ? String(year) : "",
+    journal: plainVenue(work["container-title"]?.[0]),
+    doi: work.DOI ?? "",
+    type: CROSSREF_TYPES[work.type ?? ""] ?? "article",
+    ...some("volume", work.volume),
+    ...some("number", work.issue),
+    ...some("pages", work.page?.replace(/^(\w+)-(\w+)$/, "$1--$2")),
+    ...some("publisher", work.publisher),
+  };
 }
 export async function verifyDoi(doi: string): Promise<boolean> {
   const response = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`);
@@ -122,10 +156,15 @@ export function toBibTex(item: LiteratureResult, existing: string): { key: strin
   let key = base;
   let suffix = 2;
   while (keys.has(key)) key = `${base}_${suffix++}`;
+  // "Unbekannt" is a word for the screen, not the name of an author.
+  const author =
+    item.authors && item.authors !== t("Unbekannt")
+      ? `  author = {${shown(item.authors).replace(/, /g, " and ")}},\n`
+      : "";
   if (item.arxiv)
     return {
       key,
-      entry: `@misc{${key},\n  title = {${shown(item.title)}},\n  author = {${shown(item.authors).replace(/, /g, " and ")}},\n  year = {${safe(item.year)}},\n  eprint = {${safe(item.arxiv)}},\n  archivePrefix = {arXiv}${item.doi ? `,\n  doi = {${safe(item.doi)}}` : ""}\n}`,
+      entry: `@misc{${key},\n  title = {${shown(item.title)}},\n${author}  year = {${safe(item.year)}},\n  eprint = {${safe(item.arxiv)}},\n  archivePrefix = {arXiv}${item.doi ? `,\n  doi = {${safe(item.doi)}}` : ""}\n}`,
     };
   const type = item.type ?? "article";
   const venue =
@@ -152,7 +191,7 @@ export function toBibTex(item: LiteratureResult, existing: string): { key: strin
   ];
   return {
     key,
-    entry: `@${type}{${key},\n  title = {${shown(item.title)}},\n  author = {${shown(item.authors).replace(/, /g, " and ")}},\n  year = {${safe(item.year)}},\n${more
+    entry: `@${type}{${key},\n  title = {${shown(item.title)}},\n${author}  year = {${safe(item.year)}},\n${more
       .filter(([name, value]) => value || name === "journal")
       .map(([name, value]) => `  ${name} = {${name === "journal" || name === venue ? value : shown(value ?? "")}},\n`)
       .join("")}  doi = {${safe(item.doi)}}\n}`,
@@ -257,6 +296,10 @@ export function judgeTitle(claimed: string, candidates: Array<{ title: string; r
 
 type CrossrefWork = {
   title?: string[];
+  subtitle?: string[];
+  author?: Array<{ given?: string; family?: string; name?: string }>;
+  editor?: Array<{ given?: string; family?: string; name?: string }>;
+  issued?: { "date-parts"?: Array<Array<number | null>> };
   DOI?: string;
   page?: string;
   volume?: string;

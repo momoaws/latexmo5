@@ -182,7 +182,8 @@ import {
 import { GitDialog } from "./GitDialog";
 import { LOCAL_PROJECT, moveGitLink, loadGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
-import { mergeBib, titleSimilarity, toBibTex, type LiteratureResult } from "@/services/citations";
+import { addToBib, citeAt, citeCommand, textStart } from "@/services/cite-insert";
+import { mergeBib, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
 import { buildSubmission, zipSubmission } from "@/services/submission";
 import type { ExportFormat } from "./ExportPanel";
@@ -1366,17 +1367,8 @@ export default function Workspace() {
   /** Adds a found source, or returns the key it already has in the project. Empty when it could not be added. */
   const citeSource = (item: LiteratureResult): string => {
     const current = working();
-    const bib = projectBib(current);
-    const existing = parseBib(bib).find((entry) => {
-      const doi = entry.fields["doi"]?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").toLowerCase();
-      if (doi && item.doi) return doi === item.doi.toLowerCase();
-      return entry.fields["year"] === item.year && titleSimilarity(entry.fields["title"] ?? "", item.title) === 1;
-    });
-    if (existing) return existing.key;
-    const name = bibFile(current);
-    const { key, entry } = toBibTex(item, bib);
-    const old = (current[name] ?? "").trimEnd();
-    return updateFiles({ ...current, [name]: `${old}${old ? "\n\n" : ""}${entry}\n` }) ? key : "";
+    const { files: next, key } = addToBib(current, item);
+    return next === current || updateFiles(next) ? key : "";
   };
 
   const patchFile = (file: string, at: number, insert: string): boolean => {
@@ -1392,8 +1384,9 @@ export default function Workspace() {
       updateFiles(working());
       return;
     }
-    if (active.endsWith(".tex") && editorVisible && view) {
-      const at = view.state.selection.main.head;
+    // A cursor nobody has moved stands before \\documentclass, where nothing may be put.
+    const at = view?.state.selection.main.head ?? 0;
+    if (active.endsWith(".tex") && editorVisible && view && at >= textStart(working()[active] ?? "")) {
       acceptLatex(view, active, working(), { from: at, to: at }, latex, patchFile);
     } else {
       const pre = preparePreamble(working(), latex);
@@ -1809,22 +1802,23 @@ export default function Workspace() {
   };
 
   const addCitation = (item: LiteratureResult) => {
-    const current = working();
-    const { key, entry } = toBibTex(item, current["references.bib"] ?? "");
-    const next: Record<string, string> = {
-      ...current,
-      "references.bib": `${current["references.bib"] ?? ""}\n\n${entry}`,
-    };
-    const target = active.endsWith(".tex") ? active : findMainFile(working());
-    const content = next[target] ?? "";
-    const position =
-      target === active && editor.current
-        ? editor.current.state.selection.main.head
-        : content.indexOf("\\end{document}") >= 0
-          ? content.indexOf("\\end{document}")
-          : content.length;
-    next[target] = `${content.slice(0, position)}\\cite{${key}}${content.slice(position)}`;
-    if (updateFiles(next)) toast.success(t("Quelle {0} eingefügt", key));
+    const before = working();
+    const { files: next, key, bib } = addToBib(before, item);
+    const view = active.endsWith(".tex") && editorVisible ? editor.current : null;
+    const at = view?.state.selection.main.head ?? -1;
+    const source = before[active] ?? "";
+    // Without a place in the text the source only goes into the list; at the end of the document
+    // or in front of \\documentclass the citation would do harm.
+    if (!view || at < textStart(source)) {
+      if (next === before || updateFiles(next))
+        toast.success(
+          t("Quelle {0} steht in {1}. Zum Zitieren setze den Cursor in den Text und klicke noch einmal.", key, bib),
+          { duration: 8000 },
+        );
+      return;
+    }
+    if (updateFiles(citeAt(before, item, active, at).files))
+      toast.success(t("Quelle {0} eingefügt", key));
   };
 
   // Two states side by side, the document check, works around a source and an opened paper.
@@ -2483,7 +2477,7 @@ export default function Workspace() {
           onCite={(key, page) => {
             const current = working();
             insertLatex(
-              pageCitation(key, page, isEnglish(current[findMainFile(current)] ?? "")),
+              pageCitation(key, page, isEnglish(current[findMainFile(current)] ?? ""), citeCommand(current)),
               t("Zitat mit Seite {0} eingefügt", page),
             );
           }}

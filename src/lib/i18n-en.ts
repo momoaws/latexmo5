@@ -1426,6 +1426,10 @@ export const en: Record<string, string> = {
   "Deine kostenlosen Anfragen bei OpenRouter sind für heute aufgebraucht. Um 0 Uhr UTC gibt es neue.":
     "Your free requests at OpenRouter are used up for today. New ones arrive at midnight UTC.",
   "Modell, Schlüssel und Kontingent prüfen.": "Check the model, key and quota.",
+  "Der API-Schlüssel wurde nicht angenommen. Bitte unter „KI & Datenschutz“ prüfen oder neu eintragen.":
+    "The API key was not accepted. Please check it under “AI & privacy” or enter it again.",
+  "Der Anbieter hat gerade eine Störung, dein Schlüssel und dein Text sind in Ordnung. Bitte in ein paar Minuten noch einmal versuchen.":
+    "The provider is having problems right now; your key and your text are fine. Please try again in a few minutes.",
   "Unbekannter Befehl {0}: Tippfehler oder fehlendes Paket.":
     "Unknown command {0}: typo or missing package.",
   "Unbekannter Befehl: Tippfehler oder fehlendes Paket.":
@@ -1946,6 +1950,18 @@ export const en: Record<string, string> = {
   "Nur Buchstaben ohne Umlaute, Ziffern und Bindestrich, vorn ein Buchstabe.": "Only plain letters, digits and hyphens, starting with a letter.",
   "Farbe „{0}“ braucht \\usepackage[{1}]{xcolor}.": "Colour “{0}” needs \\usepackage[{1}]{xcolor}.",
   "Abkürzung „{0}“ ist nicht definiert.": "The abbreviation “{0}” is not defined.",
+  "In einer Aufzählung beginnt jeder Punkt mit \\item.": "In a list every point starts with \\item.",
+  "Ein einzelnes & gibt es nur in Tabellen, LaTeX bricht hier mit einem Fehler ab.":
+    "A single & only belongs in tables; LaTeX stops here with an error.",
+  "Ein einzelnes # versteht LaTeX nicht, es bricht hier mit einem Fehler ab.":
+    "LaTeX does not understand a single # and stops here with an error.",
+  "Ein Unterstrich gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab.":
+    "An underscore belongs in a formula; in text LaTeX stops with an error.",
+  "Ein ^ gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab.":
+    "A ^ belongs in a formula; in text LaTeX stops with an error.",
+  "Durch {0} ersetzen": "Replace with {0}",
+  "Quelle {0} steht in {1}. Zum Zitieren setze den Cursor in den Text und klicke noch einmal.":
+    "Source {0} is in {1}. To cite it, place the cursor in the text and click again.",
   "Abkürzung nicht definiert": "Abbreviation not defined",
   "Seiten aus {0} – erscheinen im echten PDF": "Pages of {0} – they appear in the real PDF",
   Blindtext: "Filler text",

@@ -102,6 +102,8 @@ export async function toPng(file: File): Promise<File> {
   return new File([blob], file.name.replace(/\.[^.]+$/, ".png"), { type: "image/png" });
 }
 
+const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", Ä: "Ae", Ö: "Oe", Ü: "Ue", ß: "ss" };
+
 /** A file name that is safe inside \includegraphics{} and unique within the project. */
 export function safeImageName(name: string, existing: Record<string, string>): string {
   const dot = name.lastIndexOf(".");
@@ -109,6 +111,8 @@ export function safeImageName(name: string, existing: Record<string, string>): s
   const base =
     name
       .slice(0, dot)
+      .normalize("NFC")
+      .replace(/[äöüÄÖÜß]/g, (letter) => UMLAUTS[letter] ?? letter)
       .normalize("NFD")
       .replace(/[^a-zA-Z0-9_-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "bild";

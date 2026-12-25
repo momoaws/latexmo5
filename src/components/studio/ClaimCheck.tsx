@@ -449,7 +449,11 @@ export function ClaimCheck(p: {
                     <LoaderCircle size={13} className="animate-spin" /> {t("Liest die Quellen-PDFs …")}
                   </>
                 ) : (
-                  t("{0} Belege, davon {1} mit Quellen-PDF. Bei den übrigen hilft höchstens der Abstract.", chosen.length, withPaper)
+                  chosen.length === 1
+                    ? withPaper
+                      ? t("1 Beleg, mit Quellen-PDF.")
+                      : t("1 Beleg, ohne Quellen-PDF. Dann hilft höchstens der Abstract.")
+                    : t("{0} Belege, davon {1} mit Quellen-PDF. Bei den übrigen hilft höchstens der Abstract.", chosen.length, withPaper)
                 )}
               </p>
               <button className="secondary-button full-width" onClick={() => upload.current?.click()}>
