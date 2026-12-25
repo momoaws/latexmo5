@@ -163,7 +163,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     });
   }
   // "5 % der Fälle": everything behind the sign silently disappears.
-  for (const match of source.matchAll(/(?<=\d[ ~]?)%(?=[ \t]+\p{Ll}|[,;.)])/gu)) {
+  for (const match of source.matchAll(/(?<=\d[ ~]?)%(?=[ \t]+[\p{Ll}&(–-]|[,;.)])/gu)) {
     const before = match.index - (/[ ~]/.test(source[match.index - 1] ?? "") ? 2 : 1);
     if (!/\d/.test(text[before] ?? "") || code[match.index] !== " ") continue;
     issues.push({

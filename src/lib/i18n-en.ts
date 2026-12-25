@@ -1956,6 +1956,8 @@ export const en: Record<string, string> = {
   "Ein ^ gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab.":
     "A ^ belongs in a formula; in text LaTeX stops with an error.",
   "Durch {0} ersetzen": "Replace with {0}",
+  "Quelle {0} steht in {1}. Zum Zitieren setze den Cursor in den Text und klicke noch einmal.":
+    "Source {0} is in {1}. To cite it, place the cursor in the text and click again.",
   "Abkürzung nicht definiert": "Abbreviation not defined",
   "Seiten aus {0} – erscheinen im echten PDF": "Pages of {0} – they appear in the real PDF",
   Blindtext: "Filler text",

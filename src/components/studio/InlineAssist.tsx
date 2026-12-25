@@ -4,6 +4,7 @@ import type { EditorView } from "@codemirror/view";
 import { ArrowUp, Check, LoaderCircle, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { bibKeys, searchLiterature, type LiteratureResult } from "@/services/citations";
+import { citeCommand } from "@/services/cite-insert";
 import { citedKeys, projectBib } from "@/services/cite-guard";
 import {
   INLINE_ACTIONS,
@@ -376,7 +377,7 @@ export function InlineAssist(p: {
     const end = target.from + passage.replace(/[\s.,;:!?]+$/, "").length;
     const key = p.onCite(item);
     if (!key) return;
-    p.view.dispatch({ changes: { from: end, insert: `~\\cite{${key}}` }, userEvent: "input" });
+    p.view.dispatch({ changes: { from: end, insert: `~\\${citeCommand(p.files)}{${key}}` }, userEvent: "input" });
     toast.success(t("Beleg {0} eingefügt", key));
     close();
   };

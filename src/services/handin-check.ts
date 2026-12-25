@@ -49,7 +49,7 @@ const FIELDS: Record<TitleField, { label: string; pattern: RegExp }> = {
   },
   pruefung: {
     label: "Prüfer/in oder Gutachter/in",
-    pattern: /prüfer|prüfende|gutacht|referent|themensteller|examiner|reviewer/i,
+    pattern: /prüfer|prüfende|gutacht|dozent|seminarleitung|referent|themensteller|examiner|reviewer/i,
   },
   betreuung: { label: "Betreuer/in", pattern: /betreu|supervis|advis[oe]r/i },
   datum: {
@@ -158,7 +158,12 @@ const NO_ARTICLE =
 const PLACEHOLDERS = new RegExp(
   [
     "Vorname Nachname",
-    `${NO_ARTICLE}\\b(?:Unter)?[Tt]itel der (?:Bachelor|Master)?[Aa]rbeit\\b`,
+    `${NO_ARTICLE}\\b(?:Unter)?[Tt]itel der (?:Bachelor|Master|Haus|Seminar)?[Aa]rbeit\\b`,
+    `${NO_ARTICLE}\\bTitel de(?:s Seminars|iner Arbeit)\\b`,
+    "\\bStudiengang, Fachsemester\\b",
+    "\\bE-Mail-Adresse · ",
+    "\\{Dein Name\\}",
+    "\\{Beschreibung der (?:Abbildung|Tabelle)\\}",
     `${NO_ARTICLE}\\bTitle of the Thesis\\b`,
     `${NO_ARTICLE}\\bName (?:des Instituts|der Abteilung|des Studiengangs|des Lehrstuhls|der Hochschule|des Werkzeugs)\\b`,
     "TT\\.MM\\.JJJJ",
@@ -174,7 +179,7 @@ const PLACEHOLDERS = new RegExp(
 );
 /** How the templates tell the author what belongs somewhere. */
 export const TEMPLATE_HINTS =
-  /^(?:Beschreibe, warum das Thema|Formuliere die Forschungsfrage so|Gib einen kurzen Überblick über die folgenden|Kläre die zentralen Begriffe|Ordne die wichtigsten Arbeiten ein|Beschreibe Vorgehen, Daten und Auswertung|Stelle die Ergebnisse dar|Ordne die Ergebnisse ein|Beantworte die Forschungsfrage und zeige|Fasse (?:hier )?Fragestellung, Vorgehen|Ergänzendes Material|English version of the summary|Etwa 250 Wörter zu|Eine halbe bis ganze Seite:|Nenne alle Hilfsmittel und ihren Zweck|Trage ein, wo Ausgaben von KI)/gm;
+  /^(?:Beschreibe, warum das Thema|Formuliere die Forschungsfrage so|Gib einen kurzen Überblick über die folgenden|Kläre die zentralen Begriffe|Ordne die wichtigsten Arbeiten ein|Beschreibe Vorgehen, Daten und Auswertung|Stelle die Ergebnisse dar|Ordne die Ergebnisse ein|Beantworte die Forschungsfrage und zeige|Fasse (?:hier )?Fragestellung, Vorgehen|Ergänzendes Material|English version of the summary|Etwa 250 Wörter zu|Eine halbe bis ganze Seite:|Nenne alle Hilfsmittel und ihren Zweck|Trage ein, wo Ausgaben von KI|Hier beginnt dein Text|Führe zum Thema hin und nenne|Entwickle das Argument Schritt für Schritt und|Vergleiche Positionen und wäge sie gegeneinander|Fasse zusammen und beantworte die Fragestellung)/gm;
 
 // Declaration ------------------------------------------------------------------------------------
 
@@ -577,7 +582,7 @@ export function checkHandin(files: Files, schoolId: string): HandinItem[] {
   for (const [file, { names, line }] of byFile) {
     const shown = [...names]
       .slice(0, 5)
-      .map((name) => `„${name}“`)
+      .map((name) => `„${name.replace(/^\{|\}$| · $/g, "")}“`)
       .join(", ");
     add(
       "text",

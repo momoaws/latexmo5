@@ -432,5 +432,5 @@ export function passageContext(passages: Passage[]): string {
 }
 
 /** "\cite[S.~12]{key}" as the document's language writes it. */
-export const pageCitation = (key: string, page: string, english: boolean): string =>
-  `\\cite[${english ? "p" : "S"}.~${page}]{${key}}`;
+export const pageCitation = (key: string, page: string, english: boolean, command = "cite"): string =>
+  `\\${command}[${english ? "p" : "S"}.~${page}]{${key}}`;
