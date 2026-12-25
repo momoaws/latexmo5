@@ -76,8 +76,10 @@ const BREAKS = new RegExp(
   `${HEADING.source}|\\n[ \\t]*\\n|\\\\(?:begin|end)\\{[^{}]*\\}(?:\\[[^\\]]*\\])?|\\\\item\\b(?:\\s*\\[[^\\]]*\\])?|\\\\par\\b|\\\\\\\\(?:\\[[^\\]]*\\])?`,
   "g",
 );
+// A run of marks is taken as a whole: giving it back piece by piece would freeze the page on a
+// long footnote at the end of a paragraph.
 const SENTENCE_END =
-  /[.!?][)\]"'“”’»}]*(?:[\s~]*\u0001+)*\s+(?=[\p{Lu}\d\\("'„“‘«»`$\u0001\u0002])/gu;
+  /[.!?][)\]"'“”’»}]*(?:[\s~]*\u0001+(?!\u0001))*\s+(?=[\p{Lu}\d\\("'„“‘«»`$\u0001\u0002])/gu;
 const ABBREVIATION =
   /(?:^|[\s(~.\u0001\u0002])(?:\p{L}|al|abb|anm|aufl|bd|bspw|bzw|ca|cf|chap|dr|eds|eq|etc|evtl|fig|figs|ggf|hrsg|inkl|insb|jr|kap|max|min|mind|nr|no|pp|prof|resp|sec|sog|st|tab|usw|vgl|vol|vs)\.$/iu;
 const ORDINAL =
