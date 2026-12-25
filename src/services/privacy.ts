@@ -59,7 +59,7 @@ export const AI_RECIPIENTS: Recipient[] = PROVIDER_IDS.map((id) => ({
   name: PROVIDERS[id].label,
   hosts: [new URL(PROVIDERS[id].base ?? "https://generativelanguage.googleapis.com").hostname],
   when: "Wenn du mit deinem Schlüssel dieses Anbieters eine Frage stellst",
-  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf, der Kontext aus deinem Projekt mit passenden Textstellen aus deinen Quellen-PDFs, angehängte Bilder und dein API-Schlüssel. Bei der Dokumentprüfung der ganze Text",
+  what: "Deine Frage, markierter Text, der jüngste Gesprächsverlauf, der Kontext aus deinem Projekt mit passenden Textstellen aus deinen Quellen-PDFs, angehängte Bilder und dein API-Schlüssel. Bei der Dokumentprüfung der ganze Text, bei der Belegprüfung die Sätze mit Belegen und Textstellen oder Abstracts der Quellen",
   ...AI[id],
 }));
 
@@ -184,8 +184,8 @@ export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "OpenAlex",
     hosts: ["api.openalex.org"],
-    when: "Bei der Literatursuche, wenn du die Literaturdatei prüfen lässt und wenn du zu einer Quelle zitierende oder verwandte Arbeiten ansiehst",
-    what: "DOIs der gefundenen oder geprüften Quellen; ohne DOI der Titel der Quelle, zu der du verwandte Arbeiten suchst",
+    when: "Bei der Literatursuche, wenn du die Literaturdatei prüfen lässt, wenn du zu einer Quelle zitierende oder verwandte Arbeiten ansiehst und wenn du Belege prüfen lässt, zu denen weder PDF noch Abstract im Projekt liegt",
+    what: "DOIs der gefundenen oder geprüften Quellen; ohne DOI der Titel der Quelle, zu der du verwandte Arbeiten suchst oder Belege prüfst",
     place: { kind: "unverified", label: "ungeprüft" },
   },
 ];

@@ -293,6 +293,30 @@
   margin-top: 6px;
 }
 
+/* Does the source say what the sentence claims? */
+.claim-quote {
+  margin: 6px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.claim-quote footer {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+.claim-group summary {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.claim-group summary span {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
 /* ---- Hand-in check ---- */
 .handin-form {
   display: flex;
