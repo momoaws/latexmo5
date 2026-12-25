@@ -97,7 +97,7 @@ export const CLOUD_RECIPIENT: Recipient = {
   name: "Supabase (Konto und Cloud)",
   hosts: ["supabase.co"],
   when: "Nur mit Konto: laufend, während ein Cloud-Projekt geöffnet ist",
-  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen",
+  what: "E-Mail-Adresse, Passwort (nur als Hash gespeichert), was Google oder GitHub bei der Anmeldung übermittelt, eingerichtete Passkeys und Authenticator-Apps, Profil, Projekte mit Bildern und Chatverlauf, jede Änderung am Text, Vorschläge, Kommentare, Nachrichten im Team-Chat, Versionen und eingeladene Adressen",
   place: { kind: "eu", label: "Irland (EU)" },
   note: "Die Datenbank liegt in der AWS-Region eu-west-1. Der Betreiber Supabase ist ein US-Unternehmen; Metadaten, Protokolle und Supportdaten können laut Anbieter auch außerhalb der EU verarbeitet werden.",
   source: "https://supabase.com/privacy",
@@ -113,6 +113,26 @@ export const INVITE_RECIPIENT: Recipient = {
   note: "Solange der Versand ausgeschaltet ist, geht nichts an Resend, und du gibst den Einladungstext selbst weiter. Resend speichert Nachrichten und Protokolle laut Anbieter in den USA, auch bei Versand über die EU.",
   source: "https://resend.com/security/gdpr",
 };
+
+/** Worded to hold before and after the owner turns the providers on (see sign-in.ts). */
+export const SIGN_IN_RECIPIENTS: Recipient[] = [
+  {
+    name: "Google (Anmeldung)",
+    hosts: ["accounts.google.com"],
+    when: "Wenn die Anmeldung mit Google angeboten wird und du sie benutzt",
+    what: "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von Google deine E-Mail-Adresse, deinen Namen und dein Profilbild. Keine Projekte",
+    place: { kind: "outside", label: "weltweit" },
+    source: "https://policies.google.com/privacy",
+  },
+  {
+    name: "GitHub (Anmeldung)",
+    hosts: ["github.com"],
+    when: "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt",
+    what: "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte",
+    place: { kind: "outside", label: "USA" },
+    source: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+  },
+];
 
 /** Worded to hold before and after the owner turns the check on (see bot-check.ts). */
 export const BOT_RECIPIENT: Recipient = {
@@ -225,6 +245,7 @@ export const RECIPIENTS: Recipient[] = [
   HOSTING_RECIPIENT,
   ANALYTICS_RECIPIENT,
   CLOUD_RECIPIENT,
+  ...SIGN_IN_RECIPIENTS,
   INVITE_RECIPIENT,
   BOT_RECIPIENT,
   PDF_RECIPIENT,

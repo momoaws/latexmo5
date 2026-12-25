@@ -1,7 +1,10 @@
 import { t, usePageLanguage } from "@/lib/i18n";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { CodeForm } from "@/components/studio/SignInMethods";
+import { needsCode } from "@/services/sign-in";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -21,7 +24,7 @@ export const Route = createFileRoute("/reset-password")({
 function ResetPassword() {
   usePageLanguage();
   // The link in the email signs the person in; only then a new password can be set.
-  const [state, setState] = useState<"checking" | "ready" | "invalid" | "done">("checking");
+  const [state, setState] = useState<"checking" | "code" | "ready" | "invalid" | "done">("checking");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [error, setError] = useState("");
@@ -29,15 +32,18 @@ function ResetPassword() {
 
   useEffect(() => {
     let settled = false;
-    const ready = () => {
+    const ready = (session: Session) => {
       settled = true;
-      setState((current) => (current === "done" ? current : "ready"));
+      // With a second factor, Supabase changes the password only after its code.
+      const next = needsCode(session) ? "code" : "ready";
+      setState((current) => (current === "done" ? current : next));
     };
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (session && (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN" || event === "INITIAL_SESSION")) ready();
+      if (session && (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "MFA_CHALLENGE_VERIFIED")) ready(session);
+      else if (event === "SIGNED_OUT") setState("invalid");
     });
     void supabase.auth.getSession().then(({ data: current }) => {
-      if (current.session) ready();
+      if (current.session) ready(current.session);
     });
     const timer = window.setTimeout(() => {
       if (!settled) setState("invalid");
@@ -82,6 +88,11 @@ function ResetPassword() {
             <p className="mt-3 text-muted-foreground" role="status">{t("Dein Passwort ist geändert und du bist angemeldet.")}</p>
             <Link to="/studio" className="primary-button full-width mt-4">{t("Weiter zum Studio")}</Link>
           </>
+        )}
+        {state === "code" && (
+          <div className="mt-3">
+            <CodeForm />
+          </div>
         )}
         {state === "ready" && (
           <form

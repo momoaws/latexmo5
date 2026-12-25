@@ -30,12 +30,15 @@ vi.mock("@/integrations/supabase/client", () => {
   return {
     supabase: {
       rpc,
-      auth: { signInWithPassword },
+      auth: { getSession: async () => ({ data: { session: null } }) },
       from: () => query,
       storage: { from: () => bucket },
     },
   };
 });
+vi.mock("@/services/separate-client", () => ({
+  separateClient: () => ({ rpc, auth: { signInWithPassword } }),
+}));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
@@ -51,7 +54,7 @@ const { Route: Privacy } = await import("@/routes/datenschutz");
 
 beforeEach(() => {
   rpc.mockReset().mockResolvedValue({ error: null });
-  signInWithPassword.mockReset().mockResolvedValue({ error: null });
+  signInWithPassword.mockReset().mockResolvedValue({ data: { user: {} }, error: null });
   localStorage.clear();
 });
 afterEach(cleanup);
@@ -101,7 +104,7 @@ describe("legal pages", () => {
 });
 
 describe("deleting the account", () => {
-  const user = { id: "me", email: "me@example.org" } as User;
+  const user = { id: "me", email: "me@example.org", app_metadata: { provider: "email" } } as unknown as User;
   const props = (over: Partial<ComponentProps<typeof AccountDialogs>>) => ({
     dialog: "delete" as const,
     onClose: vi.fn(),

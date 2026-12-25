@@ -149,4 +149,6 @@
 - [ ] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank).
 - [ ] Team-Chat: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0009_team_chat.sql`).
 - [ ] Freigabe per Link, Projekt übergeben (Datenbank).
-- [ ] Dropbox, Google Drive, Anmeldung mit Google oder ORCID (Entwicklerkonten nötig).
+- [ ] Dropbox, Google Drive, Anmeldung mit ORCID (Entwicklerkonten nötig).
+- [ ] Anmeldung mit Google, GitHub und Passkeys: fertig gebaut, erscheint, sobald sie in Supabase eingeschaltet ist.
+- [ ] Zwei-Faktor-Anmeldung: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0016_anmeldung.sql`).

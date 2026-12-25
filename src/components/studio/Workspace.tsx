@@ -69,6 +69,8 @@ import { currentLine, typeset, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
+import { takeDeletion, takeSignInError } from "@/services/sign-in";
+import { useSecurityOptions } from "./SecurityPanel";
 import { useFreeAi } from "@/services/free-ai";
 import { useOnline } from "@/hooks/use-online";
 import { useSettled } from "@/hooks/use-settled";
@@ -312,7 +314,8 @@ export default function Workspace() {
   /** Counts opened projects, so a late result never lands in another one. */
   const opened = useRef(0);
   const [ai, setAi] = useState(loadAiConfig);
-  const { user, ready: authReady } = useAuth();
+  const { user, ready: authReady, locked: codeMissing } = useAuth();
+  const security = useSecurityOptions(user);
   const free = useFreeAi(user?.id ?? null);
   const apiKey = ai.keys[ai.provider] ?? "";
   const model = ai.models[ai.provider] ?? "";
@@ -682,6 +685,14 @@ export default function Workspace() {
     window.history.replaceState(null, "", window.location.pathname);
     if (!user) setAccountDialog("auth");
   }, [authReady, user]);
+  // Back from a provider: without success the address says why, and a deletion goes on.
+  useEffect(() => {
+    const problem = takeSignInError();
+    if (problem) toast.error(problem);
+  }, []);
+  useEffect(() => {
+    if (user && takeDeletion(user.id)) setAccountDialog("delete");
+  }, [user]);
 
   // Problems and placeholders in the preview are written in the language of the interface.
   useEffect(() => {
@@ -2191,6 +2202,9 @@ export default function Workspace() {
     { group: t("Projekt"), label: t("Beispielprojekt öffnen"), run: openSample },
     { group: t("Projekt"), label: t("Teilen"), run: () => setAccountDialog("share") },
     { group: t("Projekt"), label: t("Meine Projekte"), run: showHome },
+    ...(security
+      ? [{ group: t("Konto"), label: t("Anmeldung und Sicherheit"), run: () => setAccountDialog("security") }]
+      : []),
     ...(cloud.projectId
       ? [
           { group: t("Projekt"), label: t("Versionsverlauf"), run: () => setCollabView("versions") },
@@ -2400,6 +2414,7 @@ export default function Workspace() {
             onOpen={setAccountDialog}
             onProjects={showHome}
             inProject={!home}
+            security={security !== null}
             onSignOut={() => void cloud.signOut()}
           />
         </div>
@@ -2653,6 +2668,8 @@ export default function Workspace() {
         dialog={accountDialog}
         onClose={() => setAccountDialog(null)}
         user={user}
+        locked={codeMissing}
+        security={security}
         profile={cloud.profile}
         projects={cloud.projects}
         activeId={cloud.projectId}

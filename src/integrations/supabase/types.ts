@@ -428,6 +428,7 @@ export type Database = {
         Args: { p_data: string; p_project: string }
         Returns: number
       }
+      second_factor_done: { Args: Record<PropertyKey, never>; Returns: boolean }
       seed_project_doc: {
         Args: { p_project: string; p_state: string }
         Returns: undefined
