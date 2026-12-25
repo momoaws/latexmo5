@@ -3,15 +3,20 @@ import { useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   FileText,
+  FileDown,
   FileUp,
   LoaderCircle,
+  Network,
   RefreshCw,
   Search,
   Unplug,
 } from "lucide-react";
 import { arxivId, bibFiles, citedKeys, normalizeDoi, yearOf } from "@/services/bib-edit";
-import { parseBib } from "@/services/bibliography";
-import { lookupOpenAlex, type OpenRecord } from "@/services/citations";
+import { parseBib, type BibEntry } from "@/services/bibliography";
+import { toBib, toCleanBib, toRis } from "@/services/bib-formats";
+import { deliverFile } from "@/services/project";
+import "./science.css";
+import { lookupOpenAlex, type BibMerge, type OpenRecord } from "@/services/citations";
 import {
   SERVICE_LABEL,
   linkId,
@@ -21,13 +26,37 @@ import {
 } from "@/services/library";
 import type { LibrarySync } from "./useLibrarySync";
 
+export type BibImport = Pick<BibMerge, "added" | "skipped" | "completed" | "renamed">;
+
+/** What an import did, in one or two sentences. */
+function importNote({ added, skipped, completed, renamed }: BibImport): string {
+  if (!added && !skipped) return t("In dieser Datei stehen keine Literatureinträge.");
+  return [
+    t(
+      "{0} Einträge übernommen{1}.",
+      added,
+      skipped ? t(", {0} waren schon da", skipped) : "",
+    ),
+    completed ? t("Bei {0} davon kamen fehlende Angaben dazu.", completed) : "",
+    renamed.length
+      ? t(
+          "Neuer Schlüssel, weil der alte vergeben war: {0}.",
+          renamed.map((item) => `${item.from} → ${item.to}`).join(", "),
+        )
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 const clean = (latex: string) => latex.replace(/[{}]/g, "").replace(/\\([&%#_$])/g, "$1");
 
 /** Linked Zotero/Mendeley collections and the project's sources with their PDFs. */
 export function LibraryPanel(p: {
   sync: LibrarySync;
   files: Record<string, string>;
-  onImportBib: (bibtex: string) => { added: number; skipped: number };
+  onImportBib: (bibtex: string) => BibImport;
+  onRelated: (entry: BibEntry) => void;
 }) {
   const { sync } = p;
   const [service, setService] = useState<LibraryService>("zotero");
@@ -61,6 +90,11 @@ export function LibraryPanel(p: {
       setWorking(false);
     }
   };
+
+  const save = (text: string, ending: string, type: string) =>
+    void run(() =>
+      deliverFile(new Blob([text], { type: `${type};charset=utf-8` }), `${t("literatur")}.${ending}`),
+    );
 
   const findPdfs = async () => {
     setSearching(true);
@@ -237,32 +271,41 @@ export function LibraryPanel(p: {
       )}
       <button className="text-button" onClick={() => bibInput.current?.click()}>
         <FileUp size={12} />
-        {t(".bib-Datei einlesen")}
+        {t("Literaturdatei einlesen (.bib, RIS, EndNote)")}
       </button>
       <input
         ref={bibInput}
         type="file"
-        accept=".bib,text/x-bibtex"
+        accept=".bib,.ris,.enw,.txt,text/x-bibtex"
         className="hidden"
         aria-label={t("Literaturdatei auswählen")}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
-          void file.text().then((text) => {
-            const { added, skipped } = p.onImportBib(text);
-            setNote(
-              added || skipped
-                ? t(
-                    "{0} Einträge übernommen{1}.",
-                    added,
-                    skipped ? t(", {0} waren schon da", skipped) : "",
-                  )
-                : t("In dieser Datei stehen keine Literatureinträge."),
-            );
-          });
+          void file.text().then((text) => setNote(importNote(p.onImportBib(toBib(text)))));
         }}
       />
+      {entries.length > 0 && (
+        <div className="library-export">
+          <button
+            className="text-button"
+            title={t("Für JabRef, Zotero, Mendeley und andere LaTeX-Projekte")}
+            onClick={() => save(toCleanBib(entries), "bib", "application/x-bibtex")}
+          >
+            <FileDown size={12} />
+            {t("Als BibTeX")}
+          </button>
+          <button
+            className="text-button"
+            title={t("Für EndNote, Citavi, Zotero und Mendeley")}
+            onClick={() => save(toRis(entries), "ris", "application/x-research-info-systems")}
+          >
+            <FileDown size={12} />
+            {t("Als RIS")}
+          </button>
+        </div>
+      )}
 
       <div className="sidebar-section-label">{t("QUELLEN IM PROJEKT · {0}", entries.length)}</div>
       {entries.some((entry) => entry.fields["doi"]) && (
@@ -315,6 +358,14 @@ export function LibraryPanel(p: {
                   <ArrowUpRight size={11} />
                 </a>
               )}
+              <button
+                className="text-button"
+                title={t("Wer zitiert diese Quelle, und was ist ihr ähnlich? (OpenAlex)")}
+                onClick={() => p.onRelated(entry)}
+              >
+                <Network size={11} />
+                {t("Verwandtes")}
+              </button>
             </div>
           </div>
         );

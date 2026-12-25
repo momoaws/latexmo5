@@ -39,7 +39,7 @@ import { AccountDialogs, AccountMenu, OPEN_PROJECT, type AccountDialog } from ".
 import { useLocalProjects } from "./useLocalProjects";
 import { useCloud } from "./useCloud";
 import { useLibrarySync } from "./useLibrarySync";
-import { mainBib } from "@/services/bib-edit";
+import { bibFiles, mainBib } from "@/services/bib-edit";
 import { useTeamChat } from "./useTeamChat";
 import { TeamChat } from "./TeamChat";
 import { useCollab, type CollabSignal } from "./useCollab";
@@ -85,8 +85,8 @@ import {
   usersOf,
   byFileName,
 } from "@/services/project-files";
-import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
-import { parseBib } from "@/services/bibliography";
+import { collectLabels, compileProject, isEnglish, parseOutline } from "@/services/compiler";
+import { parseBib, type BibEntry } from "@/services/bibliography";
 import {
   dataUrlToBlob,
   figureSnippet,
@@ -130,6 +130,19 @@ import {
 import { checkPdf, checkSummary, type CheckProgress } from "@/services/pdf-check";
 import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
+import { CompareDialog } from "./CompareDialog";
+import { DocumentCheck } from "./DocumentCheck";
+import { RelatedDialog } from "./RelatedDialog";
+import { SourcePdfs, SourceViewer } from "./SourcePdfs";
+import type { BibImport } from "./LibraryPanel";
+import {
+  linkSource,
+  moveSource,
+  pageCitation,
+  passageContext,
+  pickPassages,
+  readSources,
+} from "@/services/source-pdfs";
 import { GitDialog } from "./GitDialog";
 import { LOCAL_PROJECT, moveGitLink, loadGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
@@ -973,7 +986,7 @@ export default function Workspace() {
       try {
         const { files: next, name, changed } = renameFile(working(), from, typed);
         if (name === from) return true;
-        if (!updateFiles(next)) return false;
+        if (!updateFiles(moveSource(next, from, name))) return false;
         if (active === from) setActive(name);
         const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
         setContext(renamed);
@@ -1296,10 +1309,8 @@ export default function Workspace() {
       wish: imageWish(text),
     };
     lastImage.current = image && sent && { image, name: sent.name, project: opened.current };
-    const history: Message[] = [
-      ...messages,
-      { role: "user", content: text, ...(sent ? { image: sent.name } : {}) },
-    ];
+    const own: Message = { role: "user", content: text, ...(sent ? { image: sent.name } : {}) };
+    let history: Message[] = [...messages, own];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
     setMessages(next);
     setBusy(true);
@@ -1334,7 +1345,29 @@ export default function Workspace() {
       };
       const asked = history.filter((m) => m.role === "user").slice(-2);
       const question = asked.map((m) => m.content).join("\n");
-      const context = (budget: number) => contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra);
+      // Only what the visitor asks looks into the papers, and only where the app picks the context.
+      const papers =
+        typed && prefs.autoContext && prefs.sourcePdfs ? await readSources(working()) : [];
+      if (controller.signal.aborted) throw new DOMException("", "AbortError");
+      const context = (budget: number) => {
+        const passages = papers.length ? pickPassages(papers, question, budget / 4) : [];
+        const quoted = passageContext(passages);
+        if (papers.length) {
+          const pages = new Map(
+            passages.map((item) => [`${item.name} ${item.page}`, { file: item.name, page: item.page }]),
+          );
+          history = [
+            ...messages,
+            { ...own, ...(pages.size ? { passages: [...pages.values()] } : {}) },
+          ];
+        }
+        const found = contextFor(
+          question,
+          (typed ? budget - BRIEF_ROOM : budget) - quoted.length,
+          extra,
+        );
+        return quoted ? { ...found, text: `${found.text}\n\n${quoted}` } : found;
+      };
       await streamWithContext({ ...request, provider, apiKey, model }, context).catch((error: unknown) => {
         // A model without eyes can still put the image where the text speaks of it.
         const blind = error instanceof AiError && [400, 404, 415, 422].includes(error.status);
@@ -1571,8 +1604,20 @@ export default function Workspace() {
     if (updateFiles(next)) toast.success(t("Quelle {0} eingefügt", key));
   };
 
+  // Two states side by side, the document check, works around a source and an opened paper.
+  const [compare, setCompare] = useState<{ version: string | null } | null>(null);
+  const [checks, setChecks] = useState(false);
+  const [related, setRelated] = useState<BibEntry | null>(null);
+  const [paper, setPaper] = useState<{ name: string; page: number } | null>(null);
+  const knownEntries = useMemo(
+    () => (related ? bibFiles(shown).flatMap((name) => parseBib(shown[name] ?? "")) : []),
+    [related, shown],
+  );
+
   const tool = (value: string) => {
     if (value === "import") importInput.current?.click();
+    else if (value === "compare") setCompare({ version: null });
+    else if (value === "check") setChecks(true);
     else if (value === "comments" || value === "versions") setCollabView(value);
     else setDialog(value);
   };
@@ -1588,13 +1633,14 @@ export default function Workspace() {
     paused: locked || suggesting || !canEditProject,
   });
 
-  const importBib = (bibtex: string) => {
+  const importBib = (bibtex: string): BibImport => {
     const current = working();
     const name = mainBib(current);
     const merged = mergeBib(current[name] ?? "", bibtex);
-    if (merged.added && !updateFiles({ ...current, [name]: merged.text }))
-      return { added: 0, skipped: merged.skipped };
-    return { added: merged.added, skipped: merged.skipped };
+    const { added, skipped, completed, renamed } = merged;
+    if ((added || completed) && !updateFiles({ ...current, [name]: merged.text }))
+      return { added: 0, skipped, completed: 0, renamed: [] };
+    return { added, skipped, completed, renamed };
   };
 
   /** Repairs from the bibliography check, with a way back as long as those files stay untouched. */
@@ -1849,6 +1895,7 @@ export default function Workspace() {
         if (setHunks(list, applied) && applied) showChange(list);
       }}
       onJump={(file, line) => jumpTo({ file, line })}
+      onSource={(name, page) => setPaper({ name, page })}
       checking={checking}
       onAddSource={(check: CiteCheck) => {
         if (!check.record) return;
@@ -2121,6 +2168,26 @@ export default function Workspace() {
       onNewFile={() => setDialog("newfile")}
       onAddCitation={addCitation}
       onImportBib={importBib}
+      onRelated={setRelated}
+      sources={
+        <SourcePdfs
+          files={settledFiles}
+          onUpload={(list, folder) => void loadFiles(list, folder)}
+          onMove={(from, to) => fileActions.rename(from, to)}
+          onOpen={(name, page) => setPaper({ name, page })}
+          onCite={(key, page) => {
+            const current = working();
+            insertLatex(
+              pageCitation(key, page, isEnglish(current[findMainFile(current)] ?? "")),
+              t("Zitat mit Seite {0} eingefügt", page),
+            );
+          }}
+          onLink={(name, key) => updateFiles(linkSource(working(), name, key))}
+          onAddSource={citeSource}
+          forAi={prefs.sourcePdfs}
+          onForAi={(on) => setPrefs({ ...prefs, sourcePdfs: on })}
+        />
+      }
       onUpload={(list, folder) => void loadFiles(list, folder)}
       onInsertImage={(name) => insertImage(name)}
       fileActions={fileActions}
@@ -2201,6 +2268,8 @@ export default function Workspace() {
       ? [{ group: t("Projekt"), label: t("Team-Chat"), run: () => setTeamChatOpen(true) }]
       : []),
     { group: t("Projekt"), label: t("Wörter zählen"), run: () => setDialog("words") },
+    { group: t("Projekt"), label: t("Dokument prüfen"), run: () => tool("check") },
+    { group: t("Projekt"), label: t("Stände vergleichen"), run: () => tool("compare") },
     { group: t("Projekt"), label: t("Browser-Vorschau drucken"), run: () => window.print() },
     { group: t("Bearbeiten"), label: t("Suchen und ersetzen"), keys: "F", run: inEditor(openSearchPanel) },
     {
@@ -2711,6 +2780,51 @@ export default function Workspace() {
         onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
         onInsert={insertLatex}
       />
+      {compare && !home && (
+        <CompareDialog
+          title={title}
+          files={shown}
+          projectId={cloud.projectId}
+          version={compare.version}
+          onClose={() => setCompare(null)}
+        />
+      )}
+      <DocumentCheck
+        key={`check-${opened.current}`}
+        open={checks && !home}
+        onOpen={setChecks}
+        files={shown}
+        company={ownAi ? companyOf(provider) : null}
+        budget={contextBudget(provider)}
+        readOnly={locked}
+        onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
+        onSettings={() => {
+          setChecks(false);
+          setDialog("settings");
+        }}
+        onJump={(file, line) => jumpTo({ file, line })}
+        onApply={apply}
+      />
+      {related && !home && (
+        <RelatedDialog
+          key={related.key}
+          entry={related}
+          entries={knownEntries}
+          onAdd={(item) => {
+            const key = citeSource(item);
+            if (key) toast.success(t("Quelle {0} steht jetzt in der .bib-Datei", key));
+          }}
+          onClose={() => setRelated(null)}
+        />
+      )}
+      {paper && !home && shown[paper.name] !== undefined && (
+        <SourceViewer
+          key={`${paper.name} ${paper.page}`}
+          files={shown}
+          at={paper}
+          onClose={() => setPaper(null)}
+        />
+      )}
       {teamChatOpen && teamChat.available && !home && cloud.projectId && (
         <TeamChat
           key={cloud.projectId}
@@ -2751,6 +2865,10 @@ export default function Workspace() {
           setCollabView(null);
           setCommentDraft(null);
           jumpTo({ file, line });
+        }}
+        onCompare={(version) => {
+          setCollabView(null);
+          setCompare({ version });
         }}
         onRestore={(restored) => {
           const nextActive = restored[active] !== undefined ? active : findMainFile(restored);

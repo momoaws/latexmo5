@@ -1,9 +1,12 @@
+import { science } from "./i18n-en-science";
+
 /**
  * The interface in English. Each key is the German text at the place where it is used; values keep
  * the placeholders {0}, {1} … Texts that read the same in both languages are listed as well, so
  * that src/test/i18n.test.ts can tell them from forgotten ones.
  */
 export const en: Record<string, string> = {
+  ...science,
   Design: "Theme",
   Anmelden: "Sign in",
   Konto: "Account",

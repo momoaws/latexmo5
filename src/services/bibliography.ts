@@ -38,7 +38,8 @@ export function locateBib(text: string): LocatedEntry[] {
         i++;
         break;
       }
-      const name = /^[a-zA-Z_-]+/.exec(text.slice(i, i + 40))?.[0];
+      // JabRef and BibDesk use names such as "comment-anna" and "bdsk-url-1".
+      const name = /^[a-zA-Z_][\w+.:-]*/.exec(text.slice(i, i + 80))?.[0];
       if (!name) break;
       const from = i;
       i += name.length;

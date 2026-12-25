@@ -5,10 +5,11 @@ import { parseBib } from "@/services/bibliography";
 import {
   bibFiles,
   brokenEntry,
+  fieldConflicts,
   citedKeys,
   findDuplicates,
   isSafeToMerge,
-  mergeDuplicates,
+  findVersions,
   updateEntry,
 } from "@/services/bib-edit";
 import {
@@ -26,7 +27,8 @@ import {
   type OpenRecord,
   type SourceCheck,
 } from "@/services/citations";
-import { dropEntries } from "@/services/library";
+import { dropEntries, mergeEntries } from "@/services/library";
+import { MergeSources } from "./MergeSources";
 
 type Files = Record<string, string>;
 const FIELD_LABELS: Record<string, string> = {
@@ -57,6 +59,11 @@ export function BibliographyCheck(p: {
   const cited = useMemo(() => citedKeys(p.files), [p.files]);
   const unused = cited.all ? [] : entries.filter((entry) => !cited.keys.has(entry.key));
   const duplicates = useMemo(() => findDuplicates(entries), [entries]);
+  const versions = useMemo(() => findVersions(entries), [entries]);
+  // Nothing to decide: the entries only complete each other.
+  const agreeing = duplicates.filter(
+    (group) => isSafeToMerge(group) && !fieldConflicts(group).length,
+  );
   const issues = useMemo(
     () =>
       entries.map((entry) => ({
@@ -275,38 +282,46 @@ export function BibliographyCheck(p: {
         </button>
       )}
 
-      {duplicates.map((group) => (
-        <div className="citation-row" key={group.map((entry) => entry.key).join("+")}>
-          <div className="citation-key">
-            <ShieldAlert size={16} className="removed" />
-            <strong>{[...new Set(group.map((entry) => entry.key))].join(" = ")}</strong>
-          </div>
-          {isSafeToMerge(group) ? (
-            <>
-              <span className="missing-label">
-                {t("Dieselbe Quelle steht {0}-mal in der Literaturdatei.", group.length)}
-              </span>
-              <button
-                className="secondary-button"
-                onClick={() => {
-                  const merged = mergeDuplicates(p.files, group);
-                  p.onFiles(
-                    merged.files,
-                    t("Zu „{0}“ zusammengeführt, Zitate angepasst", merged.key),
-                  );
-                }}
-              >
-                {t("Zusammenführen")}
-              </button>
-            </>
-          ) : (
+      {agreeing.length > 1 && (
+        <button
+          className="secondary-button full-width"
+          onClick={() =>
+            p.onFiles(
+              agreeing.reduce((files, group) => mergeEntries(files, group).files, p.files),
+              t("{0} doppelte Quellen zusammengeführt", agreeing.length),
+            )
+          }
+        >
+          <Wand2 size={13} />
+          {t("{0} doppelte Quellen ohne Widersprüche zusammenführen", agreeing.length)}
+        </button>
+      )}
+      {duplicates.map((group) => {
+        const keys = group.map((entry) => entry.key).join("+");
+        return isSafeToMerge(group) ? (
+          <MergeSources key={keys} files={p.files} group={group} onFiles={p.onFiles} />
+        ) : (
+          <div className="citation-row" key={keys}>
+            <div className="citation-key">
+              <ShieldAlert size={16} className="removed" />
+              <strong>{[...new Set(group.map((entry) => entry.key))].join(" = ")}</strong>
+            </div>
             <span className="missing-label">
               {t(
                 "Verschiedene Quellen teilen sich diesen Schlüssel. Bitte einen davon umbenennen.",
               )}
             </span>
-          )}
-        </div>
+          </div>
+        );
+      })}
+      {versions.map((group) => (
+        <MergeSources
+          key={`versions-${group.map((entry) => entry.key).join("+")}`}
+          files={p.files}
+          group={group}
+          versions
+          onFiles={p.onFiles}
+        />
       ))}
 
       {unused.length > 0 && (

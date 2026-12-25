@@ -1740,7 +1740,7 @@ export function compileProject(
         return `<span class="paper-ref-missing" title="${t("Label nicht definiert")}">??</span>`;
       }
       const text = ref.eq ? `(${target.text})` : target.text;
-      return `<a class="paper-ref" data-target="${escapeHtml(target.id)}">${escapeHtml(text)}</a>`;
+      return `<a class="paper-ref" data-label="${escapeHtml(ref.label)}" data-target="${escapeHtml(target.id)}">${escapeHtml(text)}</a>`;
     });
 
   if (ctx.colored && lacksColor(files, source))

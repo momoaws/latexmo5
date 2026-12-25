@@ -250,6 +250,8 @@ export type AiPrefs = {
   reviewFirst: boolean;
   /** Typeset after every change of the assistant and let it repair what LaTeX reports. */
   pdfCheck: boolean;
+  /** Send fitting passages of the project's source PDFs along with a question. */
+  sourcePdfs: boolean;
 };
 const AI_PREFS_STORAGE_KEY = "latex-studio-ai-prefs";
 
@@ -269,11 +271,12 @@ export function loadAiPrefs(): AiPrefs {
         autoContext: parsed["autoContext"] !== false,
         reviewFirst: firstVisit || parsed["reviewFirst"] === true,
         pdfCheck: parsed["pdfCheck"] === true,
+        sourcePdfs: parsed["sourcePdfs"] !== false,
       };
   } catch {
     /* The defaults work without storage. */
   }
-  return { autoContext: true, reviewFirst: firstVisit, pdfCheck: false };
+  return { autoContext: true, reviewFirst: firstVisit, pdfCheck: false, sourcePdfs: true };
 }
 
 export function saveAiPrefs(prefs: AiPrefs): void {

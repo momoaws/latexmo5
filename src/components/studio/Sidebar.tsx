@@ -1,6 +1,14 @@
 import { t } from "@/lib/i18n";
 import { byFileName } from "@/services/project-files";
-import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -38,7 +46,8 @@ import { DRAGGED_FILE } from "./editor-settings";
 import { FileMenu, FileNameField, type FileActions } from "./FileMenu";
 import { PROJECT_FILES, ProjectMenu, type ProjectEntry } from "./ProjectMenu";
 import { ImageViewer } from "./ImageViewer";
-import { LibraryPanel } from "./LibraryPanel";
+import { LibraryPanel, type BibImport } from "./LibraryPanel";
+import type { BibEntry } from "@/services/bibliography";
 import type { LibrarySync } from "./useLibrarySync";
 export function Sidebar(p: {
   title: string;
@@ -65,7 +74,11 @@ export function Sidebar(p: {
   onNewFile: () => void;
   onAddCitation: (item: LiteratureResult) => void;
   /** Adds entries (BibTeX) to the project's bibliography and reports how many were new. */
-  onImportBib: (bibtex: string) => { added: number; skipped: number };
+  onImportBib: (bibtex: string) => BibImport;
+  /** Looks up what cites a source and what is close to it. */
+  onRelated: (entry: BibEntry) => void;
+  /** The papers of the project, shown under the literature search. */
+  sources: ReactNode;
   /** Adds sources and figures from the computer to the open project. */
   onUpload: (files: File[], folder?: string) => void;
   onInsertImage: (name: string) => void;
@@ -566,7 +579,13 @@ export function Sidebar(p: {
                   <span>{t("Finde Literatur und übernimm echte Quellen in dein Paper.")}</span>
                 </div>
               )}
-              <LibraryPanel sync={p.library} files={p.files} onImportBib={p.onImportBib} />
+              {p.sources}
+              <LibraryPanel
+                sync={p.library}
+                files={p.files}
+                onImportBib={p.onImportBib}
+                onRelated={p.onRelated}
+              />
             </div>
           )}
         </div>

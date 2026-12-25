@@ -86,13 +86,22 @@ export const usersOf = (files: Files, name: string): string[] =>
 /** Changes in the chat can still be switched after their file got another name. */
 export function renameInMessages(messages: Message[], from: string, to: string): Message[] {
   const affected = (hunk: Hunk) => hunk.file === from;
-  if (!messages.some((message) => message.changes?.some(affected))) return messages;
+  const quoted = (message: Message) => message.passages?.some((item) => item.file === from);
+  if (!messages.some((message) => message.changes?.some(affected) || quoted(message)))
+    return messages;
   return messages.map((message) =>
     message.changes?.some(affected)
       ? {
           ...message,
           changes: message.changes.map((hunk) => (affected(hunk) ? { ...hunk, file: to } : hunk)),
         }
-      : message,
+      : message.passages && quoted(message)
+        ? {
+            ...message,
+            passages: message.passages.map((item) =>
+              item.file === from ? { ...item, file: to } : item,
+            ),
+          }
+        : message,
   );
 }

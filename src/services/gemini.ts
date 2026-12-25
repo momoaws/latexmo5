@@ -19,6 +19,8 @@ export type Message = {
   content: string;
   /** Name in the project of the image sent along. */
   image?: string;
+  /** Passages from the project's source PDFs that went along with this question. */
+  passages?: Array<{ file: string; page: number }>;
   /** What the edits of this answer change in the files, place by place. */
   changes?: Hunk[];
   /** Positions of the edits in the answer that did not fit the files. */

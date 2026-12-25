@@ -39,7 +39,9 @@ import {
   Quote,
   Percent,
   LocateFixed,
+  FileSearch,
   GitBranch,
+  GitCompare,
   GraduationCap,
   History,
   MessageSquarePlus,
@@ -660,6 +662,10 @@ export function EditorPane(p: EditorProps) {
                 <ScanLine />{t("Bild in LaTeX umwandeln")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("firewall")}>
                 <ShieldCheck />{t("Zitations-Firewall")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("check")}>
+                <FileSearch />{t("Dokument prüfen")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("compare")}>
+                <GitCompare />{t("Stände vergleichen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("conference")}>
                 <BookOpen />{t("Konferenz-Konverter")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("templates")}>

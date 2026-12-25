@@ -89,7 +89,7 @@ describe("Literaturdienste", () => {
       "@article{weber2024,\n  title = {Schon vorhanden}\n}\n@article{a,\n  title = {X}, doi = {10.1/ABC}\n}";
     const incoming =
       "@article{weber2024,\n  title = {Ein Paper}\n}\n@article{b,\n  title = {X}, doi = {https://doi.org/10.1/abc}\n}";
-    expect(mergeBib(existing, incoming)).toEqual({ text: existing, added: 0, skipped: 2 });
+    expect(mergeBib(existing, incoming)).toMatchObject({ text: existing, added: 0, skipped: 2 });
     expect(mergeBib("", incoming).added).toBe(2);
   });
 
