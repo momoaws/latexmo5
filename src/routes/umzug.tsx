@@ -12,7 +12,7 @@ import {
   type ImportedProject,
 } from "@/services/migrate";
 import { isBlankStart, isStarter } from "@/services/starter";
-import { loadCloudLink, loadWorkspace, saveCloudLink } from "@/services/workspace-storage";
+import { loadCloudLink, loadWorkspace, prepareWorkspace, saveCloudLink } from "@/services/workspace-storage";
 
 export const Route = createFileRoute("/umzug")({
   head: () => ({
@@ -86,6 +86,7 @@ function MovePage() {
     setReading(true);
     try {
       const project = await choice.load();
+      await prepareWorkspace();
       const replaces = unsavedLocalProject();
       if (replaces) setWaiting({ project, replaces });
       else open(project);

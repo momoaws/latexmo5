@@ -1,11 +1,13 @@
 import { t } from "@/lib/i18n";
 /**
  * Images that are too large for localStorage (about 5 MB for the whole site) live in IndexedDB,
- * which holds far more. One record keeps the open project's image set.
+ * which holds far more. One record keeps the open project's image set, another one the project
+ * itself when its text is too large as well.
  */
 const DATABASE = "latex-studio";
 const STORE = "assets";
 const KEY = "images";
+const WORKSPACE = "workspace";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -46,4 +48,16 @@ export function readImages(): Promise<unknown> {
 
 export async function removeImages(): Promise<void> {
   await run("readwrite", (store) => store.delete(KEY));
+}
+
+export async function writeLargeWorkspace(workspace: unknown): Promise<void> {
+  await run("readwrite", (store) => store.put(workspace, WORKSPACE));
+}
+
+export function readLargeWorkspace(): Promise<unknown> {
+  return run<unknown>("readonly", (store) => store.get(WORKSPACE));
+}
+
+export async function removeLargeWorkspace(): Promise<void> {
+  await run("readwrite", (store) => store.delete(WORKSPACE));
 }

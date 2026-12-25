@@ -1,7 +1,14 @@
 import { WORKSPACE_STORAGE_KEY } from "@/lib/storage-keys";
 import { PROVIDER_IDS, isProvider, type ProviderId } from "./ai";
 import { IMAGE_REFERENCE, isImageDataUrl, isImageFile, splitFiles } from "./assets";
-import { readImages, removeImages, writeImages } from "./asset-store";
+import {
+  readImages,
+  readLargeWorkspace,
+  removeImages,
+  removeLargeWorkspace,
+  writeImages,
+  writeLargeWorkspace,
+} from "./asset-store";
 import { clearLocalProjects } from "./local-projects";
 import type { CloudLink } from "./cloud";
 import type { Message } from "./gemini";
@@ -13,6 +20,10 @@ export const ASSETS_STORAGE_KEY = "latex-studio-assets";
 export const ASSETS_PLACE_KEY = "latex-studio-assets-place";
 /** Above this many characters images move to IndexedDB, so the text always has room to be saved. */
 const LOCAL_IMAGES_LIMIT = 2_000_000;
+/** Above this many characters the project itself moves there too; localStorage holds about 5 million. */
+const LOCAL_TEXT_LIMIT = 3_500_000;
+/** Stands in localStorage instead of a project that lies in IndexedDB. */
+const ELSEWHERE = JSON.stringify({ elsewhere: true });
 /** The visitor's own AI keys: kept in this browser only, never sent to the cloud database. */
 export const GEMINI_STORAGE_KEY = "latex-studio-gemini";
 export const CLOUD_LINK_STORAGE_KEY = "latex-studio-cloud-link";
@@ -39,12 +50,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The large project as it is in IndexedDB, once it was read or written there. */
+let large: unknown = null;
+
+const isElsewhere = (): boolean => {
+  try {
+    return localStorage.getItem(WORKSPACE_STORAGE_KEY) === ELSEWHERE;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Fetches a project that is too large for localStorage, so that loadWorkspace can return it at
+ * once. Has to be done before the workspace is drawn. False when it could not be read.
+ */
+export async function prepareWorkspace(): Promise<boolean> {
+  if (!isElsewhere() || large) return true;
+  try {
+    large = (await readLargeWorkspace()) ?? null;
+  } catch {
+    /* Reported by the caller. */
+  }
+  return large !== null;
+}
+
 /** Reads the saved project synchronously so the editor mounts with it. Never holds the API key. */
 export function loadWorkspace(): Partial<SavedWorkspace> | null {
   try {
     const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
     if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = raw === ELSEWHERE ? large : JSON.parse(raw);
     if (!isRecord(parsed)) return null;
     const result: Partial<SavedWorkspace> = {};
     const savedFiles = parsed["files"];
@@ -108,6 +144,45 @@ export function saveWorkspace(workspace: SavedWorkspace): boolean {
     /* Quota or private mode: the project stays usable in memory. */
     return false;
   }
+}
+
+/** Counts saves, so a slow write to the database never replaces a newer state. */
+let saves = 0;
+let textQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves the text project: in localStorage, where the next visit reads it at once, or in IndexedDB
+ * when it is too large for that. While typing only the newest state is written there. False when
+ * the browser could keep it nowhere.
+ */
+export function storeWorkspace(workspace: SavedWorkspace): Promise<boolean> {
+  const save = ++saves;
+  const { text } = splitFiles(workspace.files);
+  const size = Object.values(text).reduce((sum, content) => sum + content.length, 0);
+  const moved = isElsewhere();
+  if (size <= LOCAL_TEXT_LIMIT && saveWorkspace(workspace)) {
+    large = null;
+    if (moved)
+      textQueue = textQueue.then(() =>
+        save === saves ? removeLargeWorkspace().catch(() => undefined) : undefined,
+      );
+    return Promise.resolve(true);
+  }
+  const next = textQueue.then(async () => {
+    if (save !== saves) return true; // a newer state is on its way
+    const record = { ...workspace, files: text };
+    try {
+      await writeLargeWorkspace(record);
+      if (save !== saves) return true;
+      localStorage.setItem(WORKSPACE_STORAGE_KEY, ELSEWHERE);
+      large = record;
+      return true;
+    } catch {
+      return save !== saves || saveWorkspace(workspace);
+    }
+  });
+  textQueue = next;
+  return next;
 }
 
 /** Saves the uploaded images. False when they exceed what the browser can store. */
@@ -198,6 +273,9 @@ export function distrustCloudLink(): void {
 }
 
 export function clearWorkspace(): void {
+  saves++;
+  large = null;
+  textQueue = textQueue.then(() => removeLargeWorkspace().catch(() => undefined));
   try {
     localStorage.removeItem(ASSETS_STORAGE_KEY);
     localStorage.removeItem(WORKSPACE_STORAGE_KEY);
@@ -208,6 +286,10 @@ export function clearWorkspace(): void {
 
 /** Removes everything the app keeps in this browser: project, keys, settings and stored images. */
 export async function clearBrowserData(): Promise<void> {
+  saves++;
+  large = null;
+  await textQueue;
+  await removeLargeWorkspace().catch(() => undefined);
   await removeImages().catch(() => undefined);
   await clearLocalProjects();
   try {

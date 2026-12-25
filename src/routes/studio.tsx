@@ -1,7 +1,17 @@
 import { startLanguage, t, useLanguage } from "@/lib/i18n";
 import { createFileRoute } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { prepareWorkspace } from "@/services/workspace-storage";
 import { lazy, Suspense, useEffect, useState } from "react";
-const Workspace = lazy(() => import("@/components/studio/Workspace"));
+const Workspace = lazy(async () => {
+  const [page] = await Promise.all([import("@/components/studio/Workspace"), openLarge()]);
+  return page;
+});
+/** A very large project has to be read before the workspace is drawn. */
+async function openLarge(): Promise<void> {
+  if (!(await prepareWorkspace()))
+    toast.error(t("Das zuletzt geöffnete Projekt konnte nicht aus dem Browserspeicher gelesen werden."));
+}
 const PdfWindow = lazy(() => import("@/components/studio/PdfWindow"));
 export const Route = createFileRoute("/studio")({
   head: () => ({

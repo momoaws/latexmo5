@@ -770,6 +770,9 @@ export const en: Record<string, string> = {
   "Projekt wechseln": "Switch project",
   "Offline · lokal gespeichert": "Offline · saved locally",
   "Speichert…": "Saving…",
+  "Nicht gespeichert · bitte als ZIP exportieren": "Not saved · please export as ZIP",
+  "Das zuletzt geöffnete Projekt konnte nicht aus dem Browserspeicher gelesen werden.":
+    "The project you opened last could not be read from this browser's storage.",
   "In Cloud gespeichert": "Saved in the cloud",
   "Cloud nicht erreichbar · lokal gespeichert": "Cloud not reachable · saved locally",
   "Lokal gespeichert": "Saved locally",
