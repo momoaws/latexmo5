@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { byFileName } from "@/services/project-files";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -377,6 +378,7 @@ export function ChatPane(p: {
             <Sparkles size={10} />{t("Automatisch")}</button>
           {Object.keys(p.files)
             .filter((f) => /\.(tex|bib)$/.test(f))
+            .sort(byFileName)
             .map((name) => (
               <button
                 key={name}
@@ -477,7 +479,7 @@ export function ChatPane(p: {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                {["Gutachter (Streng)", "Co-Autor", "LaTeX / TikZ"].map((mode) => (
+                {["Co-Autor", "Gutachter (Streng)", "LaTeX / TikZ"].map((mode) => (
                   <DropdownMenuItem key={mode} onSelect={() => p.onMode(mode)}>
                     {t(mode)}
                   </DropdownMenuItem>

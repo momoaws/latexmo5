@@ -81,6 +81,7 @@ import {
   renameFile,
   renameInMessages,
   usersOf,
+  byFileName,
 } from "@/services/project-files";
 import { collectLabels, compileProject, parseOutline } from "@/services/compiler";
 import { parseBib } from "@/services/bibliography";
@@ -92,7 +93,7 @@ import {
   isImageFile,
   splitFiles,
 } from "@/services/assets";
-import { exampleDiff, inInterfaceLanguage, starterProject } from "@/services/starter";
+import { blankProject, exampleDiff, inInterfaceLanguage, isBlankStart, starterProject } from "@/services/starter";
 import {
   AiError,
   applyDiff,
@@ -170,6 +171,7 @@ import {
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
+const SAMPLE_TITLE = "Beispielprojekt";
 /** Free plans allow only so much per minute; the request then goes out again by itself. */
 const tellWait = (seconds: number, busy = false) => {
   const text = busy
@@ -182,7 +184,7 @@ const tellWait = (seconds: number, busy = false) => {
 };
 /** Most characters of the project that go along with a request to repair LaTeX errors. */
 const REPAIR_CONTEXT = 30_000;
-const DEFAULT_MODE = "Gutachter (Streng)";
+const DEFAULT_MODE = "Co-Autor";
 
 /** Where a person's cursor is in this copy of the document, if it knows the place. */
 function exact(doc: LiveDoc | null, file: string, peer: Peer) {
@@ -219,7 +221,7 @@ export default function Workspace() {
     if (!home) void navigate({ to: "/studio" });
   };
   // Read synchronously (this component only renders in the browser) so the editor
-  // mounts with the saved project instead of the starter files.
+  // mounts with the saved project instead of an empty one.
   // A project handed over by the move page ("/umzug") opens instead of the saved one.
   const [handedOver] = useState(peekPendingImport);
   const [saved] = useState(() =>
@@ -237,7 +239,7 @@ export default function Workspace() {
   }, [handedOver]);
   const [savedLayout] = useState(loadLayout);
   const [files, setFiles] = useState<Record<string, string>>(
-    () => saved?.files ?? starterProject(),
+    () => saved?.files ?? blankProject(),
   );
   const [restoring, setRestoring] = useState(() => !handedOver && assetsElsewhere());
   const [active, setActive] = useState(saved?.active ?? "main.tex");
@@ -511,6 +513,26 @@ export default function Workspace() {
     setLocalId(null);
     void forget(adopted).catch(() => undefined);
   }, [adopted, forget, cloudId]);
+  /** Nothing was started here yet: the first page offers ways to begin instead of a list. */
+  const blankStart = !cloudId && !localId && isBlankStart(projectData) && !loadCloudLink();
+  // Whoever arrives at the editor without a project (an old bookmark) chooses one first.
+  useEffect(() => {
+    if (blankStart) showHome();
+    // Only on arrival; afterwards the visitor decides where to go.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // An empty frame is nothing to save to the cloud after signing in.
+  const { offer: cloudOffer, dismissOffer } = cloud;
+  useEffect(() => {
+    if (cloudOffer && blankStart) dismissOffer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudOffer, blankStart]);
+  const openSample = () =>
+    void local.release().then((free) => {
+      if (!free) return;
+      applyProject({ title: t(SAMPLE_TITLE), files: starterProject(), active: "main.tex", messages: [] });
+      showEditor();
+    });
   const openLocal = (id: string) =>
     void local.open(id).then((done) => {
       if (!done) return;
@@ -667,7 +689,7 @@ export default function Workspace() {
     const translated = inInterfaceLanguage(filesRef.current);
     if (!translated) return;
     const project = {
-      title: title.replace(/^(?:Neues Projekt|New project)(?=$| \d+$| \(\d+\)$)/, t(DEFAULT_TITLE)),
+      title: /^(?:Beispielprojekt|Sample project)$/.test(title) ? t(SAMPLE_TITLE) : title.replace(/^(?:Neues Projekt|New project)(?=$| \d+$| \(\d+\)$)/, t(DEFAULT_TITLE)),
       files: translated,
       active,
       messages,
@@ -1988,10 +2010,10 @@ export default function Workspace() {
       await localRef.current.replaceDeleted();
       return;
     }
-    // The example takes the deleted project's place, so opening the next one keeps nothing of it.
-    const example = { title: t(DEFAULT_TITLE), files: starterProject(), active: "main.tex", messages: [] };
-    applyProject(example);
-    projectRef.current = example;
+    // An empty frame takes the deleted project's place, so opening the next one keeps nothing of it.
+    const blank = { title: t(DEFAULT_TITLE), files: blankProject(), active: "main.tex", messages: [] };
+    applyProject(blank);
+    projectRef.current = blank;
     await cloud.open(next.id);
   };
   const loadInto = (id: string, open: boolean, list: File[]) => {
@@ -2162,6 +2184,7 @@ export default function Workspace() {
     { group: t("Projekt"), label: t("Neue Datei"), run: () => setDialog("newfile") },
     { group: t("Projekt"), label: t("Exportieren: PDF, Abgabe, arXiv, Word"), run: () => setDialog("share") },
     { group: t("Projekt"), label: t("Projekt importieren"), run: () => importInput.current?.click() },
+    { group: t("Projekt"), label: t("Beispielprojekt öffnen"), run: openSample },
     { group: t("Projekt"), label: t("Teilen"), run: () => setAccountDialog("share") },
     { group: t("Projekt"), label: t("Meine Projekte"), run: showHome },
     ...(cloud.projectId
@@ -2379,13 +2402,15 @@ export default function Workspace() {
       </header>
       {home ? (
         <ProjectHome
-          projects={projectEntries}
+          projects={blankStart ? projectEntries.filter((project) => project.id !== OPEN_PROJECT) : projectEntries}
           busy={projectsBusy}
           loading={!authReady || (user !== null && !cloud.started)}
+          known={local.loaded}
           signedIn={authReady ? user !== null : null}
           onNew={createProject}
           onImport={() => importInput.current?.click()}
           onTemplates={() => setDialog("templates")}
+          onSample={openSample}
           onSignIn={() => setAccountDialog("auth")}
         />
       ) : (
@@ -2530,12 +2555,13 @@ export default function Workspace() {
             if (localId) void local.forget(localId).catch(() => undefined);
             applyProject({
               title: t(DEFAULT_TITLE),
-              files: starterProject(),
+              files: blankProject(),
               active: "main.tex",
               messages: [],
             });
             setMode(DEFAULT_MODE);
             setDialog(null);
+            showHome();
             toast.success(t("Projekt zurückgesetzt"));
           });
         }}
@@ -2556,7 +2582,7 @@ export default function Workspace() {
         open={palette && !home}
         onClose={() => setPalette(false)}
         commands={commands}
-        files={Object.keys(shown)}
+        files={Object.keys(shown).sort(byFileName)}
         onFile={(name) => (isImageFile(name) ? insertImage(name) : onFile(name))}
       />
       <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />

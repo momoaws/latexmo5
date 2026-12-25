@@ -10,6 +10,22 @@ export const en: Record<string, string> = {
   "Meine Projekte": "My projects",
   "Alle Projekte anzeigen": "Show all projects",
   "Aus Vorlage": "From template",
+  "Womit möchtest du anfangen?": "How would you like to start?",
+  "Mit einer Vorlage": "With a template",
+  "Abschlussarbeit, Hausarbeit oder Paper mit fertigem Aufbau":
+    "Thesis, term paper or article with the structure in place",
+  "Leeres Dokument": "Empty document",
+  "Nur Titel und Einleitung, den Rest schreibst du": "Just a title and an introduction, you write the rest",
+  "Projekt mitbringen": "Bring a project",
+  "ZIP-Datei aus Overleaf oder Prism, oder einzelne LaTeX-Dateien":
+    "ZIP file from Overleaf or Prism, or single LaTeX files",
+  "Beispiel ansehen": "Look at a sample",
+  "Ein kurzer Rundgang mit Text, Formel, Tabelle und Quelle":
+    "A short tour with text, a formula, a table and a source",
+  "Du kannst ohne Konto schreiben, dann bleibt alles in diesem Browser. Mit einem Konto hast du deine Projekte auf jedem Gerät.":
+    "You can write without an account, then everything stays in this browser. With an account you have your projects on every device.",
+  "Beispielprojekt": "Sample project",
+  "Beispielprojekt öffnen": "Open the sample project",
   "Projekte durchsuchen": "Search projects",
   "Mit dir geteilt": "Shared with you",
   "In der Cloud": "In the cloud",
@@ -666,8 +682,8 @@ export const en: Record<string, string> = {
   "Verbindung entfernen": "Remove connection",
   "Verbindung nutzen": "Use connection",
   "Geöffnetes Projekt zurücksetzen": "Reset the open project",
-  "Löscht den lokalen Stand in diesem Browser und stellt das Beispielprojekt wieder her. Projekte in deiner Cloud bleiben erhalten.":
-    "Deletes the local state in this browser and restores the sample project. Projects in your cloud are kept.",
+  "Löscht den lokalen Stand in diesem Browser. Projekte in deiner Cloud bleiben erhalten.":
+    "Deletes the local state in this browser. Projects in your cloud are kept.",
   "Ja, alles zurücksetzen": "Yes, reset everything",
   "Projekt zurücksetzen": "Reset project",
   "Dein Projekt gehört dir": "Your project belongs to you",

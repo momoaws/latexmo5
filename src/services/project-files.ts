@@ -7,6 +7,10 @@ import { TEXT_FILE, findMainFile } from "./migrate";
 import { filesNaming, folderOf, moveFile } from "./tex-refs";
 
 type Files = Record<string, string>;
+const collator = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
+/** File names as people count them: "kapitel2" before "kapitel10". */
+export const byFileName = (a: string, b: string): number => collator.compare(a, b);
+
 const isTex = (name: string) => /\.tex$/i.test(name);
 
 /** The name as it will be stored; throws a readable message when it cannot be used. */

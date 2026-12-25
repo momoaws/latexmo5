@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import {
   Archive,
+  BookOpen,
+  FilePlus2,
   FileText,
   FolderInput,
   LayoutTemplate,
@@ -54,6 +56,70 @@ function place(project: ProjectEntry): string {
   return project.inCloud ? t("In der Cloud") : t("In diesem Browser");
 }
 
+/** What somebody sees who has no project yet: ways to begin instead of an empty list. */
+function FirstStart(p: {
+  busy: boolean;
+  signedIn: boolean | null;
+  onNew: () => void;
+  onImport: () => void;
+  onTemplates: () => void;
+  onSample: () => void;
+  onSignIn: () => void;
+}) {
+  const ways = [
+    {
+      icon: LayoutTemplate,
+      title: t("Mit einer Vorlage"),
+      text: t("Abschlussarbeit, Hausarbeit oder Paper mit fertigem Aufbau"),
+      run: p.onTemplates,
+    },
+    {
+      icon: FilePlus2,
+      title: t("Leeres Dokument"),
+      text: t("Nur Titel und Einleitung, den Rest schreibst du"),
+      run: p.onNew,
+    },
+    {
+      icon: FolderInput,
+      title: t("Projekt mitbringen"),
+      text: t("ZIP-Datei aus Overleaf oder Prism, oder einzelne LaTeX-Dateien"),
+      run: p.onImport,
+    },
+    {
+      icon: BookOpen,
+      title: t("Beispiel ansehen"),
+      text: t("Ein kurzer Rundgang mit Text, Formel, Tabelle und Quelle"),
+      run: p.onSample,
+    },
+  ];
+  return (
+    <main className="project-home" aria-busy={p.busy}>
+      <div className="project-home-inner first-start">
+        <h1>{t("Womit möchtest du anfangen?")}</h1>
+        <div className="first-start-ways">
+          {ways.map((way) => (
+            <button key={way.title} disabled={p.busy} onClick={way.run}>
+              <way.icon size={20} aria-hidden="true" />
+              <strong>{way.title}</strong>
+              <span>{way.text}</span>
+            </button>
+          ))}
+        </div>
+        {p.signedIn === false && (
+          <p className="project-home-note">
+            {t("Du kannst ohne Konto schreiben, dann bleibt alles in diesem Browser. Mit einem Konto hast du deine Projekte auf jedem Gerät.")}
+            <button className="text-button" onClick={p.onSignIn}>
+              <LogIn size={12} />
+              {t("Anmelden oder Konto erstellen")}
+            </button>
+          </p>
+        )}
+      </div>
+      <LegalLinks />
+    </main>
+  );
+}
+
 /** The studio's first page: all projects as a list; choosing one opens it in the editor. */
 export function ProjectHome(p: {
   projects: ProjectEntry[];
@@ -61,11 +127,14 @@ export function ProjectHome(p: {
   busy: boolean;
   /** The list from the cloud is still on its way. */
   loading: boolean;
+  /** The list of this browser was read. */
+  known: boolean;
   /** Null while it is not known yet whether somebody is signed in. */
   signedIn: boolean | null;
   onNew: () => void;
   onImport: () => void;
   onTemplates: () => void;
+  onSample: () => void;
   onSignIn: () => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -97,6 +166,7 @@ export function ProjectHome(p: {
   const sections = (Object.keys(SECTIONS) as Section[]).filter(
     (which) => which === "all" || which === section || (which === "own" ? count("shared") > 0 : count(which) > 0),
   );
+  if (!p.projects.length && p.known && !p.loading) return <FirstStart {...p} />;
   return (
     <main className="project-home" aria-busy={p.busy || p.loading}>
       <div className="project-home-inner">
@@ -269,7 +339,7 @@ export function ProjectHome(p: {
             </li>
           ))}
         </ul>
-        {!shown.length && !p.loading && (
+        {!shown.length && p.known && !p.loading && (
           <p className="project-home-note">{wanted
               ? t("Kein Projekt mit diesem Namen.")
               : section === "trash"
