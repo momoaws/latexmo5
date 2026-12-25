@@ -173,19 +173,42 @@ test("ein zu großer Export wird erklärt und lässt das offene Projekt in Ruhe"
   await sameFiles(page, files);
 });
 
-test("passt der Text nicht in den Browserspeicher, wird vor dem Verlust gewarnt", async ({
-  guest,
-}) => {
+/** 6.8 million characters: more than the browser's small storage takes, below the import limit. */
+const measurements = {
+  "main.tex":
+    "\\documentclass{article}\n\\title{Messdaten}\n\\begin{document}\nHallo\n\\end{document}\n",
+  "daten.csv": "1;2;3;4\n".repeat(850_000),
+};
+
+test("ein Projekt mit 7 MB Messdaten übersteht ohne Konto das Neuladen", async ({ guest }) => {
   const page = await guest();
-  const files = {
-    "main.tex":
-      "\\documentclass{article}\n\\title{Messdaten}\n\\begin{document}\nHallo\n\\end{document}\n",
-    "daten.csv": "1;2;3;4\n".repeat(850_000),
-  };
+  await importZip(page, await zip(measurements));
+  await cursorAfter(page, "Hallo");
+  await page.keyboard.type(" Welt");
+  await expect(page.getByLabel("Dokumentvorschau")).toContainText("Hallo Welt");
+  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByLabel("Projektname", { exact: true })).toHaveValue("Messdaten");
+  await sameFiles(page, {
+    ...measurements,
+    "main.tex": measurements["main.tex"].replace("Hallo", "Hallo Welt"),
+  });
+});
+
+test("speichert der Browser gar nichts, steht nicht „Lokal gespeichert“ da", async ({ guest }) => {
+  const page = await guest();
+  await page.evaluate(() => {
+    IDBFactory.prototype.open = () => {
+      throw new Error("no database");
+    };
+  });
   await importZip(
     page,
-    await zip(files),
+    await zip(measurements),
     "Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren.",
   );
-  await sameFiles(page, files);
+  await expect(page.getByText("Nicht gespeichert · bitte als ZIP exportieren")).toBeVisible();
+  await expect(page.getByText("Lokal gespeichert")).toBeHidden();
+  await sameFiles(page, measurements);
 });

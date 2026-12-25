@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "@supabase/supabase-js";
 import type { CloudProject, ProjectData } from "@/services/cloud";
 
-const store = vi.hoisted(() => ({ images: undefined as unknown, broken: false }));
+const store = vi.hoisted(() => ({
+  images: undefined as unknown,
+  workspace: undefined as unknown,
+  wait: undefined as Promise<void> | undefined,
+  broken: false,
+}));
 vi.mock("@/services/asset-store", () => ({
   writeImages: async (images: unknown) => {
     if (store.broken) throw new Error("no database");
@@ -11,6 +16,13 @@ vi.mock("@/services/asset-store", () => ({
   },
   readImages: async () => store.images,
   removeImages: async () => void (store.images = undefined),
+  writeLargeWorkspace: async (workspace: unknown) => {
+    await store.wait;
+    if (store.broken) throw new Error("no database");
+    store.workspace = workspace;
+  },
+  readLargeWorkspace: async () => store.workspace,
+  removeLargeWorkspace: async () => void (store.workspace = undefined),
 }));
 const cloud = vi.hoisted(() => ({
   listProjects: vi.fn(),
@@ -33,6 +45,7 @@ import { NO_CONNECTION, readableError } from "@/lib/readable-error";
 import { searchFiles } from "@/services/search";
 import {
   ASSETS_STORAGE_KEY,
+  WORKSPACE_STORAGE_KEY,
   assetsElsewhere,
   distrustCloudLink,
   loadCloudLink,
@@ -41,6 +54,7 @@ import {
   saveCloudLink,
   saveWorkspace,
   storeAssets,
+  storeWorkspace,
 } from "@/services/workspace-storage";
 
 const small = "data:image/png;base64,AAAA";
@@ -49,8 +63,51 @@ const large = `data:image/png;base64,${"A".repeat(2_500_000)}`;
 beforeEach(() => {
   localStorage.clear();
   store.images = undefined;
+  store.workspace = undefined;
+  store.wait = undefined;
   store.broken = false;
   vi.resetAllMocks();
+});
+
+describe("projects with very much text", () => {
+  const keep = (text: string, title: string) =>
+    storeWorkspace({ files: { "main.tex": text }, active: "main.tex", title, messages: [], mode: "M" });
+  const huge = "x".repeat(6_000_000);
+
+  it("move to the database and back when they shrink", async () => {
+    expect(await keep(huge, "Groß")).toBe(true);
+    expect(localStorage.getItem(WORKSPACE_STORAGE_KEY)?.length).toBeLessThan(100);
+    expect(loadWorkspace()).toMatchObject({ title: "Groß", files: { "main.tex": huge } });
+    expect(await keep("klein", "Klein")).toBe(true);
+    await Promise.resolve();
+    expect(loadWorkspace()).toMatchObject({ title: "Klein", files: { "main.tex": "klein" } });
+    await vi.waitFor(() => expect(store.workspace).toBeUndefined());
+  });
+
+  it("are read again after the page was closed", async () => {
+    await keep(huge, "Groß");
+    vi.resetModules();
+    const fresh = await import("@/services/workspace-storage");
+    expect(fresh.loadWorkspace()).toBeNull();
+    expect(await fresh.prepareWorkspace()).toBe(true);
+    expect(fresh.loadWorkspace()?.files).toEqual({ "main.tex": huge });
+  });
+
+  it("never replace a newer project when the database is slow", async () => {
+    let go = () => undefined as void;
+    store.wait = new Promise<void>((resolve) => (go = resolve));
+    const slow = keep(huge, "Groß");
+    await Promise.resolve();
+    await keep("neu", "Neu");
+    go();
+    await slow;
+    expect(loadWorkspace()?.title).toBe("Neu");
+  });
+
+  it("say so when the browser keeps them nowhere", async () => {
+    store.broken = true;
+    expect(await keep(huge, "Groß")).toBe(false);
+  });
 });
 
 describe("local images", () => {

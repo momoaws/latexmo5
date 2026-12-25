@@ -168,8 +168,8 @@ import {
   saveAiConfig,
   saveAiPrefs,
   saveLayout,
-  saveWorkspace,
   storeAssets,
+  storeWorkspace,
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
@@ -329,6 +329,8 @@ export default function Workspace() {
   const importInput = useRef<HTMLInputElement>(null);
   const pendingJump = useRef<SourceLocation | null>(null);
   const storageOk = useRef({ text: true, images: true });
+  /** False while the browser refuses to keep the project; the header then says so. */
+  const [stored, setStored] = useState(true);
   const filesRef = useRef(files);
   filesRef.current = files;
 
@@ -357,10 +359,12 @@ export default function Workspace() {
   // of a streaming answer: that would rewrite the whole project many times per second)
   useEffect(() => {
     if (busy) return;
-    const ok = saveWorkspace({ files, active, title, messages, mode, localId });
-    if (!ok && storageOk.current.text)
-      toast.warning(t("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren."));
-    storageOk.current.text = ok;
+    void storeWorkspace({ files, active, title, messages, mode, localId }).then((ok) => {
+      if (!ok && storageOk.current.text)
+        toast.warning(t("Der Browser konnte das Projekt nicht lokal speichern. Bitte als ZIP exportieren."));
+      storageOk.current.text = ok;
+      setStored(storageOk.current.images && ok);
+    });
   }, [files, active, title, messages, mode, localId, busy]);
 
   // Persist uploaded images separately, only when one is added, replaced or removed
@@ -373,6 +377,7 @@ export default function Workspace() {
           t("Die Bilder sind zu groß für den lokalen Speicher und gehen beim Neuladen verloren. Bitte als ZIP exportieren."),
         );
       storageOk.current.images = ok;
+      setStored(storageOk.current.text && ok);
     });
   }, [images, restoring]);
 
@@ -2308,7 +2313,10 @@ export default function Workspace() {
         )}
         <div className="header-actions">
           {!home && <span className="session-note" role="status">
-            {!online ? (
+            {!stored && cloudStatus !== "saving" && cloudStatus !== "saved" ? (
+              <>
+                <CloudAlert size={13} />{t("Nicht gespeichert · bitte als ZIP exportieren")}</>
+            ) : !online ? (
               <>
                 <CloudOff size={13} />{t("Offline · lokal gespeichert")}</>
             ) : cloudStatus === "saving" ? (
