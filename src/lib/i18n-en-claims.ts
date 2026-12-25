@@ -27,6 +27,8 @@ export const claims: Record<string, string> = {
   "Holt fehlende Abstracts …": "Fetching missing abstracts …",
   "Die Sätze und passende Textstellen gehen an {0}, in etwa {1}.": "The sentences and fitting passages go to {0}, in about {1}.",
   "Für fehlende Abstracts gehen DOI oder Titel an OpenAlex.": "For missing abstracts, the DOI or title goes to OpenAlex.",
+  "1 Beleg, mit Quellen-PDF.": "1 citation, with a source PDF.",
+  "1 Beleg, ohne Quellen-PDF. Dann hilft höchstens der Abstract.": "1 citation, without a source PDF. Only the abstract can help then.",
   "1 Beleg prüfen": "Check 1 citation",
   "{0} Belege prüfen": "Check {0} citations",
   "Für {0} Belege kam keine brauchbare Antwort. Prüfe sie noch einmal.": "There was no usable answer for {0} citations. Check them again.",

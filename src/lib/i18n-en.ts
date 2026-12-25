@@ -1426,6 +1426,10 @@ export const en: Record<string, string> = {
   "Deine kostenlosen Anfragen bei OpenRouter sind für heute aufgebraucht. Um 0 Uhr UTC gibt es neue.":
     "Your free requests at OpenRouter are used up for today. New ones arrive at midnight UTC.",
   "Modell, Schlüssel und Kontingent prüfen.": "Check the model, key and quota.",
+  "Der API-Schlüssel wurde nicht angenommen. Bitte unter „KI & Datenschutz“ prüfen oder neu eintragen.":
+    "The API key was not accepted. Please check it under “AI & privacy” or enter it again.",
+  "Der Anbieter hat gerade eine Störung, dein Schlüssel und dein Text sind in Ordnung. Bitte in ein paar Minuten noch einmal versuchen.":
+    "The provider is having problems right now; your key and your text are fine. Please try again in a few minutes.",
   "Unbekannter Befehl {0}: Tippfehler oder fehlendes Paket.":
     "Unknown command {0}: typo or missing package.",
   "Unbekannter Befehl: Tippfehler oder fehlendes Paket.":

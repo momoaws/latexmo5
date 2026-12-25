@@ -54,7 +54,11 @@ export async function refused(label: string, response: Response, image: boolean)
       ? t("Dieses Modell liest vermutlich keine Bilder. Bitte unter „KI & Datenschutz“ ein Modell mit Bildverständnis wählen, etwa von Groq.")
       : response.status === 429
         ? t("Das Kontingent deines Schlüssels ist gerade ausgeschöpft. Kostenlose Zugänge haben Grenzen pro Minute und pro Tag: bitte kurz warten oder weniger Kontext mitschicken.")
-        : t("Modell, Schlüssel und Kontingent prüfen.");
+        : response.status === 401 || response.status === 403
+          ? t("Der API-Schlüssel wurde nicht angenommen. Bitte unter „KI & Datenschutz“ prüfen oder neu eintragen.")
+          : response.status >= 500
+            ? t("Der Anbieter hat gerade eine Störung, dein Schlüssel und dein Text sind in Ordnung. Bitte in ein paar Minuten noch einmal versuchen.")
+            : t("Modell, Schlüssel und Kontingent prüfen.");
   return new AiError(t("{0}-Anfrage fehlgeschlagen ({1}). {2}", label, response.status, hint), response.status, detail);
 }
 export type ImageInput = { mimeType: string; data: string };
