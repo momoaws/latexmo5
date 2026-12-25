@@ -54,6 +54,8 @@ jobs:
           bun-version: "1.4.5"
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
+      # Supabase's ports lie where Linux takes ports for outgoing connections, so one may be in use.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       # Uses a database of its own on this machine, never the live one.
       - run: bun run test:e2e
       - name: Keep pictures of what failed
