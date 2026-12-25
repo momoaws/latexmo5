@@ -717,12 +717,12 @@ export function useCloud(options: {
      * Deletes the account after checking the password. Rejects with a readable message, so the
      * dialog can show it; the open project stays in this browser.
      */
-    deleteAccount: async (password: string): Promise<void> => {
+    deleteAccount: async (password: string, proof?: { captchaToken?: string }): Promise<void> => {
       const current = userRef.current;
       if (!current?.email) throw new Error(t("Bitte melde dich neu an."));
       setBusy(true);
       try {
-        await confirmPassword(current.email, password);
+        await confirmPassword(current.email, password, proof);
         // What was typed last in somebody else's project still belongs there.
         await flush().catch(() => undefined);
         const id = idRef.current;

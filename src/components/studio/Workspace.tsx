@@ -2634,8 +2634,8 @@ export default function Workspace() {
         onSaveLocal={() => void cloud.saveCurrent()}
         onDismissOffer={cloud.dismissOffer}
         onOpenProject={openCloud}
-        onDeleteAccount={async (password, wipe) => {
-          await cloud.deleteAccount(password);
+        onDeleteAccount={async (password, wipe, proof) => {
+          await cloud.deleteAccount(password, proof);
           setAccountDialog(null);
           if (!wipe) {
             toast.success(t("Dein Konto ist gelöscht. Das geöffnete Projekt bleibt in diesem Browser."));

@@ -1559,7 +1559,6 @@ export const en: Record<string, string> = {
   "Zugriffsdaten, Protokolle und Besuchsstatistik:": "Access data, logs and visitor statistics:",
   "unser Interesse, die App sicher und zuverlässig auszuliefern und zu verbessern (Art. 6 Abs. 1 lit. f DSGVO).":
     "our interest in delivering the app securely and reliably and in improving it (Art. 6(1)(f) GDPR).",
-  "Echtes PDF:": "Real PDF:",
   "deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).": "your consent (Art. 6(1)(a) GDPR).",
   "Für ein Konto brauchst du eine E-Mail-Adresse und ein Passwort, alles andere ist freiwillig. Es gibt keine automatisierten Entscheidungen über dich und kein Profiling.":
     "For an account you need an email address and a password; everything else is optional. There are no automated decisions about you and no profiling.",
@@ -1608,8 +1607,8 @@ export const en: Record<string, string> = {
   "Lovable (Besuchsstatistik)": "Lovable (visitor statistics)",
   "Während du die App benutzt, solange die Statistik eingeschaltet ist":
     "While you use the app, as long as the statistics are switched on",
-  "Aufgerufene Seiten, Herkunft, Land, Browser, Gerätetyp, Besuchsdauer, Ladezeiten und Browserfehler. Je nach Einstellung auch Klicks mit der Beschriftung des Knopfs, die einen Datei- oder Projektnamen enthalten kann":
-    "Pages opened, referrer, country, browser, device type, length of visit, loading times and browser errors. Depending on the settings also clicks with the label of the button, which can contain a file or project name",
+  "Aufgerufene Seiten, Herkunft, Land, Browser, Gerätetyp, Besuchsdauer, Ladezeiten und Browserfehler mit ihrer Meldung, die ein kurzes Stück deines Textes enthalten kann. Je nach Einstellung auch Klicks mit der Beschriftung des Knopfs, die einen Datei- oder Projektnamen enthalten kann":
+    "Pages opened, referrer, country, browser, device type, length of visit, loading times and browser errors with their message, which can contain a short piece of your text. Depending on the settings also clicks with the label of the button, which can contain a file or project name",
   "Laut Anbieter ohne Cookies und ohne Speicherung deiner IP-Adresse. Einzelne Besuche bleiben 90 Tage gespeichert, Zusammenfassungen ein Jahr. Sendet dein Browser das Signal „Global Privacy Control“, werden keine Klicks erfasst.":
     "According to the provider without cookies and without storing your IP address. Single visits are kept for 90 days, summaries for a year. If your browser sends the “Global Privacy Control” signal, no clicks are recorded.",
   "arXiv-Paket": "arXiv package",
@@ -2148,4 +2147,28 @@ export const en: Record<string, string> = {
   "Bemerkung": "Remark",
   "Beispiel": "Example",
   "Beweis": "Proof",
+  "Die Prüfung gegen Bots konnte nicht geladen werden. Bitte Werbeblocker für diese Seite ausschalten oder später erneut versuchen.": "The bot check could not be loaded. Please turn off ad blockers for this page or try again later.",
+  "Die Prüfung gegen Bots ist fehlgeschlagen. Bitte lade die Seite neu und versuche es erneut.": "The bot check failed. Please reload the page and try again.",
+  "In der App ist ein Fehler aufgetreten. Dürfen wir ihn sehen?": "Something went wrong in the app. May we see the error?",
+  "Gesendet werden die Art des Fehlers, die Stelle im Programm, die Seite, Browser und Betriebssystem. Kein Text aus deiner Arbeit und kein Name.": "This sends the kind of error, its place in the program, the page, browser and operating system. No text from your work and no name.",
+  "Danke, der Fehlerbericht ist angekommen.": "Thank you, the error report has arrived.",
+  "Der Fehlerbericht konnte nicht gesendet werden.": "The error report could not be sent.",
+  "Nie fragen": "Never ask",
+  "Fehlerbericht senden": "Send error report",
+  "Jedes Mal fragen": "Ask every time",
+  "Immer senden": "Always send",
+  "Nie senden und nicht fragen": "Never send and do not ask",
+  "Fehlerberichte aus diesem Browser": "Error reports from this browser",
+  "Fehlerberichte": "Error reports",
+  "Fehlerberichte:": "Error reports:",
+  "Tritt in der App ein Fehler auf, fragt sie, ob sie ihn melden darf. Ohne deine Einwilligung wird kein Bericht gesendet (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie hier jederzeit für die Zukunft ändern.": "When an error occurs, the app asks whether it may report it. No report is sent without your consent (Art. 6(1)(a) GDPR). You can change it here at any time for the future.",
+  "Ein Bericht enthält die Art des Fehlers, die Stelle im Programm, die aufgerufene Seite und Name und Version deines Browsers und den Namen deines Betriebssystems. Er enthält weder die Fehlermeldung selbst, weil sie Text aus deiner Arbeit zitieren kann, noch Dateinamen, Konto oder E-Mail-Adresse. Er liegt in unserer Datenbank bei Supabase in Irland.": "A report contains the kind of error, its place in the program, the page you were on, the name and version of your browser and the name of your operating system. It contains neither the error message itself, because that can quote your work, nor names of your files, your account or your email address. It is stored in our database at Supabase in Ireland.",
+  "90 Tage. Ältere werden gelöscht, sobald ein neuer Bericht eintrifft.": "90 days. Older ones are deleted as soon as a new report arrives.",
+  "Schutz vor Bots:": "Bot protection:",
+  "unser Interesse, massenhaft angelegte Konten und Angriffe auf Passwörter abzuwehren (Art. 6 Abs. 1 lit. f DSGVO).": "our interest in preventing mass sign-ups and attacks on passwords (Art. 6(1)(f) GDPR).",
+  "Echtes PDF und Fehlerberichte:": "Real PDF and error reports:",
+  "Cloudflare Turnstile (Schutz vor Bots)": "Cloudflare Turnstile (bot protection)",
+  "Wenn der Schutz eingeschaltet ist und du das Formular zum Anmelden, Registrieren, Zurücksetzen des Passworts oder Löschen des Kontos öffnest": "When the protection is switched on and you open the form for signing in, signing up, resetting your password or deleting your account",
+  "IP-Adresse, Angaben zu Browser und Verbindung und die Adresse dieser App. Nicht dabei sind E-Mail-Adresse, Passwort und Projekte": "IP address, details of your browser and connection, and the address of this app. Your email address, password and projects are not included",
+  "Cloudflare ist ein US-Unternehmen. Es prüft damit in unserem Auftrag, ob ein Mensch das Formular ausfüllt, und nutzt die Signale laut eigener Erklärung auch, um die Erkennung zu verbessern. Solange der Schutz ausgeschaltet ist, geht nichts an Turnstile.": "Cloudflare is a US company. On our behalf it checks whether a human is filling in the form, and by its own account it also uses the signals to improve its detection. While the protection is switched off, nothing goes to Turnstile.",
 };

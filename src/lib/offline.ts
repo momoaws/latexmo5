@@ -1,5 +1,5 @@
 /** Lovable's editor shows the app on these hosts; a stored copy there would hide new changes. */
-const isPreviewHost = (host: string) =>
+export const isPreviewHost = (host: string) =>
   /(^|\.)lovableproject\.com$/.test(host) || /(^|-)preview--/.test(host);
 
 /** Stores the app in this browser (public/sw.js), so the studio also opens without a connection. */
