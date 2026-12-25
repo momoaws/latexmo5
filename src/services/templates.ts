@@ -310,9 +310,9 @@ export function findTemplates(
   return TEMPLATES.filter((template) => {
     if (filter.group && template.group !== filter.group) return false;
     if (filter.language && templateLanguage(template) !== filter.language) return false;
-    const { name, description, group } = template;
+    const { name, title, description, group } = template;
     const text = searchForm(
-      [name, description, group, shown(name), shown(description), shown(group), WORDS[group]].join(" "),
+      [name, title, description, group, shown(name), shown(description), shown(group), WORDS[group]].join(" "),
     );
     return words.every((word) => text.includes(word));
   });

@@ -58,6 +58,34 @@ function labelsOf(files: Record<string, string>) {
   return labels;
 }
 
+/** Environments of plain text, in which the characters & # _ ^ have no business. */
+const PLAIN =
+  /^(document|abstract|itemize|enumerate|description|quote|quotation|center|flushleft|flushright|titlepage|figure|table|minipage)\*?$/;
+
+/**
+ * & # _ ^ standing in plain text: outside of every group, formula and table. Inside a group a
+ * command may well know what to do with them, so nothing is said there.
+ */
+function strayCharacters(code: string, text: string): Array<{ index: number; sign: string }> {
+  const found: Array<{ index: number; sign: string }> = [];
+  const open: string[] = [];
+  let depth = 0;
+  for (const match of code.matchAll(/\\(begin|end)\s*\{([^{}]*)\}|\\[^a-zA-Z]|[{}&#_^]|\n[ \t]*\n/g)) {
+    const sign = match[0];
+    if (match[1] === "begin") open.push(match[2] ?? "");
+    else if (match[1] === "end") open.splice(Math.max(0, open.lastIndexOf(match[2] ?? "")));
+    else if (sign === "{") depth++;
+    else if (sign === "}") depth = Math.max(0, depth - 1);
+    else if (sign.startsWith("\n")) depth = 0;
+    else if (sign.length === 1 && !depth && text[match.index] === sign && open.every((name) => PLAIN.test(name)))
+      found.push({ index: match.index, sign });
+  }
+  // A file of its own may be the inside of a table.
+  return open.length || /\\begin\s*\{document\}/.test(code) || !/\\\\/.test(code)
+    ? found.filter(({ sign }) => !/[_]/.test(sign) || !/\\usepackage[^}]*\bunderscore\b/.test(code))
+    : found.filter(({ sign }) => sign !== "&");
+}
+
 /** Checks one .tex file; `files` holds the project with the text as it stands in the editor. */
 export function lintLatex(file: string, files: Record<string, string>): LintIssue[] {
   const source = files[file] ?? "";
@@ -146,6 +174,24 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
         "Ab hier ist die Zeile ein Kommentar und fehlt im PDF. Ein Prozentzeichen schreibt man \\%.",
       ),
       fix: { label: t("Durch \\% ersetzen"), insert: "\\%" },
+    });
+  }
+
+  // Characters with a meaning of their own ------------------------------------------------------
+  for (const { index, sign } of strayCharacters(code, text)) {
+    const messages: Record<string, string> = {
+      "&": t("Ein einzelnes & gibt es nur in Tabellen, LaTeX bricht hier mit einem Fehler ab."),
+      "#": t("Ein einzelnes # versteht LaTeX nicht, es bricht hier mit einem Fehler ab."),
+      _: t("Ein Unterstrich gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab."),
+      "^": t("Ein ^ gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab."),
+    };
+    // A ^ may be meant as a power, so what to do with it is left to the author.
+    issues.push({
+      from: index,
+      to: index + 1,
+      severity: "error",
+      message: messages[sign] ?? "",
+      ...(sign === "^" ? {} : { fix: { label: t("Durch {0} ersetzen", `\\${sign}`), insert: `\\${sign}` } }),
     });
   }
 

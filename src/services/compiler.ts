@@ -1313,7 +1313,7 @@ function inline(text: string, ctx: Context, pos: number, exact = true): string {
         const optional = readOptional(text, i);
         if (optional) i = optional.end;
         out += `<span class="paper-remark">[${t("Blindtext")}]</span>`;
-      } else if (/^(parindent|parskip|baselineskip|textwidth|textheight|emergencystretch|tabcolsep)$/.test(name)) {
+      } else if (/^(itemsep|topsep|parsep|partopsep|leftmargin|labelsep|parindent|parskip|baselineskip|textwidth|textheight|emergencystretch|tabcolsep)$/.test(name)) {
         i += /^\s*=?\s*-?[\d.]*\s*(?:pt|cm|mm|em|ex|in)?/.exec(text.slice(i, i + 40))?.[0].length ?? 0;
       } else if (name === "footnotemark") {
         const optional = readOptional(text, i);
@@ -1501,13 +1501,29 @@ const LIST_STYLES: Record<string, string> = {
 };
 
 function renderList(ctx: Context, env: string, content: string, base: number): string {
-  const items = splitTopLevel(content, itemSeparator).slice(1);
+  const [lead, ...items] = splitTopLevel(content, itemSeparator);
   const description = env === "description";
   const tag = env === "enumerate" ? "ol" : description ? "dl" : "ul";
   const options = readOptional(content, skipSpace(content, 0))?.content ?? "";
   const counter = /\\(alph|Alph|roman|Roman|arabic)\*/.exec(options)?.[1];
   const short = /^\W*([aAiI])\W*$/.exec(options)?.[1];
   const style = LIST_STYLES[counter ?? short ?? ""];
+  // LaTeX stops at text before the first \item; it is shown, so nothing disappears unnoticed.
+  const head = lead?.text ?? "";
+  const early = blank(head, 0, readOptional(head, skipSpace(head, 0))?.end ?? 0);
+  const words = (html: string) => /\p{L}/u.test(html.replace(/<[^>]*>|\\[a-zA-Z@]+|&\w+;/g, ""));
+  const shown = early.trim() ? renderBlocks(early, base, ctx) : "";
+  const before = words(shown) ? `<li>${shown}</li>` : "";
+  if (before) {
+    const plain = early.replace(/\\[a-zA-Z@]+\*?(?:\s*\{[^{}]*\}|\s*\[[^\]]*\]|[\d.]+[a-z]{2})*/g, (found) =>
+      found.replace(/[^\n]/g, " "),
+    );
+    ctx.diagnostics.push({
+      ...ctx.origin(base + Math.max(0, plain.search(/\S/))),
+      severity: "error",
+      message: t("In einer Aufzählung beginnt jeder Punkt mit \\item."),
+    });
+  }
   const html = items
     .map((item) => {
       let text = item.text;
@@ -1526,7 +1542,7 @@ function renderList(ctx: Context, env: string, content: string, base: number): s
       return `<li>${label ? `<strong>${label}</strong> ` : ""}${body}</li>`;
     })
     .join("");
-  return `<${tag} class="paper-list"${tag === "ol" && style ? ` style="list-style-type:${style}"` : ""}${attrs(ctx, base)}>${html}</${tag}>`;
+  return `<${tag} class="paper-list"${tag === "ol" && style ? ` style="list-style-type:${style}"` : ""}${attrs(ctx, base)}>${description ? before.replace(/li>/g, "dd>") : before}${html}</${tag}>`;
 }
 
 function renderTabular(ctx: Context, env: string, content: string, base: number): string {

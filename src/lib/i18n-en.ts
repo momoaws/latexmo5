@@ -1946,6 +1946,16 @@ export const en: Record<string, string> = {
   "Nur Buchstaben ohne Umlaute, Ziffern und Bindestrich, vorn ein Buchstabe.": "Only plain letters, digits and hyphens, starting with a letter.",
   "Farbe „{0}“ braucht \\usepackage[{1}]{xcolor}.": "Colour “{0}” needs \\usepackage[{1}]{xcolor}.",
   "Abkürzung „{0}“ ist nicht definiert.": "The abbreviation “{0}” is not defined.",
+  "In einer Aufzählung beginnt jeder Punkt mit \\item.": "In a list every point starts with \\item.",
+  "Ein einzelnes & gibt es nur in Tabellen, LaTeX bricht hier mit einem Fehler ab.":
+    "A single & only belongs in tables; LaTeX stops here with an error.",
+  "Ein einzelnes # versteht LaTeX nicht, es bricht hier mit einem Fehler ab.":
+    "LaTeX does not understand a single # and stops here with an error.",
+  "Ein Unterstrich gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab.":
+    "An underscore belongs in a formula; in text LaTeX stops with an error.",
+  "Ein ^ gehört in eine Formel, im Text bricht LaTeX mit einem Fehler ab.":
+    "A ^ belongs in a formula; in text LaTeX stops with an error.",
+  "Durch {0} ersetzen": "Replace with {0}",
   "Abkürzung nicht definiert": "Abbreviation not defined",
   "Seiten aus {0} – erscheinen im echten PDF": "Pages of {0} – they appear in the real PDF",
   Blindtext: "Filler text",

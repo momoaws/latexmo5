@@ -54,6 +54,7 @@ import {
 import { toast } from "sonner";
 import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
 import type { LiveDoc } from "@/services/live-doc";
+import { listTyping } from "./list-typing";
 import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
@@ -399,6 +400,8 @@ export function EditorPane(p: EditorProps) {
         addToOptions: [colorSample],
       }),
       keymap.of(completionKeymap),
+      // The visual editor has its own Enter; completionKeymap stands first, Enter takes a suggestion.
+      /\.(tex|ltx)$/i.test(p.file) && !visual ? listTyping : [],
       Prec.high(
         keymap.of([
           { key: "Mod-/", run: toggleComment },
