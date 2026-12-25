@@ -10,13 +10,15 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { enableOfflineStart } from "../lib/offline";
+import { watchErrors } from "../lib/error-watch";
+import { enableOfflineStart, isPreviewHost } from "../lib/offline";
 import { START_SCRIPT } from "../lib/start-script";
 import { watchTheme } from "../lib/theme";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { handleError } from "../services/error-report";
 
 function NotFoundComponent() {
   usePageLanguage();
@@ -41,8 +43,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   usePageLanguage();
   const router = useRouter();
+  const [report, setReport] = useState<(() => Promise<boolean>) | null>(null);
+  const [sent, setSent] = useState<boolean | null>(null);
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    // Only for Lovable's editor: the message of an error can quote the visitor's document.
+    if (isPreviewHost(window.location.hostname))
+      reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    void handleError(error, (send) => setReport(() => send));
   }, [error]);
 
   return (
@@ -63,6 +70,17 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >{t("Zur Startseite")}</a>
         </div>
+        {report && sent === null && (
+          <div className="mt-6 text-xs text-muted-foreground">
+            <p>{t("Gesendet werden nur Art und Stelle im Programm, Seite, Browser und System. Kein Text aus deiner Arbeit, kein Name.")}</p>
+            <button className="mt-2 underline underline-offset-2" onClick={() => void report().then(setSent)}>{t("Fehlerbericht senden")}</button>
+          </div>
+        )}
+        {sent !== null && (
+          <p className="mt-6 text-xs text-muted-foreground" role="status">
+            {sent ? t("Danke, der Fehlerbericht ist angekommen.") : t("Der Fehlerbericht konnte nicht gesendet werden.")}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -101,10 +119,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   const english = useRouterState({ select: (state) => state.location.pathname === "/en" });
+  const nonce = useRouter().options.ssr?.nonce;
   return (
     <html lang={english ? "en" : "de"} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: START_SCRIPT }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: START_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
@@ -118,6 +137,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(enableOfflineStart, []);
+  useEffect(watchErrors, []);
   useEffect(watchTheme, []);
   const router = useRouter();
   const language = useLanguage();

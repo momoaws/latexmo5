@@ -140,7 +140,7 @@ describe("deleting the account", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe("Das Passwort ist falsch."),
     );
-    expect(onDeleteAccount).toHaveBeenCalledWith("geheim", true);
+    expect(onDeleteAccount).toHaveBeenCalledWith("geheim", true, {});
   });
 
   it("explains a wrong password and reports a failed deletion", async () => {
