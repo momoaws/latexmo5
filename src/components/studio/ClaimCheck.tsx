@@ -18,6 +18,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { toast } from "sonner";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/readable-error";
 import { bibFiles } from "@/services/bib-edit";
@@ -31,6 +32,7 @@ import {
   requestsNeeded,
   type ClaimResult,
   type ClaimRun,
+  type Claim,
   type Evidence,
   type Task,
 } from "@/services/claim-check";
@@ -68,6 +70,11 @@ const GROUPS: Group[] = [
   { id: "reference", label: "Nur Verweis, nichts zu belegen", Icon: Check, folded: true, fits: (item) => item.verdict === "reference" },
 ];
 
+/** So long nobody may have typed before new citations are checked. */
+const AUTO_PAUSE = 12_000;
+/** More new citations at once were pasted or loaded, not written; those the visitor starts. */
+const AUTO_MOST = 6;
+
 /** A sentence as readers would see it, short enough for the list. */
 const readable = (text: string) =>
   text
@@ -98,6 +105,9 @@ export function ClaimCheck(p: {
   onApply: (diff: ProposedDiff) => boolean;
   onUpload: (files: File[], folder: string) => void;
   onOpenPaper: (name: string, page: number) => void;
+  /** Whether newly written citations are checked without being asked. */
+  auto: boolean;
+  onAuto: (on: boolean) => void;
 }) {
   const [papers, setPapers] = useState<{ files: Files; list: SourceText[] } | null>(null);
   const [abstracts, setAbstracts] = useState<Record<string, FoundAbstract | null>>({});
@@ -177,7 +187,7 @@ export function ClaimCheck(p: {
 
   const check = async (
     prepare: (signal: AbortSignal) => Promise<Task[]>,
-  ) => {
+  ): Promise<ClaimResult[]> => {
     const controller = new AbortController();
     stop.current = controller;
     setBusy(true);
@@ -187,8 +197,8 @@ export function ClaimCheck(p: {
     try {
       const tasks = await prepare(controller.signal);
       controller.signal.throwIfAborted();
-      if (!tasks.length) return;
-      await checkClaims({
+      if (!tasks.length) return [];
+      const { results: found } = await checkClaims({
         tasks,
         budget: p.budget,
         signal: controller.signal,
@@ -201,39 +211,93 @@ export function ClaimCheck(p: {
           }));
         },
       });
+      return found;
     } catch (reason) {
       if (!controller.signal.aborted)
         setError(readableError(reason, t("KI-Anfrage fehlgeschlagen.")));
+      return [];
     } finally {
       setBusy(false);
       stop.current = null;
     }
   };
 
-  const start = () =>
-    check(async (signal) => {
-      if (!unasked.length) return tasksWith(evidence);
-      let found: Record<string, FoundAbstract> = {};
+  /** The claims that can be compared, after asking OpenAlex for the abstracts still missing. */
+  const gather = async (
+    list: Claim[],
+    texts: SourceText[],
+    signal: AbortSignal,
+  ): Promise<Task[]> => {
+    const keys = list.map((claim) => claim.key);
+    const sourcesWith = (all: Record<string, FoundAbstract | null>) =>
+      evidenceFor(
+        p.files,
+        keys,
+        texts,
+        Object.fromEntries(Object.entries(all).map(([key, item]) => [key, item?.abstract ?? ""])),
+      );
+    let sources = sourcesWith(abstracts);
+    const missing = bibFiles(p.files)
+      .flatMap((name) => parseBib(p.files[name] ?? ""))
+      .filter(
+        ({ key }) => keys.includes(key) && !sources.has(key) && abstracts[key] === undefined,
+      );
+    if (missing.length)
       try {
-        found = await findAbstracts(entries.filter((entry) => unasked.includes(entry.key)), signal);
+        const found = await findAbstracts(missing, signal);
+        const added = Object.fromEntries(missing.map(({ key }) => [key, found[key] ?? null]));
+        setAbstracts((all) => ({ ...all, ...added }));
+        sources = sourcesWith({ ...abstracts, ...added });
       } catch (reason) {
         signal.throwIfAborted();
         // The papers in the project can still be checked; the others are asked for next time.
         setNote(readableError(reason, t("OpenAlex ist gerade nicht erreichbar.")));
-        return tasksWith(evidence);
       }
-      const all = { ...abstracts };
-      for (const key of unasked) all[key] = found[key] ?? null;
-      setAbstracts(all);
-      return tasksWith(
-        evidenceFor(
-          p.files,
-          claims.map((claim) => claim.key),
-          papers?.list ?? [],
-          Object.fromEntries(Object.entries(all).map(([key, item]) => [key, item?.abstract ?? ""])),
-        ),
-      );
+    return list.flatMap((claim) => {
+      const own = sources.get(claim.key);
+      return own && !isDone(claim.id, claim.key, sources) ? [{ claim, evidence: own }] : [];
     });
+  };
+  const start = () => check((signal) => gather(chosen, papers?.list ?? [], signal));
+
+  /** Citations that were there when the switch went on, or had their turn; null before that. */
+  const settledIds = useRef<Set<string> | null>(null);
+  const autoRun = useRef<() => Promise<void>>(async () => undefined);
+  autoRun.current = async () => {
+    const before = settledIds.current;
+    if (!before) return;
+    const fresh = citedClaims(p.files).filter((claim) => !before.has(claim.id));
+    // Each one gets a single turn, so an error or a limit never sends it again and again.
+    for (const claim of fresh) before.add(claim.id);
+    if (!fresh.length || fresh.length > AUTO_MOST) return;
+    const found = await check(async (signal) =>
+      gather(fresh, await readSources(p.files), signal),
+    );
+    const doubtful = found.filter(
+      (item) => item.verdict === "contradicted" || item.verdict === "partly",
+    );
+    if (doubtful.length && !shownNow.current)
+      toast.warning(
+        doubtful.length === 1
+          ? t("Der neue Beleg {0} passt nicht ganz zur Quelle.", doubtful[0]?.claim.key ?? "")
+          : t("{0} neue Belege passen nicht ganz zur Quelle.", doubtful.length),
+        { action: { label: t("Ansehen"), onClick: () => p.onOpen(true) }, duration: 12_000 },
+      );
+  };
+  const shownNow = useRef(p.open);
+  shownNow.current = p.open;
+  const automatic = p.auto && p.company !== null && !p.readOnly;
+  useEffect(() => {
+    if (!automatic) {
+      settledIds.current = null;
+      return;
+    }
+    settledIds.current ??= new Set(citedClaims(p.files).map((claim) => claim.id));
+    if (busy) return;
+    const timer = window.setTimeout(() => void autoRun.current(), AUTO_PAUSE);
+    return () => window.clearTimeout(timer);
+  }, [automatic, busy, p.files]);
+
   const searchOn = (item: ClaimResult) => {
     const own = evidence.get(item.claim.key);
     if (own) void check(async () => [{ claim: item.claim, evidence: own, seen: item.seen }]);
@@ -443,6 +507,23 @@ export function ClaimCheck(p: {
                     </button>
                   </>
                 )
+              )}
+            </>
+          )}
+          {p.company !== null && !p.readOnly && (
+            <>
+              <label className="consent-label">
+                <input
+                  type="checkbox"
+                  checked={p.auto}
+                  onChange={(event) => p.onAuto(event.target.checked)}
+                />
+                {t("Neue Belege beim Schreiben von selbst prüfen")}
+              </label>
+              {p.auto && (
+                <p className="field-hint">
+                  {t("Startet nach einer kurzen Schreibpause mit deinem Schlüssel, meist 1 bis 2 Anfragen. Was schon im Text stand, prüfst du mit dem Knopf.")}
+                </p>
               )}
             </>
           )}

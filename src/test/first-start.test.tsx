@@ -64,7 +64,7 @@ describe("first start", () => {
 
   it("lets the assistant wait for a yes, unless this browser is used to something else", () => {
     expect(loadAiPrefs().reviewFirst).toBe(true);
-    saveAiPrefs({ autoContext: true, reviewFirst: false, pdfCheck: false, sourcePdfs: true });
+    saveAiPrefs({ autoContext: true, reviewFirst: false, pdfCheck: false, sourcePdfs: true, autoClaims: false });
     expect(loadAiPrefs().reviewFirst).toBe(false);
     localStorage.clear();
     localStorage.setItem(WORKSPACE_STORAGE_KEY, "{}");
