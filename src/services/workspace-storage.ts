@@ -253,19 +253,27 @@ export type AiPrefs = {
 };
 const AI_PREFS_STORAGE_KEY = "latex-studio-ai-prefs";
 
+/**
+ * On a first visit the assistant's edits wait for a yes. Browsers that already hold a project keep
+ * what they were used to.
+ */
 export function loadAiPrefs(): AiPrefs {
+  let firstVisit = true;
   try {
+    firstVisit =
+      localStorage.getItem(AI_PREFS_STORAGE_KEY) === null &&
+      localStorage.getItem(WORKSPACE_STORAGE_KEY) === null;
     const parsed: unknown = JSON.parse(localStorage.getItem(AI_PREFS_STORAGE_KEY) ?? "{}");
     if (isRecord(parsed))
       return {
         autoContext: parsed["autoContext"] !== false,
-        reviewFirst: parsed["reviewFirst"] === true,
+        reviewFirst: firstVisit || parsed["reviewFirst"] === true,
         pdfCheck: parsed["pdfCheck"] === true,
       };
   } catch {
     /* The defaults work without storage. */
   }
-  return { autoContext: true, reviewFirst: false, pdfCheck: false };
+  return { autoContext: true, reviewFirst: firstVisit, pdfCheck: false };
 }
 
 export function saveAiPrefs(prefs: AiPrefs): void {
