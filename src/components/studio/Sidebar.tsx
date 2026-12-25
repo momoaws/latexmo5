@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { byFileName } from "@/services/project-files";
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -118,11 +119,11 @@ export function Sidebar(p: {
   const [renamingFile, setRenamingFile] = useState<string | null>(null);
   const matches = (name: string) =>
     !searchOpen || name.toLowerCase().includes(filter.trim().toLowerCase());
-  const sources = Object.keys(p.files).filter((name) => !isImageFile(name));
+  const sources = Object.keys(p.files).filter((name) => !isImageFile(name)).sort(byFileName);
   const folders = [
     ...new Set(sources.filter((f) => f.includes("/")).map((f) => f.slice(0, f.lastIndexOf("/")))),
-  ].sort();
-  const images = Object.keys(p.files).filter(isImageFile);
+  ].sort(byFileName);
+  const images = Object.keys(p.files).filter(isImageFile).sort(byFileName);
   const search = async () => {
     if (!query.trim()) return;
     setBusy(true);

@@ -11,7 +11,7 @@ import {
   type ExportedProject,
   type ImportedProject,
 } from "@/services/migrate";
-import { isStarter } from "@/services/starter";
+import { isBlankStart, isStarter } from "@/services/starter";
 import { loadCloudLink, loadWorkspace, saveCloudLink } from "@/services/workspace-storage";
 
 export const Route = createFileRoute("/umzug")({
@@ -41,7 +41,9 @@ function unsavedLocalProject(): string | null {
   if (!saved?.files) return null;
   const link = loadCloudLink();
   if (link && !link.dirty) return null; // safe in the cloud
-  return isStarter(saved.files) ? null : (saved.title ?? t("Neues Projekt"));
+  const title = saved.title ?? t("Neues Projekt");
+  const blank = !saved.localId && isBlankStart({ title, files: saved.files, messages: saved.messages ?? [] });
+  return blank || isStarter(saved.files) ? null : title;
 }
 
 const steps = [

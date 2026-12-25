@@ -111,6 +111,24 @@ describe("projects without an account", () => {
     expect(db.rows.size).toBe(0);
   });
 
+  it("does not count the empty frame of a first start as a project", async () => {
+    const { result } = setup({ ...thesis, files: blankProject() });
+    await act(async () => void (await result.current.local.create()));
+    expect(result.current.open.project.title).toBe("Neues Projekt");
+    expect(result.current.open.id).not.toBeNull();
+    expect(db.rows.size).toBe(1);
+    // Written in or named, it is the visitor's own and stays.
+    for (const own of [
+      { ...thesis, files: { ...blankProject(), "main.tex": "x" } },
+      { ...thesis, title: "Bachelorarbeit", files: blankProject() },
+    ]) {
+      db.rows.clear();
+      const other = setup(own);
+      await act(async () => void (await other.result.current.local.create()));
+      expect(db.rows.size).toBe(2);
+    }
+  });
+
   it("reports a stored project that moved to the cloud", async () => {
     const { result, rerender } = setup(thesis);
     await act(() => result.current.local.keep());

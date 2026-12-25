@@ -42,7 +42,7 @@
 - Existing accounts and cloud projects from the previous app (der früheren App) are not imported; waiting on an export.
 - The draft preview is a browser approximation; the real PDF comes from an external TeX service and is only typeset on request. Collaboration merges text per character; images, title and chat still sync as a whole.
 - Crossref DOI reachability was checked in a previous pass. This pass tests literature integrations with mocked responses only.
-- The starter paper, authors, study sample and example proposed change are demonstration content.
+- The sample project is a short tour with one real source; its proposed change is a fixed example, not an answer of an AI.
 
 ## Import aus momoaws/molatex4 (dieses Projekt)
 
