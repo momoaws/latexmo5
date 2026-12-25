@@ -315,7 +315,7 @@ export function StudioDialogs(p: {
             <div className="reset-section">
               <div>
                 <strong>{t("Geöffnetes Projekt zurücksetzen")}</strong>
-                <p>{t("Löscht den lokalen Stand in diesem Browser und stellt das Beispielprojekt wieder her. Projekte in deiner Cloud bleiben erhalten.")}</p>
+                <p>{t("Löscht den lokalen Stand in diesem Browser. Projekte in deiner Cloud bleiben erhalten.")}</p>
               </div>
               {confirmReset ? (
                 <div className="dialog-actions">

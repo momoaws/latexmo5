@@ -1,4 +1,5 @@
 import { PROVIDERS, PROVIDER_IDS, type ProviderId } from "./ai";
+import { BOT_CHECK } from "./bot-check";
 import { FREE_AI } from "./free-ai";
 import { PDF_SERVICE } from "./pdf";
 
@@ -113,6 +114,17 @@ export const INVITE_RECIPIENT: Recipient = {
   source: "https://resend.com/security/gdpr",
 };
 
+/** Worded to hold before and after the owner turns the check on (see bot-check.ts). */
+export const BOT_RECIPIENT: Recipient = {
+  name: "Cloudflare Turnstile (Schutz vor Bots)",
+  hosts: [new URL(BOT_CHECK.script).hostname],
+  when: "Wenn der Schutz eingeschaltet ist und du das Formular zum Anmelden, Registrieren, Zurücksetzen des Passworts oder Löschen des Kontos öffnest",
+  what: "IP-Adresse, Angaben zu Browser und Verbindung und die Adresse dieser App. Nicht dabei sind E-Mail-Adresse, Passwort und Projekte",
+  place: { kind: "unverified", label: "ungeprüft" },
+  note: "Cloudflare ist ein US-Unternehmen. Es prüft damit in unserem Auftrag, ob ein Mensch das Formular ausfüllt, und nutzt die Signale laut eigener Erklärung auch, um die Erkennung zu verbessern. Solange der Schutz ausgeschaltet ist, geht nichts an Turnstile.",
+  source: "https://www.cloudflare.com/turnstile-privacy-policy/",
+};
+
 export const LITERATURE_RECIPIENTS: Recipient[] = [
   {
     name: "Crossref",
@@ -203,7 +215,7 @@ export const ANALYTICS_RECIPIENT: Recipient = {
   name: "Lovable (Besuchsstatistik)",
   hosts: ["lovable.app"],
   when: "Während du die App benutzt, solange die Statistik eingeschaltet ist",
-  what: "Aufgerufene Seiten, Herkunft, Land, Browser, Gerätetyp, Besuchsdauer, Ladezeiten und Browserfehler. Je nach Einstellung auch Klicks mit der Beschriftung des Knopfs, die einen Datei- oder Projektnamen enthalten kann",
+  what: "Aufgerufene Seiten, Herkunft, Land, Browser, Gerätetyp, Besuchsdauer, Ladezeiten und Browserfehler mit ihrer Meldung, die ein kurzes Stück deines Textes enthalten kann. Je nach Einstellung auch Klicks mit der Beschriftung des Knopfs, die einen Datei- oder Projektnamen enthalten kann",
   place: { kind: "unverified", label: "ungeprüft" },
   note: "Laut Anbieter ohne Cookies und ohne Speicherung deiner IP-Adresse. Einzelne Besuche bleiben 90 Tage gespeichert, Zusammenfassungen ein Jahr. Sendet dein Browser das Signal „Global Privacy Control“, werden keine Klicks erfasst.",
   source: "https://docs.lovable.dev/features/analytics",
@@ -214,6 +226,7 @@ export const RECIPIENTS: Recipient[] = [
   ANALYTICS_RECIPIENT,
   CLOUD_RECIPIENT,
   INVITE_RECIPIENT,
+  BOT_RECIPIENT,
   PDF_RECIPIENT,
   FREE_AI_RECIPIENT,
   ...AI_RECIPIENTS,

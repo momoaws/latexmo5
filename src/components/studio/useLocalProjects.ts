@@ -11,7 +11,7 @@ import {
   writeLocalProject,
   type LocalProjectMeta,
 } from "@/services/local-projects";
-import { blankProject, isStarter } from "@/services/starter";
+import { blankProject, isBlankStart, isStarter } from "@/services/starter";
 import { loadCloudLink } from "@/services/workspace-storage";
 
 /**
@@ -35,13 +35,15 @@ export function useLocalProjects(options: {
 }) {
   const { openId, inCloud, ready, read, show, onStored, detach } = options;
   const [stored, setStored] = useState<LocalProjectMeta[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(
     () =>
       listLocalProjects()
         .then(setStored)
-        .catch(() => undefined), // no database (private window): only the open project is listed
+        .catch(() => undefined) // no database (private window): only the open project is listed
+        .finally(() => setLoaded(true)),
     [],
   );
   useEffect(() => void refresh(), [refresh]);
@@ -63,7 +65,7 @@ export function useLocalProjects(options: {
     if (!ready)
       throw new Error(t("Die Bilder werden noch geladen. Bitte gleich noch einmal versuchen."));
     const project = read();
-    if (!evenExample && !openId && isStarter(project.files)) return;
+    if (!openId && (isBlankStart(project) || (!evenExample && isStarter(project.files)))) return;
     const id = openId ?? crypto.randomUUID();
     try {
       await writeLocalProject(id, project);
@@ -104,11 +106,16 @@ export function useLocalProjects(options: {
     }
   };
 
-  const titles = () => [...stored.map((project) => project.title), read().title];
+  const titles = () => [
+    ...stored.map((project) => project.title),
+    ...(!openId && !inCloud && isBlankStart(read()) ? [] : [read().title]),
+  ];
 
   return {
     /** The other local projects; the open one is shown from the workspace itself. */
     projects: stored.filter((project) => project.id !== openId),
+    /** The list was read, so an empty one really means that there is nothing. */
+    loaded,
     busy,
     adopted,
     forget,

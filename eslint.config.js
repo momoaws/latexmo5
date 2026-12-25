@@ -34,6 +34,8 @@ export default tseslint.config(
       ],
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": "off",
+      // The compiler marks places in the text with \u0001, which no source contains.
+      "no-control-regex": "off",
     },
   },
   eslintPluginPrettier,

@@ -156,7 +156,7 @@ describe("English interface", () => {
   it("starts with an English example that is recognised as untouched", () => {
     setLanguage("en");
     const example = starterProject();
-    expect(example["main.tex"]).toContain("\\section{Introduction}");
+    expect(example["main.tex"]).toContain("\\section{Writing Text}");
     expect(isStarter(example)).toBe(true);
     expect(isStarter(starterFiles)).toBe(true);
     expect(isStarter({ ...example, "main.tex": "x" })).toBe(false);
