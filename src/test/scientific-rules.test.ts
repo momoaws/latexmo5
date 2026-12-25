@@ -170,7 +170,7 @@ describe("Scientific document rules", () => {
         mode: "Co-Autor",
         messages: [{ role: "user", content: "Hi" }],
         files: {},
-        image: null,
+        images: [],
         signal: new AbortController().signal,
         onToken: (text) => seen.push(text),
       });

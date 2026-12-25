@@ -3,11 +3,12 @@ import { en } from "../lib/i18n-en";
 import {
   IMAGE_TASKS,
   chatImageName,
+  chatImageNames,
   hasCameraData,
   imageNote,
   imageWish,
-  meansLastImage,
-  planWithImage,
+  meansLastImages,
+  planWithImages,
 } from "../services/chat-image";
 import { parseAssistant, type ProposedDiff } from "../services/gemini";
 
@@ -15,7 +16,11 @@ const file = "data:image/png;base64,AAAA";
 const main =
   "\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\begin{document}\n\\section{Aufbau}\nDer Versuch steht im Labor.\n\\section{Fazit}\nEnde.\n\\end{document}\n";
 const files = { "main.tex": main };
-const image = { name: "aufbau.png", file, wish: "insert" as const, target: "main.tex" };
+const image = {
+  images: [{ name: "aufbau.png", file }],
+  wish: "insert" as const,
+  target: "main.tex",
+};
 const figure = (path: string) =>
   `\\begin{figure}[htbp]\n\\includegraphics[width=0.8\\textwidth]{${path}}\n\\caption{Der Aufbau}\n\\label{fig:aufbau}\n\\end{figure}`;
 const edit = (original: string, replacement: string): ProposedDiff => ({
@@ -57,23 +62,23 @@ describe("images from the chat", () => {
   });
 
   it("knows when the image sent before is meant", () => {
-    expect(meansLastImage("ok, füge es ein")).toBe(true);
-    expect(meansLastImage("füge das Bild hinzu")).toBe(true);
-    expect(meansLastImage("Füge eine Einleitung hinzu")).toBe(false);
-    expect(meansLastImage("danke")).toBe(false);
+    expect(meansLastImages("ok, füge es ein")).toBe(true);
+    expect(meansLastImages("füge das Bild hinzu")).toBe(true);
+    expect(meansLastImages("Füge eine Einleitung hinzu")).toBe(false);
+    expect(meansLastImages("danke")).toBe(false);
   });
 
   it("names the file and forbids copying the content", () => {
-    const note = imageNote("aufbau.png", "insert");
+    const note = imageNote(["aufbau.png"], "insert");
     expect(note).toContain("]{aufbau.png}");
     expect(note).toContain("nicht als Text");
     expect(note).not.toContain("ausdrücklich den Inhalt als LaTeX");
-    expect(imageNote("aufbau.png", "open")).toContain("ausdrücklich den Inhalt als LaTeX");
+    expect(imageNote(["aufbau.png"], "open")).toContain("ausdrücklich den Inhalt als LaTeX");
   });
 
   it("puts the figure where the answer says and the image into the project", () => {
     const line = "Der Versuch steht im Labor.";
-    const plan = planWithImage(files, [edit(line, `${line}\n\n${figure("aufbau.png")}`)], image);
+    const plan = planWithImages(files, [edit(line, `${line}\n\n${figure("aufbau.png")}`)], image);
     expect(plan.files["aufbau.png"]).toBe(file);
     expect(plan.files["main.tex"]).toContain("\\usepackage{graphicx}");
     expect(plan.files["main.tex"]?.indexOf("includegraphics")).toBeLessThan(
@@ -85,7 +90,7 @@ describe("images from the chat", () => {
 
   it("corrects an invented path and leaves other figures alone", () => {
     const withOther = { ...files, "alt.png": file + "BBBB" };
-    const plan = planWithImage(
+    const plan = planWithImages(
       withOther,
       [edit("Ende.", `Ende.\n${figure("images/aufbau")}\n${figure("alt.png")}`)],
       image,
@@ -96,21 +101,21 @@ describe("images from the chat", () => {
   });
 
   it("keeps the figure when its place does not exist", () => {
-    const plan = planWithImage(files, [edit("Gibt es nicht", figure("aufbau.png"))], image);
+    const plan = planWithImages(files, [edit("Gibt es nicht", figure("aufbau.png"))], image);
     expect(plan.failed).toEqual([]);
     expect(plan.files["main.tex"]).toContain("\\caption{Der Aufbau}");
   });
 
   it("adds the image even when the answer only talks about it or copies its text", () => {
-    const plan = planWithImage(files, [], image);
+    const plan = planWithImages(files, [], image);
     expect(plan.files["main.tex"]).toContain("\\includegraphics[width=0.8\\textwidth]{aufbau.png}");
     expect(plan.files["aufbau.png"]).toBe(file);
   });
 
   it("keeps the image out when its content was wanted as LaTeX", () => {
     const formula = edit("Ende.", "Ende.\n\\begin{equation}a=b\\end{equation}");
-    const plan = planWithImage(files, [formula], { ...image, wish: "open" });
-    expect(plan.used).toBe(false);
+    const plan = planWithImages(files, [formula], { ...image, wish: "open" });
+    expect(plan.used).toEqual([]);
     expect(plan.files["aufbau.png"]).toBeUndefined();
     expect(plan.files["main.tex"]).toContain("a=b");
   });
@@ -122,6 +127,58 @@ describe("images from the chat", () => {
     expect(chatImageName(chat, { "Mein-Bild.png": "data:image/png;base64,CC" })).toBe(
       "Mein-Bild-2.png",
     );
+  });
+
+  it("gives every image of a message its own figure", () => {
+    const two = {
+      images: [
+        { name: "aufbau.png", file },
+        { name: "messung.jpg", file: file + "BB" },
+        { name: "skizze.png", file: file + "CC" },
+      ],
+      wish: "insert" as const,
+      target: "main.tex",
+    };
+    const line = "Der Versuch steht im Labor.";
+    const plan = planWithImages(
+      files,
+      // A right name without its ending, an invented one, and the third image left out.
+      [
+        edit(line, `${line}\n${figure("messung")}\n${figure("image1.png")}`),
+        edit("Gibt es nicht", figure("aufbau.png")),
+      ],
+      two,
+    );
+    const text = plan.files["main.tex"] ?? "";
+    expect(text.match(/\\includegraphics\[[^\]]*\]\{[^}]*\}/g)).toEqual([
+      "\\includegraphics[width=0.8\\textwidth]{messung.jpg}",
+      "\\includegraphics[width=0.8\\textwidth]{skizze.png}",
+      "\\includegraphics[width=0.8\\textwidth]{aufbau.png}",
+    ]);
+    expect(plan.used).toEqual(["aufbau.png", "messung.jpg", "skizze.png"]);
+    expect(plan.failed).toEqual([]);
+    expect(plan.files["skizze.png"]).toBe(file + "CC");
+  });
+
+  it("only adds the images an open request really uses", () => {
+    const plan = planWithImages(files, [edit("Ende.", `Ende.\n${figure("b.png")}`)], {
+      images: [
+        { name: "a.png", file },
+        { name: "b.png", file: file + "BB" },
+      ],
+      wish: "open",
+      target: "main.tex",
+    });
+    expect(plan.used).toEqual(["b.png"]);
+    expect(plan.files["a.png"]).toBeUndefined();
+  });
+
+  it("keeps two images of the same name apart and names both to the model", () => {
+    const chat = (data: string) => ({ name: "bild.png", file: data, input: { mimeType: "image/jpeg", data: "" } });
+    const names = chatImageNames([chat(file), chat(file + "BB")], files);
+    expect(names).toEqual(["bild.png", "bild-2.png"]);
+    expect(imageNote(names, "insert")).toContain("Bild 1 ist „bild.png“, Bild 2 ist „bild-2.png“");
+    expect(meansLastImages("füge die Bilder ein")).toBe(true);
   });
 
   it("takes an edit without title or reason, as image models write it", () => {
@@ -143,12 +200,12 @@ describe("images from the chat", () => {
   });
 
   it("does not write into a heading when only its title was quoted", () => {
-    const plan = planWithImage(files, [edit("Aufbau", "Aufbau\n\\[a=b\\]")], {
+    const plan = planWithImages(files, [edit("Aufbau", "Aufbau\n\\[a=b\\]")], {
       ...image,
       wish: "convert",
     });
     expect(plan.files["main.tex"]).toContain("\\section{Aufbau}\n\\[a=b\\]\nDer Versuch");
-    const renamed = planWithImage(files, [edit("Aufbau", "Ablauf")], { ...image, wish: "open" });
+    const renamed = planWithImages(files, [edit("Aufbau", "Ablauf")], { ...image, wish: "open" });
     expect(renamed.files["main.tex"]).toContain("\\section{Ablauf}");
   });
 

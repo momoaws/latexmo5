@@ -104,7 +104,7 @@ describe("too long requests", () => {
         model: "m",
         mode: "",
         messages: [],
-        image: null,
+        images: [],
         signal: new AbortController().signal,
         onToken: () => undefined,
       },

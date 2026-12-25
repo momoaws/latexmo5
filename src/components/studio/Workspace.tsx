@@ -92,6 +92,9 @@ import {
 import { moveProject } from "@/services/project-shelf";
 import { leaveShelfSync, ShelfSync } from "@/services/shelf-sync";
 import { currentLine, typeset, useRealPdf } from "./useRealPdf";
+import { useFigures } from "./useFigures";
+import { RenameDialog } from "./RenameDialog";
+import { renameSymbol, symbolAt, type SymbolName } from "@/services/rename-symbol";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
@@ -119,6 +122,7 @@ import {
   imageSignature,
   isImageDataUrl,
   isImageFile,
+  isPrintOnlyFigure,
   splitFiles,
 } from "@/services/assets";
 import { blankProject, exampleDiff, inInterfaceLanguage, isBlankStart, starterProject } from "@/services/starter";
@@ -128,19 +132,21 @@ import {
   exactDiff,
   parseAssistant,
   revertDiff,
+  imagesOf,
   type Message,
   type ProposedDiff,
 } from "@/services/gemini";
-import { PROVIDERS, companyOf, type AiSource, askOnce, streamChat, streamWithContext } from "@/services/ai";
+import { PROVIDERS, companyOf, type AiSource, askOnce, streamChat, streamWithContext, tooLong } from "@/services/ai";
 import { buildContext, contextBudget } from "@/services/ai-context";
 import { hunksBetween, planChanges, setHunk, type Hunk } from "@/services/changes";
 import {
   IMAGE_TASKS,
-  chatImageName,
+  chatImageNames,
   imageNote,
   imageWish,
-  meansLastImage,
-  planWithImage,
+  joinImages,
+  meansLastImages,
+  planWithImages,
   type ChatImage,
   type ImageWish,
 } from "@/services/chat-image";
@@ -230,8 +236,8 @@ type Proposal = {
   content: string;
 };
 
-/** The image that went along with a message, under the name it has or gets in the project. */
-type SentImage = { name: string; file: string; wish: ImageWish };
+/** The images that went along with a message, under the names they have or get in the project. */
+type SentImages = { images: Array<{ name: string; file: string }>; wish: ImageWish };
 
 export default function Workspace() {
   const theme = useTheme();
@@ -291,6 +297,8 @@ export default function Workspace() {
   const editorSettings = useEditorSettings();
   const [chatOpen, setChatOpen] = useState(true);
   const [dialog, setDialog] = useState<string | null>(null);
+  /** The label or key at the cursor when the dialog for renaming was opened. */
+  const [renaming, setRenaming] = useState<SymbolName | null>(null);
   // Images reach the preview as short blob URLs, so recompiling never copies megabytes of image data.
   const assetUrls = useRef(new Map<string, { data: string; url: string }>());
   const imageUrl = useCallback((name: string, data: string | undefined) => {
@@ -306,10 +314,14 @@ export default function Workspace() {
       return undefined;
     }
   }, []);
+  const { figure, version: figures } = useFigures();
   const build = useCallback(
     (source: Record<string, string>) =>
-      compileProject(source, { assetUrl: (name) => imageUrl(name, source[name]) }),
-    [imageUrl],
+      compileProject(source, {
+        assetUrl: (name) => imageUrl(name, source[name]),
+        figure: (name, page) => figure(name, source[name], page),
+      }),
+    [imageUrl, figure],
   );
   const [compiled, setCompiled] = useState(() => build(files));
   const [previewFocus, setPreviewFocus] = useState<(SourceLocation & { nonce: number }) | null>(
@@ -836,7 +848,8 @@ export default function Workspace() {
       setDirty(false);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [shown, build]);
+    // `figures`: a PDF figure the draft asked for has been drawn.
+  }, [shown, build, figures]);
 
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -1236,19 +1249,19 @@ export default function Workspace() {
    * Works out what a finished answer changes, puts it in unless the visitor wants to review first,
    * and looks up every source the answer brings in. Returns what the edits make of the project, or null without any.
    */
-  const finish = (history: Message[], content: string, image: SentImage | null = null): Proposal | null => {
+  const finish = (history: Message[], content: string, sent: SentImages | null = null): Proposal | null => {
     const { diffs, sources, text } = parseAssistant(content);
     const now = working();
     const target = active.endsWith(".tex") ? active : findMainFile(now);
-    const plain = image ? null : planChanges(now, diffs);
-    const plan = image
-      ? planWithImage(now, diffs, { ...image, target })
+    const plain = sent ? null : planChanges(now, diffs);
+    const plan = sent
+      ? planWithImages(now, diffs, { ...sent, target })
       : {
           before: now,
           files: plain?.files ?? now,
           hunks: plain?.hunks ?? [],
           failed: (plain?.failed ?? []).map((diff) => diffs.indexOf(diff)),
-          used: false,
+          used: [],
         };
     const { before } = plan;
     const answer: Message = {
@@ -1259,9 +1272,14 @@ export default function Workspace() {
     };
     setMessages([...history, answer]);
     const placed = plan.hunks.length > 0 && !prefs.reviewFirst && commit(plan.files);
-    // The change waits in the chat, but the image has to be there once it is accepted.
-    if (image && plan.used && !placed && prefs.reviewFirst && now[image.name] === undefined && updateFiles(before))
-      toast.success(t("{0} liegt jetzt bei deinen Dateien", image.name));
+    // The change waits in the chat, but its images have to be there once it is accepted.
+    const missing = plan.used.filter((name) => now[name] === undefined);
+    if (missing.length && !placed && prefs.reviewFirst && updateFiles(before))
+      toast.success(
+        missing.length === 1
+          ? t("{0} liegt jetzt bei deinen Dateien", missing[0])
+          : t("{0} Bilder liegen jetzt bei deinen Dateien", missing.length),
+      );
     const done = placed ? showChange(plan.hunks) : "";
     if (plan.failed.length)
       toast.warning(
@@ -1424,7 +1442,7 @@ export default function Workspace() {
     setDialog(null);
   };
 
-  const lastImage = useRef<{ image: ChatImage; name: string; project: number } | null>(null);
+  const lastImages = useRef<{ images: ChatImage[]; names: string[]; project: number } | null>(null);
 
   /**
    * Asks the AI; `extra` files join the chosen context. Returns what the answer changes. `typed`
@@ -1432,7 +1450,7 @@ export default function Workspace() {
    */
   const send = async (
     text: string,
-    attached: ChatImage | null,
+    attached: ChatImage[],
     extra: string[] = [],
     typed = false,
   ): Promise<Proposal | null> => {
@@ -1442,21 +1460,28 @@ export default function Workspace() {
       return null;
     }
     // "Füge es ein" right after a question about an image means that image.
-    const last = lastImage.current;
-    const image =
-      attached ??
-      (last && last.project === opened.current && messages.filter((m) => m.role === "user").at(-1)?.image === last.name && meansLastImage(text)
-        ? last.image
-        : null);
-    const sent: SentImage | null = image && {
-      name: chatImageName(image, working()),
-      file: image.file,
-      wish: imageWish(text),
-    };
-    lastImage.current = image && sent && { image, name: sent.name, project: opened.current };
+    const last = lastImages.current;
+    const asked = messages.filter((m) => m.role === "user").at(-1);
+    const images = attached.length
+      ? attached
+      : last &&
+          last.project === opened.current &&
+          asked &&
+          imagesOf(asked).join("\n") === last.names.join("\n") &&
+          meansLastImages(text)
+        ? last.images
+        : [];
+    const names = chatImageNames(images, working());
+    const sent: SentImages | null = images.length
+      ? {
+          images: images.map((image, index) => ({ name: names[index] ?? image.name, file: image.file })),
+          wish: imageWish(text),
+        }
+      : null;
+    lastImages.current = sent && { images, names, project: opened.current };
     const history: Message[] = [
       ...messages,
-      { role: "user", content: text, ...(sent ? { image: sent.name } : {}) },
+      { role: "user", content: text, ...(sent ? { images: names } : {}) },
     ];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
     setMessages(next);
@@ -1473,16 +1498,16 @@ export default function Workspace() {
       setMessages([...history, { role: "assistant", content: latest }]);
     };
     // Only the model sees the brief and the note on the image; the chat keeps the visitor's words.
-    const told = (seen = true): Message[] => {
+    const told = (seen = true, more = ""): Message[] => {
       const words = typed ? withBrief(text, briefOf(text, sent !== null)) : text;
-      const note = sent ? imageNote(sent.name, sent.wish, seen) : "";
-      return [...messages, { role: "user", content: words + note }];
+      const note = sent ? imageNote(names, sent.wish, seen) : "";
+      return [...messages, { role: "user", content: words + note + more }];
     };
     try {
       const request = {
         mode,
         messages: told(),
-        image: image?.input ?? null,
+        images: images.map((image) => image.input),
         signal: controller.signal,
         onWait: tellWait,
         onToken: (content: string) => {
@@ -1490,15 +1515,35 @@ export default function Workspace() {
           if (!frame) frame = window.requestAnimationFrame(show);
         },
       };
-      const asked = history.filter((m) => m.role === "user").slice(-2);
-      const question = asked.map((m) => m.content).join("\n");
+      const questions = history.filter((m) => m.role === "user").slice(-2);
+      const question = questions.map((m) => m.content).join("\n");
       const context = (budget: number) => contextFor(question, typed ? budget - BRIEF_ROOM : budget, extra);
-      await streamWithContext({ ...request, provider, apiKey, model }, context).catch((error: unknown) => {
+      const ask = async () => {
+        try {
+          return await streamWithContext({ ...request, provider, apiKey, model }, context);
+        } catch (error) {
+          // Free plans count every image against a small limit; side by side they count as one.
+          if (images.length < 2 || !tooLong(error)) throw error;
+          const joined = await joinImages(request.images);
+          return streamWithContext(
+            {
+              ...request,
+              images: [joined],
+              messages: told(true, "\n\nDie Bilder liegen nebeneinander in einem, Bild 1 links."),
+              provider,
+              apiKey,
+              model,
+            },
+            context,
+          );
+        }
+      };
+      await ask().catch((error: unknown) => {
         // A model without eyes can still put the image where the text speaks of it.
         const blind = error instanceof AiError && [400, 404, 415, 422].includes(error.status);
         if (!sent || sent.wish !== "insert" || !blind) throw error;
         return streamWithContext(
-          { ...request, image: null, messages: told(false), provider, apiKey, model },
+          { ...request, images: [], messages: told(false), provider, apiKey, model },
           context,
         );
       });
@@ -1558,7 +1603,7 @@ export default function Workspace() {
               model,
               mode: "LaTeX / TikZ",
               messages: [{ role: "user", content: prompt }],
-              image: null,
+              images: [],
               signal,
               onWait: tellWait,
               onToken: (text) => {
@@ -1627,7 +1672,7 @@ export default function Workspace() {
     });
     const proposal = await send(
       repairPrompt(placed, now),
-      null,
+      [],
       placed.map((problem) => problem.file),
     );
     if (!checkAnswer(proposal) && proposal?.placed) compilePdf();
@@ -1732,7 +1777,15 @@ export default function Workspace() {
   const tool = (value: string) => {
     if (value === "import") importInput.current?.click();
     else if (value === "comments" || value === "versions") setCollabView(value);
-    else setDialog(value);
+    else if (value === "rename") {
+      const view = editor.current;
+      setRenaming(
+        view && editorVisible
+          ? symbolAt(active, view.state.doc.toString(), view.state.selection.main.head)
+          : null,
+      );
+      setDialog(value);
+    } else setDialog(value);
   };
 
   // The notification with "Rückgängig" outlives this render.
@@ -1788,7 +1841,7 @@ export default function Workspace() {
       await streamChat({
         ...request,
         mode,
-        image: null,
+        images: [],
         signal: new AbortController().signal,
         onWait: tellWait,
         onToken: (text) => {
@@ -1981,7 +2034,10 @@ export default function Workspace() {
       onCite={citeSource}
       onPatch={patchFile}
       onFile={onFile}
-      imageUrl={(name) => imageUrl(name, shown[name])}
+      imageUrl={(name) =>
+        isPrintOnlyFigure(name) ? figure(name, shown[name])?.url : imageUrl(name, shown[name])
+      }
+      figures={figures}
       onInsertImage={(name) => insertImage(name)}
       onInsertFiles={(list) => void insertFiles(list)}
     />
@@ -2022,7 +2078,7 @@ export default function Workspace() {
       mode={mode}
       onMode={setMode}
       busy={busy}
-      onSend={(text, image) => void send(text, image, [], true).then(checkAnswer)}
+      onSend={(text, images) => void send(text, images, [], true).then(checkAnswer)}
       onBrief={briefOf}
       pdfCheck={prefs.pdfCheck}
       onPdfCheck={(on) => setPrefs({ ...prefs, pdfCheck: on })}
@@ -2412,6 +2468,11 @@ export default function Workspace() {
         setSearchRequest((count) => count + 1);
       },
     },
+    {
+      group: t("Bearbeiten"),
+      label: t("Label oder Quelle umbenennen"),
+      run: () => tool("rename"),
+    },
     { group: t("Bearbeiten"), label: t("Gehe zu Zeile"), keys: "⇧L", run: inEditor(gotoLine) },
     { group: t("Ansicht"), label: t("Editor und PDF"), run: () => chooseView("split") },
     { group: t("Ansicht"), label: t("Nur Editor"), run: () => chooseView("editor") },
@@ -2692,7 +2753,7 @@ export default function Workspace() {
       </>
       )}
       <StudioDialogs
-        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" ? null : dialog}
+        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" || dialog === "rename" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
         document={compiled}
@@ -2728,7 +2789,7 @@ export default function Workspace() {
           } else
             void send(
               t("Konvertiere die Präambel von {0} für {1}. Gib eine überprüfbare diff-json-Änderung zurück. Erhalte den Inhalt und alle Zitationen.", findMainFile(files), format),
-              null,
+              [],
             ).then(checkAnswer);
         }}
         onLiterature={openLiterature}
@@ -2771,7 +2832,7 @@ export default function Workspace() {
           setDialog(null);
           void send(
             t("Prüfe diese möglichen Layout-Probleme und schlage konkrete Reparaturen vor:\n{0}", issues.join("\n")),
-            null,
+            [],
           ).then(checkAnswer);
         }}
       />
@@ -2786,6 +2847,22 @@ export default function Workspace() {
         commands={commands}
         files={Object.keys(shown).sort(byFileName)}
         onFile={(name) => (isImageFile(name) ? insertImage(name) : onFile(name))}
+      />
+      <RenameDialog
+        open={dialog === "rename"}
+        onClose={() => setDialog(null)}
+        files={shown}
+        start={renaming}
+        onRename={(symbol, to) => {
+          const { files: next, count } = renameSymbol(working(), symbol, to);
+          setDialog(null);
+          applyChecked(
+            next,
+            count === 1
+              ? t("„{0}“ heißt jetzt „{1}“, an einer Stelle geändert", symbol.name, to)
+              : t("„{0}“ heißt jetzt „{1}“, an {2} Stellen geändert", symbol.name, to, count),
+          );
+        }}
       />
       <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />
       <PdfConsentDialog

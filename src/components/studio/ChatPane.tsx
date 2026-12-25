@@ -30,10 +30,11 @@ import {
   applyDiff,
   isApplied,
   parseAssistant,
+  imagesOf,
   type Message,
   type ProposedDiff,
 } from "@/services/gemini";
-import { readChatImage, type ChatImage } from "@/services/chat-image";
+import { MAX_CHAT_IMAGES, readChatImage, type ChatImage } from "@/services/chat-image";
 import { isImageDataUrl } from "@/services/assets";
 import { ChangeReview, CiteChecks } from "./ChangeReview";
 import { bibFile, projectBib, type CiteCheck } from "@/services/cite-guard";
@@ -156,7 +157,7 @@ export function ChatPane(p: {
   mode: string;
   onMode: (mode: string) => void;
   busy: boolean;
-  onSend: (text: string, image: ChatImage | null) => void;
+  onSend: (text: string, images: ChatImage[]) => void;
   /** What the app adds to a message so that the AI understands it fully. */
   onBrief: (text: string, withImage: boolean) => Brief;
   onStop: () => void;
@@ -191,11 +192,11 @@ export function ChatPane(p: {
 }) {
   const [input, setInput] = useState("");
   const [showParts, setShowParts] = useState(false);
-  const [image, setImage] = useState<ChatImage | null>(null);
+  const [images, setImages] = useState<ChatImage[]>([]);
   const [showBrief, setShowBrief] = useState(false);
   // Follows the typing without holding it up.
   const typed = useDeferredValue(input);
-  const brief = typed.trim().length > 2 ? p.onBrief(typed, image !== null) : null;
+  const brief = typed.trim().length > 2 ? p.onBrief(typed, images.length > 0) : null;
   const bib = projectBib(p.files);
   const autoFiles = new Set(p.auto?.parts.map((part) => part.file));
   const [uploadError, setUploadError] = useState("");
@@ -213,9 +214,34 @@ export function ChatPane(p: {
       p.onSettings();
       return;
     }
-    p.onSend(text, image);
+    p.onSend(text, images);
     setInput("");
-    setImage(null);
+    setImages([]);
+    setUploadError("");
+  };
+  const attach = async (list: File[]) => {
+    const read = await Promise.allSettled(list.map(readChatImage));
+    const added = read.flatMap((item) => (item.status === "fulfilled" ? [item.value] : []));
+    const refused = read.find((item) => item.status === "rejected")?.reason as unknown;
+    const all = [
+      ...images,
+      // Chosen twice, a picture still goes out once.
+      ...added.filter(
+        (item, index) =>
+          !images.some((other) => other.file === item.file) &&
+          added.findIndex((other) => other.file === item.file) === index,
+      ),
+    ];
+    setImages(all.slice(0, MAX_CHAT_IMAGES));
+    setUploadError(
+      refused
+        ? refused instanceof Error
+          ? refused.message
+          : t("Das Bild konnte nicht gelesen werden.")
+        : all.length > MAX_CHAT_IMAGES
+          ? t("Pro Nachricht gehen höchstens {0} Bilder mit.", MAX_CHAT_IMAGES)
+          : "",
+    );
   };
   return (
     <section className="chat-pane" aria-label={t("KI-Assistent")}>
@@ -283,16 +309,16 @@ export function ChatPane(p: {
                     t("Du")
                   )}
                 </div>
-                {m.image && (
-                  <div className="message-image">
-                    {isImageDataUrl(p.files[m.image]) ? (
-                      <img src={p.files[m.image]} alt={m.image} />
+                {imagesOf(m).map((name) => (
+                  <div className="message-image" key={name}>
+                    {isImageDataUrl(p.files[name]) ? (
+                      <img src={p.files[name]} alt={name} />
                     ) : (
                       <ImagePlus size={12} />
                     )}
-                    <span>{m.image}</span>
+                    <span>{name}</span>
                   </div>
-                )}
+                ))}
                 <div className="message-text">
                   {parsed.text ||
                     (p.busy && index === p.messages.length - 1
@@ -448,13 +474,20 @@ export function ChatPane(p: {
           </div>
         )}
         <div className="chat-composer">
-          {image && (
-            <div className="image-attachment">
-              <img src={image.file} alt="" />
-              <span>{image.name}</span>
-              <button aria-label={t("Bild entfernen")} onClick={() => setImage(null)}>
-                <X size={12} />
-              </button>
+          {images.length > 0 && (
+            <div className="image-attachments">
+              {images.map((image) => (
+                <div className="image-attachment" key={image.file}>
+                  <img src={image.file} alt="" />
+                  <span>{image.name}</span>
+                  <button
+                    aria-label={t("Bild {0} entfernen", image.name)}
+                    onClick={() => setImages(images.filter((other) => other !== image))}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
           <textarea
@@ -507,8 +540,9 @@ export function ChatPane(p: {
             <span className="status-spacer" />
             <button
               className="icon-button"
-              aria-label={t("Bild für KI auswählen")}
-              title={t("Bild anhängen: ins Dokument einfügen, in LaTeX umwandeln oder dazu fragen")}
+              aria-label={t("Bilder für KI auswählen")}
+              title={t("Bis zu {0} Bilder anhängen: ins Dokument einfügen, in LaTeX umwandeln oder dazu fragen", MAX_CHAT_IMAGES)}
+              disabled={images.length >= MAX_CHAT_IMAGES}
               onClick={() => imageInput.current?.click()}
             >
               <ImagePlus size={16} />
@@ -538,22 +572,13 @@ export function ChatPane(p: {
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
+          multiple
           className="hidden"
           ref={imageInput}
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const list = Array.from(e.target.files ?? []);
             e.target.value = "";
-            if (!file) return;
-            readChatImage(file)
-              .then((next) => {
-                setImage(next);
-                setUploadError("");
-              })
-              .catch((error) =>
-                setUploadError(
-                  error instanceof Error ? error.message : t("Das Bild konnte nicht gelesen werden."),
-                ),
-              );
+            if (list.length) void attach(list);
           }}
         />
       </div>

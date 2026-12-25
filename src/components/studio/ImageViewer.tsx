@@ -120,7 +120,7 @@ function Figure({ name, data }: { name: string; data: string }) {
       ) : (
         <p className="image-viewer-note">
           {readable && !failed
-            ? t("Der Browser kann EPS nicht anzeigen. Im echten PDF erscheint die Abbildung.")
+            ? t("EPS lässt sich hier nicht anzeigen, und der LaTeX-Dienst wandelt es auch nicht um. Speichere die Abbildung in deinem Zeichenprogramm als PDF und lade sie so hoch.")
             : t("Das Bild konnte nicht gelesen werden.")}
         </p>
       )}

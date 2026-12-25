@@ -21,7 +21,7 @@ const ask = (seen: string[] = []) =>
       content: `m${i}`,
     })),
     files: {},
-    image: null,
+    images: [],
     signal: new AbortController().signal,
     onToken: (text) => seen.push(text),
   });
