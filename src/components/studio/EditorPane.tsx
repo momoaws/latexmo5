@@ -46,6 +46,7 @@ import {
   History,
   MessageSquarePlus,
   ScanLine,
+  ScanSearch,
   TextCursorInput,
   TriangleAlert,
 } from "lucide-react";
@@ -689,6 +690,8 @@ export function EditorPane(p: EditorProps) {
                 <ShieldCheck />{t("Zitations-Firewall")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("check")}>
                 <FileSearch />{t("Dokument prüfen")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("claims")}>
+                <ScanSearch />{t("Belege prüfen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("compare")}>
                 <GitCompare />{t("Stände vergleichen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("conference")}>

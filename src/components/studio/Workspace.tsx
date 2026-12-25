@@ -166,6 +166,7 @@ import { preparePreamble } from "@/services/inline-actions";
 import { SketchDialog } from "./SketchDialog";
 import { CompareDialog } from "./CompareDialog";
 import { DocumentCheck } from "./DocumentCheck";
+import { ClaimCheck } from "./ClaimCheck";
 import { RelatedDialog } from "./RelatedDialog";
 import { SourcePdfs, SourceViewer } from "./SourcePdfs";
 import type { BibImport } from "./LibraryPanel";
@@ -1828,6 +1829,7 @@ export default function Workspace() {
   // Two states side by side, the document check, works around a source and an opened paper.
   const [compare, setCompare] = useState<{ version: string | null } | null>(null);
   const [checks, setChecks] = useState(false);
+  const [claimCheck, setClaimCheck] = useState(false);
   const [related, setRelated] = useState<BibEntry | null>(null);
   const [paper, setPaper] = useState<{ name: string; page: number } | null>(null);
   const knownEntries = useMemo(
@@ -1839,6 +1841,7 @@ export default function Workspace() {
     if (value === "import") importInput.current?.click();
     else if (value === "compare") setCompare({ version: null });
     else if (value === "check") setChecks(true);
+    else if (value === "claims") setClaimCheck(true);
     else if (value === "comments" || value === "versions") setCollabView(value);
     else if (value === "rename") {
       const view = editor.current;
@@ -2483,6 +2486,7 @@ export default function Workspace() {
           }}
           onLink={(name, key) => updateFiles(linkSource(working(), name, key))}
           onAddSource={citeSource}
+          onCheckClaims={() => tool("claims")}
           forAi={prefs.sourcePdfs}
           onForAi={(on) => setPrefs({ ...prefs, sourcePdfs: on })}
         />
@@ -2573,6 +2577,7 @@ export default function Workspace() {
       : []),
     { group: t("Projekt"), label: t("Wörter zählen"), run: () => setDialog("words") },
     { group: t("Projekt"), label: t("Dokument prüfen"), run: () => tool("check") },
+    { group: t("Projekt"), label: t("Belege prüfen"), run: () => tool("claims") },
     { group: t("Projekt"), label: t("Stände vergleichen"), run: () => tool("compare") },
     { group: t("Projekt"), label: t("Browser-Vorschau drucken"), run: () => window.print() },
     { group: t("Bearbeiten"), label: t("Suchen und ersetzen"), keys: "F", run: inEditor(openSearchPanel) },
@@ -3145,6 +3150,25 @@ export default function Workspace() {
         }}
         onJump={(file, line) => jumpTo({ file, line })}
         onApply={apply}
+      />
+      <ClaimCheck
+        key={`claims-${opened.current}`}
+        open={claimCheck && !home}
+        onOpen={setClaimCheck}
+        files={settledFiles}
+        english={isEnglish(settledFiles[findMainFile(settledFiles)] ?? "")}
+        company={ownAi ? companyOf(provider) : null}
+        budget={contextBudget(provider)}
+        readOnly={locked}
+        onAsk={(request) => askOnce({ ...request, provider, apiKey, model, onWait: tellWait })}
+        onSettings={() => {
+          setClaimCheck(false);
+          setDialog("settings");
+        }}
+        onJump={(file, line) => jumpTo({ file, line })}
+        onApply={apply}
+        onUpload={(list, folder) => void loadFiles(list, folder)}
+        onOpenPaper={(name, page) => setPaper({ name, page })}
       />
       {related && !home && (
         <RelatedDialog
