@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex } from "codemirror-lang-latex";
 import { useTheme } from "@/lib/theme";
+import { useSettled } from "@/hooks/use-settled";
 import { autocompletion, completionKeymap, startCompletion } from "@codemirror/autocomplete";
 import { deleteLine } from "@codemirror/commands";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
@@ -554,8 +555,9 @@ export function EditorPane(p: EditorProps) {
       ),
     [p.files],
   );
-  // What a reader sees, not commands and formulas; counted when there is time for it.
-  const settled = useDeferredValue(p.content);
+  // What a reader sees, not commands and formulas. Counting a long text takes longer than a key
+  // may, so it waits for a pause.
+  const settled = useSettled(p.content, 600, p.file);
   const words = useMemo(
     () => {
       if (!p.file.endsWith(".tex")) return null;
