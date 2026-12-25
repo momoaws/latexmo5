@@ -107,7 +107,7 @@ describe("checking LaTeX while it is written", () => {
       .repeat(600);
     const start = performance.now();
     lint(body);
-    expect(performance.now() - start).toBeLessThan(1500);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("translates every remark of the language package", async () => {

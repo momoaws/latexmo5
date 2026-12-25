@@ -72,8 +72,9 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
 
   // Quotation marks -----------------------------------------------------------------------------
   const spoken = documentLanguage(main || source, source);
+  const csquotes = /\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\bcsquotes\b/.test(all);
   const quoted = (words: string) =>
-    /\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\bcsquotes\b/.test(all)
+    csquotes
       ? `\\enquote{${words}}`
       : spoken === "de"
         ? `„${words}“`
