@@ -59,6 +59,7 @@ export function StudioDialogs(p: {
   onSignIn: () => void;
   onConfig: (config: AiConfig) => void;
   onNewFile: (name: string) => void;
+  onHandin: () => void;
   onExport: (format: ExportFormat) => Promise<void>;
   onConference: (format: string) => void;
   onLiterature: (q: string) => void;
@@ -340,7 +341,7 @@ export function StudioDialogs(p: {
         )}
         {(p.dialog === "share" || p.dialog === "export") && (
           <>
-            <ExportPanel files={p.files} onExport={p.onExport} />
+            <ExportPanel files={p.files} onExport={p.onExport} onHandin={p.onHandin} />
             <div className="privacy-note">
               <Info size={16} />
               <div>
