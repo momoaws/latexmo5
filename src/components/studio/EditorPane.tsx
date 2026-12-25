@@ -44,6 +44,8 @@ import {
   History,
   MessageSquarePlus,
   ScanLine,
+  TextCursorInput,
+  TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
@@ -52,6 +54,7 @@ import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
 import type { LiteratureResult } from "@/services/citations";
+import { lintSource, toggleRemarks } from "./lint-source";
 import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
 import { spellCheck } from "./spell-marks";
 import { SpellMenu, useSpellCheck } from "./SpellMenu";
@@ -65,7 +68,7 @@ import { FigureMenu } from "./FigureMenu";
 import { refreshVisual, startOfText, visualEditor } from "./visual-editor";
 import { definitionsOf } from "@/services/visual-parse";
 import { FIGURE_EXTENSIONS, TEX_EXTENSIONS, folderOf, graphicsFolders, resolveFile } from "@/services/tex-refs";
-import { imageSignature, isImageFile, isPrintOnlyFigure } from "@/services/assets";
+import { imageSignature, isImageFile } from "@/services/assets";
 import { findMainFile } from "@/services/migrate";
 import { mathPreview } from "./math-preview";
 import { colorSample, completionSource, type CiteOption } from "./latex-complete";
@@ -92,6 +95,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
 } from "@/components/ui/dropdown-menu";
 
 export type { CiteOption };
@@ -145,6 +149,8 @@ export type EditorProps = {
   onFile: (name: string) => void;
   /** Address of a picture of the project, for showing it in the visual editor. */
   imageUrl: (name: string) => string | undefined;
+  /** Goes up when the picture of another PDF figure is ready. */
+  figures: number;
   onInsertImage: (name: string) => void;
   /** Files from the computer that go into the project and, at the cursor, into the text. */
   onInsertFiles: (files: File[]) => void;
@@ -240,6 +246,8 @@ export function EditorPane(p: EditorProps) {
   const language = useLanguage();
   const [created, setCreated] = useState<View | null>(null);
   const [shortcut, setShortcut] = useState(0);
+  /** How many remarks the check while typing has on this file. */
+  const [remarks, setRemarks] = useState(0);
 
   const visual = settings.visual && /\.(tex|ltx)$/i.test(p.file);
   const dark = theme !== "light";
@@ -287,10 +295,14 @@ export function EditorPane(p: EditorProps) {
     return [
       latex({
         enableAutocomplete: false,
-        enableLinting: settings.check && !visual,
+        // The studio's own check below knows the whole project and speaks the visitor's language.
+        enableLinting: false,
         autoCloseBrackets: settings.brackets,
         fileName: p.file,
       }),
+      settings.check && !visual && /\.(tex|ltx)$/i.test(p.file)
+        ? lintSource(() => latest.current, setRemarks)
+        : [],
       settings.wrap || visual ? EditorView.lineWrapping : [],
       EditorView.domEventHandlers({
         paste(event, view) {
@@ -339,7 +351,7 @@ export function EditorPane(p: EditorProps) {
               const { files, file, imageUrl } = latest.current;
               const folders = graphicsFolders(definitionsRef.current);
               const name = resolveFile(files, path, FIGURE_EXTENSIONS, ["", ...folders, folderOf(file)]);
-              return name && !isPrintOnlyFigure(name) ? imageUrl(name) : undefined;
+              return name ? imageUrl(name) : undefined;
             },
             cite: (key) =>
               latest.current.citeOptions.find((option) => option.key === key)?.detail ?? "",
@@ -384,6 +396,14 @@ export function EditorPane(p: EditorProps) {
       Prec.high(
         keymap.of([
           { key: "Mod-/", run: toggleComment },
+          {
+            key: "F2",
+            preventDefault: true,
+            run: () => {
+              latest.current.onTool("rename");
+              return true;
+            },
+          },
           {
             key: "Mod-Enter",
             preventDefault: true,
@@ -495,6 +515,7 @@ export function EditorPane(p: EditorProps) {
       ? [
           definitions,
           imageSignature(p.files),
+          p.figures,
           p.citeOptions.map((option) => `${option.key} ${option.detail}`).join("\n"),
         ].join("\n")
       : "",
@@ -658,6 +679,8 @@ export function EditorPane(p: EditorProps) {
                 <Upload />{t("Overleaf / Prism ZIP importieren")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("sketch")}>
                 <ScanLine />{t("Bild in LaTeX umwandeln")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("rename")}>
+                <TextCursorInput />{t("Label oder Quelle umbenennen")}<DropdownMenuShortcut>F2</DropdownMenuShortcut></DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("firewall")}>
                 <ShieldCheck />{t("Zitations-Firewall")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("conference")}>
@@ -903,6 +926,18 @@ export function EditorPane(p: EditorProps) {
         <span>LaTeX</span>
         <span>UTF-8</span>
         <span className="status-spacer" />
+        {remarks > 0 && settings.check && !visual && (
+          <button
+            className="spell-button"
+            data-found
+            title={t("Hinweise zum LaTeX-Code zeigen oder schließen")}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={run(toggleRemarks)}
+          >
+            <TriangleAlert size={11} />
+            {remarks === 1 ? t("1 Hinweis") : t("{0} Hinweise", remarks)}
+          </button>
+        )}
         {spell.active && <SpellMenu spell={spell} view={created} />}
         <span>{t("{0} Zeilen", p.content.split("\n").length)}</span>
         {words !== null && (

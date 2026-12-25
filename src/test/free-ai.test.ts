@@ -125,7 +125,7 @@ describe("free AI in the studio", () => {
       mode: "Co-Autor",
       messages: [{ role: "user", content: "Hi" }],
       files: {},
-      image: null,
+      images: [],
       signal: new AbortController().signal,
       onToken: (now) => (text = now),
       ...extra,
@@ -145,7 +145,7 @@ describe("free AI in the studio", () => {
     vi.stubGlobal("fetch", call);
     await expect(ask()).rejects.toThrow("für heute sind aufgebraucht");
     call.mockClear();
-    await expect(ask({ image: { mimeType: "image/png", data: "" } })).rejects.toThrow(
+    await expect(ask({ images: [{ mimeType: "image/png", data: "" }] })).rejects.toThrow(
       "liest keine Bilder",
     );
     expect(call).not.toHaveBeenCalled();

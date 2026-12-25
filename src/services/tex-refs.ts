@@ -7,7 +7,13 @@ const LITERAL_ENV =
  * Calls `text` for ordinary source and `comment` for each comment, in order. Verbatim blocks,
  * \verb, and addresses in \url and \href count as ordinary source, because % is a character there.
  */
-function scan(source: string, text: (part: string) => void, comment: (part: string) => void): void {
+function scan(
+  source: string,
+  text: (part: string) => void,
+  comment: (part: string) => void,
+  /** Verbatim blocks and \verb, where they are told apart from ordinary source. */
+  literal: (part: string) => void = text,
+): void {
   let from = 0;
   let i = 0;
   while (i < source.length) {
@@ -25,10 +31,14 @@ function scan(source: string, text: (part: string) => void, comment: (part: stri
       continue;
     }
     const rest = source.slice(i, i + 40);
-    const literal = LITERAL_ENV.exec(rest);
-    if (literal) {
-      const close = source.indexOf(`\\end{${literal[1]}}`, i);
-      i = close < 0 ? source.length : close + (literal[1] ?? "").length + 6;
+    const environment = LITERAL_ENV.exec(rest);
+    if (environment) {
+      const close = source.indexOf(`\\end{${environment[1]}}`, i);
+      text(source.slice(from, i));
+      from = i;
+      i = close < 0 ? source.length : close + (environment[1] ?? "").length + 6;
+      literal(source.slice(from, i));
+      from = i;
       continue;
     }
     const verb = /^\\(?:verb|lstinline)\*?([^a-zA-Z0-9\s*{[])/.exec(rest);
@@ -36,7 +46,11 @@ function scan(source: string, text: (part: string) => void, comment: (part: stri
       const start = i + verb[0].length;
       const close = source.indexOf(verb[1] ?? "|", start);
       const line = source.indexOf("\n", start);
+      text(source.slice(from, i));
+      from = i;
       i = close < 0 || (line >= 0 && close > line) ? start : close + 1;
+      literal(source.slice(from, i));
+      from = i;
       continue;
     }
     const url = /^\\(?:url|href|path|nolinkurl)\s*\{/.exec(rest);
@@ -93,6 +107,27 @@ function blankComments(source: string): string {
     source,
     (part) => (out += part),
     (part) => (out += " ".repeat(part.length)),
+  );
+  return out;
+}
+
+/**
+ * The source with comments and everything LaTeX prints as it stands blanked out, so that commands
+ * found in it are real ones and their positions fit the source. The options of a listing stay,
+ * because they hold its label.
+ */
+export function onlyCommands(source: string): string {
+  let out = "";
+  const blank = (part: string) => part.replace(/[^\n]/g, " ");
+  scan(
+    source,
+    (part) => (out += part),
+    (part) => (out += blank(part)),
+    (part) => {
+      const head = /^\\begin\{[^}]*\}(?:\[(?:[^[\]{}]|\{[^{}]*\})*\])?/.exec(part)?.[0] ?? "";
+      const tail = head ? (/\\end\{[^}]*\}$/.exec(part)?.[0] ?? "") : "";
+      out += head + blank(part.slice(head.length, part.length - tail.length)) + tail;
+    },
   );
   return out;
 }

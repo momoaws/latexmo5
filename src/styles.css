@@ -1096,8 +1096,14 @@ button:not([class]) {
   border-radius: 5px;
   text-align: left;
 }
+.image-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
 .image-attachment {
   display: flex;
+  min-width: 0;
   gap: 5px;
   align-items: center;
   font-size: 9px;
@@ -6079,4 +6085,80 @@ div.cm-ve-table:not(.cm-line) {
 }
 .tag-form .field {
   flex: 1;
+}
+
+/* Renaming a label or source in the whole project. */
+.rename-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  font-size: 12px;
+}
+.rename-places {
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.rename-places li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+}
+.rename-places li + li {
+  border-top: 1px solid var(--border);
+}
+.rename-places span {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.rename-places code {
+  overflow: hidden;
+  font-family: var(--font-code);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Remarks of the check while typing. */
+.cm-editor .cm-panel.cm-panel-lint {
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+}
+.cm-editor .cm-panel.cm-panel-lint ul {
+  max-height: 150px;
+}
+.cm-editor .cm-panel.cm-panel-lint ul [aria-selected],
+.cm-editor .cm-panel.cm-panel-lint ul:focus [aria-selected] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.cm-editor .cm-panel.cm-panel-lint button[name="close"] {
+  padding: 4px 8px;
+  color: var(--muted-foreground);
+}
+.cm-editor .cm-diagnostic {
+  padding: 6px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cm-editor .cm-diagnosticAction {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.cm-editor .cm-tooltip.cm-tooltip-lint,
+.cm-editor .cm-tooltip:has(> .cm-tooltip-lint) {
+  max-width: 420px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
 }

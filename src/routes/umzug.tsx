@@ -304,7 +304,7 @@ function MovePage() {
             <ul>
               <li>
                 {t(
-                  "Abbildungen als PDF oder EPS erscheinen im heruntergeladenen PDF, nicht in der Vorschau",
+                  "Abbildungen als EPS zeigt die App nicht an, speichere sie am besten vorher als PDF",
                 )}
               </li>
               <li>

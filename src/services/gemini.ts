@@ -17,7 +17,9 @@ export type ProposedDiff = {
 export type Message = {
   role: "user" | "assistant";
   content: string;
-  /** Name in the project of the image sent along. */
+  /** Names in the project of the images sent along. */
+  images?: string[];
+  /** The one image of a message from before several were possible; read it through `imagesOf`. */
   image?: string;
   /** What the edits of this answer change in the files, place by place. */
   changes?: Hunk[];
@@ -28,6 +30,9 @@ export type Message = {
   /** The steps of a check with real LaTeX, when this message reports one. */
   pdfCheck?: { outcome: CheckOutcome; steps: CheckStep[] };
 };
+
+export const imagesOf = (message: Message): string[] =>
+  message.images ?? (message.image ? [message.image] : []);
 
 /** A refused request; the status tells whether a shorter one could still work. */
 export class AiError extends Error {
@@ -506,7 +511,7 @@ export async function streamGemini(options: {
   mode: string;
   messages: Message[];
   files: Record<string, string>;
-  image: ImageInput | null;
+  images: ImageInput[];
   signal: AbortSignal;
   onToken: (text: string) => void;
   context?: string;
@@ -520,8 +525,8 @@ export async function streamGemini(options: {
     role: m.role === "assistant" ? "model" : "user",
     parts: [
       { text: m.content },
-      ...(options.image && index === recentMessages.length - 1
-        ? [{ inlineData: options.image }]
+      ...(index === recentMessages.length - 1
+        ? options.images.map((image) => ({ inlineData: image }))
         : []),
     ],
   }));
@@ -557,7 +562,7 @@ export async function streamGemini(options: {
   }
   if (response.ok) rememberThinking(model, used);
 
-  if (!response.ok || !response.body) throw await refused("Gemini", response, Boolean(options.image));
+  if (!response.ok || !response.body) throw await refused("Gemini", response, options.images.length > 0);
 
   let full = "";
 

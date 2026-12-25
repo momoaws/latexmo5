@@ -46,7 +46,11 @@ export type CompiledDocument = {
 export type CompileOptions = {
   /** Maps an image file name to the URL the preview should load (defaults to its data URL). */
   assetUrl?: (name: string) => string | undefined;
+  /** A picture of one page of a PDF figure; undefined while there is none. */
+  figure?: (name: string, page: number) => FigurePicture | undefined;
 };
+/** `width` is the size LaTeX prints it in without further options, in pixels of the preview. */
+export type FigurePicture = { url: string; width: number };
 
 /** Whether LaTeX would name figures, contents and so on in English: its default without babel. */
 export const isEnglish = (source: string): boolean =>
@@ -146,6 +150,7 @@ type Context = {
   english: boolean;
   files: Record<string, string>;
   assetUrl: (name: string) => string | undefined;
+  picture: NonNullable<CompileOptions["figure"]>;
   figureFolders: string[];
   origin: (offset: number) => Origin;
   diagnostics: Diagnostic[];
@@ -689,7 +694,11 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
     });
     return `<span class="paper-missing-image">${t("Bild fehlt: {0}", escapeHtml(wanted))}</span>`;
   }
-  if (isPrintOnlyFigure(match))
+  const page = Number(/(?:^|,)\s*page\s*=\s*(\d+)/.exec(options)?.[1] ?? 1);
+  const picture = isPrintOnlyFigure(match) ? ctx.picture(match, page) : undefined;
+  if (/\.eps$/i.test(match))
+    return `<span class="paper-missing-image paper-print-only" data-name="${escapeHtml(match)}">${t("Abbildung {0} – EPS lässt sich hier nicht anzeigen, bitte als PDF speichern", escapeHtml(match))}</span>`;
+  if (isPrintOnlyFigure(match) && !picture)
     return `<span class="paper-missing-image paper-print-only" data-name="${escapeHtml(match)}">${t("Abbildung {0} – erscheint im heruntergeladenen PDF", escapeHtml(match))}</span>`;
   let width = "";
   const relative = /width\s*=\s*([\d.]*)\s*\\(?:textwidth|linewidth|columnwidth)/.exec(options);
@@ -697,8 +706,9 @@ function renderImage(ctx: Context, options: string, name: string, offset: number
   const scale = /scale\s*=\s*([\d.]+)/.exec(options);
   if (relative) width = `${Math.min(100, Math.round(Number(relative[1] || 1) * 100))}%`;
   else if (absolute) width = `${absolute[1]}${absolute[2]}`;
-  else if (scale) width = `${Math.min(100, Math.round(Number(scale[1]) * 100))}%`;
-  const src = ctx.assetUrl(match) ?? data;
+  else if (scale && !picture) width = `${Math.min(100, Math.round(Number(scale[1]) * 100))}%`;
+  if (picture && !width) width = `${Math.round(picture.width * (scale ? Number(scale[1]) : 1))}px`;
+  const src = picture?.url ?? ctx.assetUrl(match) ?? data;
   return `<img class="paper-image" src="${escapeHtml(src)}" alt="${escapeHtml(wanted)}"${width ? ` style="width:${width}"` : ""}/>`;
 }
 
@@ -1621,6 +1631,7 @@ export function compileProject(
     english: isEnglish(source),
     files,
     assetUrl: options.assetUrl ?? (() => undefined),
+    picture: options.figure ?? (() => undefined),
     figureFolders: graphicsFolders(source).flatMap((folder) => [folder, `${folderOf(main)}${folder}`]),
     origin,
     diagnostics: [...flat.diagnostics, ...environmentDiagnostics(flat.lines, flat.origins)],

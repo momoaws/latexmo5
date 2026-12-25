@@ -130,7 +130,7 @@ describe("AI providers", () => {
         content: `m${i}`,
       })),
       files: {},
-      image: null,
+      images: [],
       signal: new AbortController().signal,
       onToken: (text) => seen.push(text),
     });
@@ -151,7 +151,7 @@ describe("AI providers", () => {
     mode: "",
     messages: [{ role: "user" as const, content: "x" }],
     files: {},
-    image: null,
+    images: [],
     signal: new AbortController().signal,
     onToken: () => undefined,
   };
@@ -195,7 +195,7 @@ describe("AI providers", () => {
         ? new Response("messages[1].content must be a string", { status: 400 })
         : new Response(answer);
     };
-    await streamChat({ ...request, image: { mimeType: "image/png", data: "" } });
+    await streamChat({ ...request, images: [{ mimeType: "image/png", data: "" }] });
     expect(models).toEqual([request.model, PROVIDERS.groq.vision]);
     await expect(streamChat(request)).rejects.toThrow("400");
   });
