@@ -11,6 +11,7 @@ import {
   writeLocalProject,
   type LocalProjectMeta,
 } from "@/services/local-projects";
+import { placeProject } from "@/services/project-shelf";
 import { blankProject, isBlankStart, isStarter } from "@/services/starter";
 import { loadCloudLink } from "@/services/workspace-storage";
 
@@ -160,6 +161,15 @@ export function useLocalProjects(options: {
         toast.success(t("„{0}“ angelegt", title));
         return true;
       }, t("Projekt konnte nicht angelegt werden.")),
+    /** Keeps a copy among the templates of the list. */
+    saveTemplate: (project: ProjectData) =>
+      run(async () => {
+        const id = crypto.randomUUID();
+        await writeLocalProject(id, project);
+        placeProject(id, "template");
+        await refresh();
+        return true;
+      }, t("Vorlage konnte nicht gespeichert werden.")),
     /**
      * Shows another project after the open one was deleted, without keeping the deleted one: the
      * newest stored project, or an empty one. The stored copy of the open project goes as well.

@@ -6,6 +6,7 @@ import type { Template } from "./templates";
  */
 
 const CHECKED = "23.12.2026";
+const CHECKED_LATER = "25.12.2026";
 
 const BIB = String.raw`@book{eco2020,
   title = {Wie man eine wissenschaftliche Abschlußarbeit schreibt},
@@ -21,6 +22,10 @@ type Parts = {
   /** Lines for the top of main.tex on where the layout comes from. */
   origin: string[];
   classOptions?: string;
+  /** Day the source was read; the first five were read on CHECKED. */
+  checked?: string;
+  /** Options of natbib; without them sources are numbered. */
+  citation?: string;
   /** Everything between \begin{document} and the table of contents. */
   front: string;
   /** Pages after the bibliography. */
@@ -58,7 +63,7 @@ Beantworte die Forschungsfrage und zeige, welche Fragen offen bleiben.
 
 const files = (parts: Parts): Record<string, string> => ({
   "main.tex": String.raw`${parts.origin.map((line) => `% ${line}`).join("\n")}
-% Inoffizielle Vorlage, geprüft am ${CHECKED}. Es gelten Prüfungsordnung und Absprachen mit der Betreuung.
+% Inoffizielle Vorlage, geprüft am ${parts.checked ?? CHECKED}. Es gelten Prüfungsordnung und Absprachen mit der Betreuung.
 \documentclass[${parts.classOptions ?? "11pt,a4paper,oneside"},parskip=half,bibliography=totoc]{scrreprt}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
@@ -68,7 +73,7 @@ const files = (parts: Parts): Record<string, string> => ({
 \usepackage{amsmath,graphicx,booktabs}
 \usepackage{setspace}
 \usepackage[left=3cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
-\usepackage[numbers]{natbib}
+\usepackage[${parts.citation ?? "numbers"}]{natbib}
 \usepackage[hidelinks]{hyperref}
 \onehalfspacing
 
@@ -353,6 +358,254 @@ Ergänzendes Material.
 `,
 });
 
+const DECLARATION = String.raw`Ich versichere, dass ich diese Arbeit selbstständig verfasst und nur die angegebenen Quellen und
+Hilfsmittel benutzt habe. Wörtlich oder sinngemäß übernommene Stellen sind gekennzeichnet, auch
+solche, die mit KI-Werkzeugen entstanden sind. Die Arbeit lag in gleicher oder ähnlicher Form noch
+keiner anderen Prüfungsbehörde vor.`;
+
+const stuttgart = files({
+  checked: CHECKED_LATER,
+  origin: [
+    "Universität Stuttgart, Fachbereich Informatik.",
+    "Quelle: https://www.f05.uni-stuttgart.de/informatik/dokumente/Formulare/Formvorgaben-Abschlussarbeiten.pdf",
+    "Die Erklärung muss auf der letzten Seite stehen; bitte den Wortlaut aus der Quelle übernehmen.",
+    "Für die gedruckte Fassung schreibt der Fachbereich einheitliche Front- und Rückencover vor.",
+  ],
+  front: String.raw`\begin{titlepage}
+  \centering
+  {\large Name des Instituts\par}
+  {\large Name der Abteilung\par}
+  \vspace{0.5cm}
+  {\large Universität Stuttgart\par}
+  {\large Straße und Hausnummer des Instituts\par}
+  {\large 70569 Stuttgart\par}
+  \vspace{3cm}
+  {\Large Bachelorarbeit\par}
+  \vspace{1cm}
+  {\huge\bfseries Titel der Arbeit\par}
+  \vspace{1.5cm}
+  {\Large Vorname Nachname\par}
+  \vfill
+  \begin{tabular}{ll}
+    Studiengang: & Name des Studiengangs \\
+    Prüfer/in: & Prof. Dr. Vorname Nachname \\
+    Betreuer/in: & Vorname Nachname \\
+    Abgabe: & TT.MM.JJJJ \\
+  \end{tabular}
+\end{titlepage}
+
+${abstracts("Fasse Fragestellung, Vorgehen und Ergebnisse auf höchstens einer Seite zusammen.")}`,
+  back: String.raw`\appendix
+\chapter{Nutzung von KI-Tools}
+Trage ein, wo Ausgaben von KI-Werkzeugen übernommen wurden, oder vermerke, dass dies nirgends der
+Fall ist. Reine Recherche und Rechtschreibkorrektur müssen laut Fachbereich nicht genannt werden.
+
+\begin{tabular}{lll}
+  \toprule
+  KI-Tool & Art der Nutzung & Ort der Übernahme \\
+  \midrule
+  Name, Version & Wofür & Kapitel oder Seite \\
+  \bottomrule
+\end{tabular}
+
+\chapter*{Erklärung}
+${DECLARATION} Für alle Inhalte, auch für KI-generierte, trage ich die volle Verantwortung. Die
+Arbeit ist noch nicht veröffentlicht. Das elektronische Exemplar stimmt mit den anderen Exemplaren
+überein.
+${SIGNATURE}`,
+});
+
+const kit = files({
+  checked: CHECKED_LATER,
+  origin: [
+    "Karlsruher Institut für Technologie, KIT-Fakultät für Physik.",
+    "Quelle: https://www.physik.kit.edu/downloads/Studium-Allgemein/Musterdeckblatt-KIT-de.pdf",
+    "Die Erklärung nennt die Satzung des KIT mit dem Datum ihrer gültigen Fassung.",
+  ],
+  front: String.raw`\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\huge\bfseries Titel der Arbeit\par}
+  \vspace{2cm}
+  {\Large Bachelorarbeit von\par}
+  \vspace{0.5cm}
+  {\Large Vorname Nachname\par}
+  \vspace{1.5cm}
+  {\large an der KIT-Fakultät für Physik\par}
+  {\large Name des Instituts\par}
+  \vfill
+  \begin{tabular}{ll}
+    Erstgutachter/in: & Prof. Dr. Vorname Nachname \\
+    Zweitgutachter/in: & Prof. Dr. Vorname Nachname \\
+    Betreuer/in: & Vorname Nachname \\
+    Abgabedatum: & TT.MM.JJJJ \\
+  \end{tabular}
+\end{titlepage}
+
+\chapter*{Erklärung}
+Ich versichere wahrheitsgemäß, dass ich diese Arbeit selbstständig verfasst, alle benutzten
+Hilfsmittel vollständig angegeben und alles kenntlich gemacht habe, was aus Arbeiten anderer
+unverändert oder verändert übernommen wurde. Die Satzung des KIT zur Sicherung guter
+wissenschaftlicher Praxis in der Fassung vom TT.MM.JJJJ habe ich beachtet.
+${SIGNATURE}
+${abstracts("Fasse Fragestellung, Vorgehen und Ergebnisse auf höchstens einer Seite zusammen.")}`,
+  back: String.raw`\appendix
+\chapter{Anhang}
+Ergänzendes Material.
+`,
+});
+
+const koeln = files({
+  checked: CHECKED_LATER,
+  citation: "round",
+  origin: [
+    "Universität zu Köln, Wirtschafts- und Sozialwissenschaftliche Fakultät.",
+    "Titelblatt: https://www.bfit.uni-koeln.de/sites/fakultaet/dokumente/PA/formulare/Mustertitelblatt.pdf",
+    "Amtliches Formular der eidesstattlichen Versicherung, für die Abgabe bitte dieses verwenden:",
+    "https://wiso.uni-koeln.de/sites/fakultaet/dokumente/PA/formulare/eidesstattliche_erklaerung_02.pdf",
+  ],
+  front: String.raw`\begin{titlepage}
+  \centering
+  {\Large Vorname Nachname\par}
+  \vspace{3cm}
+  {\large Thema\par}
+  \vspace{0.5cm}
+  {\huge\bfseries Titel der Arbeit\par}
+  \vspace{3cm}
+  {\Large Bachelorarbeit\par}
+  \vspace{1cm}
+  {\large Themensteller/in: Prof. Dr. Vorname Nachname\par}
+  \vfill
+  Vorgelegt in der Bachelorprüfung\par
+  im Studiengang Name des Studiengangs\par
+  der Wirtschafts- und Sozialwissenschaftlichen Fakultät\par
+  der Universität zu Köln\par
+  \vspace{1cm}
+  Köln, Monat JJJJ\par
+\end{titlepage}
+`,
+  back: String.raw`\appendix
+\chapter{Anhang}
+Ergänzendes Material.
+
+\chapter*{Eidesstattliche Versicherung}
+${DECLARATION} Die elektronische Fassung entspricht vollständig der gedruckten. Mir ist bekannt,
+dass eine falsche Versicherung nach den §§ 156 und 161 StGB strafbar ist.
+${SIGNATURE}`,
+});
+
+const dresden = files({
+  checked: CHECKED_LATER,
+  origin: [
+    "Technische Universität Dresden, Fakultät Mathematik.",
+    "Quelle: https://tu-dresden.de/mn/math/ressourcen/dateien/studium/pruefungsamt/formularcenter/ba_math/ba-deckblatt-und-erklaerung.pdf",
+    "Das Deckblatt folgt der Reihenfolge des Musters für die Bachelorarbeit.",
+  ],
+  front: String.raw`\begin{titlepage}
+  \centering
+  {\large Technische Universität Dresden · Fakultät Mathematik\par}
+  \vspace{3.5cm}
+  {\huge\bfseries Titel der Arbeit\par}
+  \vspace{2cm}
+  {\Large Bachelorarbeit\par}
+  \vspace{0.5cm}
+  zur Erlangung des ersten Hochschulgrades\par
+  \vspace{0.5cm}
+  {\large Bachelor of Science (B.\,Sc.)\par}
+  \vfill
+  vorgelegt von\par
+  \vspace{0.3cm}
+  {\Large Vorname Nachname\par}
+  \vspace{0.3cm}
+  (geboren am TT.MM.JJJJ in Ort)\par
+  \vspace{1.5cm}
+  Tag der Einreichung: TT.MM.JJJJ\par
+  \vspace{0.5cm}
+  Prof. Dr. Vorname Nachname (Name des Instituts)\par
+\end{titlepage}
+`,
+  back: String.raw`\appendix
+\chapter{Anhang}
+Ergänzendes Material.
+
+\chapter*{Erklärung}
+Ich erkläre, dass ich die vorliegende Arbeit selbstständig verfasst, Zitate kenntlich gemacht und
+keine anderen als die angegebenen Hilfsmittel verwendet habe.
+${SIGNATURE}`,
+});
+
+const hamburg = files({
+  checked: CHECKED_LATER,
+  citation: "round",
+  origin: [
+    "Universität Hamburg, Fachbereiche Sprache, Literatur, Medien.",
+    "Quelle: https://www.slm.uni-hamburg.de/studium/studienbuero/formulare/vorlage-ba-titelblatt-u-eidesstattl-versicherung-slm-ii-2024.pdf",
+    "Der Titel muss genau so lauten wie im Zulassungsbescheid.",
+    "Logos und weitere Angaben sind auf dem Titelblatt nicht erlaubt.",
+    "Für die Versicherung bitte den Wortlaut aus der Quelle übernehmen.",
+  ],
+  front: String.raw`\begin{titlepage}
+  \centering
+  \vspace*{4cm}
+  {\huge\bfseries Titel der Bachelorarbeit\par}
+  \vspace{3cm}
+  {\Large Bachelorarbeit\par}
+  \vspace{0.5cm}
+  zur Erlangung des akademischen Grades B.\,A.\par
+  \vspace{0.5cm}
+  im Studiengang Name des Studiengangs\par
+  \vfill
+  {\Large Vorname Nachname\par}
+  \vspace{1cm}
+  Hamburg, JJJJ\par
+\end{titlepage}
+`,
+  back: String.raw`\chapter*{Eidesstattliche Versicherung}
+${DECLARATION} Wird die Arbeit gedruckt und digital eingereicht, stimmen beide Fassungen in Inhalt
+und Form überein.
+${SIGNATURE}`,
+});
+
+const freiburg = files({
+  checked: CHECKED_LATER,
+  origin: [
+    "Universität Freiburg, Mathematisches Institut.",
+    "Quelle: https://www.math.uni-freiburg.de/static/pdf/pruefungsamt/Muster-Titelblatt.pdf",
+    "Das Muster regelt nur das Titelblatt; die Erklärung bitte nach der Prüfungsordnung anpassen.",
+  ],
+  front: String.raw`\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\huge\bfseries Titel der Arbeit\par}
+  \vspace{2.5cm}
+  {\Large Bachelor-Arbeit im Fach Mathematik\par}
+  \vspace{0.8cm}
+  zur Erlangung des akademischen Grades\par
+  \vspace{0.3cm}
+  {\large Bachelor of Science\par}
+  \vfill
+  vorgelegt an der\par
+  \vspace{0.3cm}
+  {\large Albert-Ludwigs-Universität Freiburg\par}
+  \vspace{1cm}
+  von\par
+  \vspace{0.3cm}
+  {\Large Vorname Nachname\par}
+  \vspace{0.3cm}
+  aus Geburtsort\par
+  \vspace{1cm}
+  im Wintersemester JJJJ/JJ\par
+\end{titlepage}
+`,
+  back: String.raw`\appendix
+\chapter{Anhang}
+Ergänzendes Material.
+
+\chapter*{Erklärung}
+${DECLARATION}
+${SIGNATURE}`,
+});
+
 const university = (
   id: string,
   name: string,
@@ -369,6 +622,8 @@ const university = (
   files: content,
   source: { label, url },
 });
+
+const LATER = `Vorgaben der Fakultät, ${CHECKED_LATER}`;
 
 export const UNIVERSITY_TEMPLATES: Template[] = [
   university(
@@ -406,5 +661,53 @@ export const UNIVERSITY_TEMPLATES: Template[] = [
     "Titelblatt in der vorgeschriebenen Reihenfolge und ohne Logo, Eigenständigkeitserklärung.",
     heidelberg,
     "https://backend.mathinf.uni-heidelberg.de/de/dokumente/handreichung-abschlussarbeit/download",
+  ),
+  university(
+    "stuttgart",
+    "Universität Stuttgart · Informatik",
+    "Titelblatt mit Institut und Anschrift, Tabelle zur Nutzung von KI und Erklärung auf der letzten Seite.",
+    stuttgart,
+    "https://www.f05.uni-stuttgart.de/informatik/dokumente/Formulare/Formvorgaben-Abschlussarbeiten.pdf",
+    LATER,
+  ),
+  university(
+    "kit",
+    "KIT Karlsruhe · Physik",
+    "Deckblatt mit zwei Gutachten nach dem Muster der Fakultät, Erklärung mit Verweis auf die Satzung.",
+    kit,
+    "https://www.physik.kit.edu/downloads/Studium-Allgemein/Musterdeckblatt-KIT-de.pdf",
+    LATER,
+  ),
+  university(
+    "koeln",
+    "Universität zu Köln · Wirtschaft und Soziales",
+    "Titelblatt nach dem Muster der WiSo-Fakultät mit Themensteller/in, Quellen mit Autor und Jahr.",
+    koeln,
+    "https://www.bfit.uni-koeln.de/sites/fakultaet/dokumente/PA/formulare/Mustertitelblatt.pdf",
+    LATER,
+  ),
+  university(
+    "dresden",
+    "TU Dresden · Mathematik",
+    "Deckblatt und Erklärung in der Reihenfolge des Musters für die Bachelorarbeit.",
+    dresden,
+    "https://tu-dresden.de/mn/math/ressourcen/dateien/studium/pruefungsamt/formularcenter/ba_math/ba-deckblatt-und-erklaerung.pdf",
+    LATER,
+  ),
+  university(
+    "hamburg",
+    "Universität Hamburg · Sprache, Literatur, Medien",
+    "Knappes Titelblatt ohne Logo, eidesstattliche Versicherung, Quellen mit Autor und Jahr.",
+    hamburg,
+    "https://www.slm.uni-hamburg.de/studium/studienbuero/formulare/vorlage-ba-titelblatt-u-eidesstattl-versicherung-slm-ii-2024.pdf",
+    LATER,
+  ),
+  university(
+    "freiburg",
+    "Universität Freiburg · Mathematik",
+    "Titelblatt nach dem Muster des Prüfungsamts mit Geburtsort und Semester.",
+    freiburg,
+    "https://www.math.uni-freiburg.de/static/pdf/pruefungsamt/Muster-Titelblatt.pdf",
+    LATER,
   ),
 ];

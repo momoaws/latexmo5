@@ -102,6 +102,8 @@
 
 - [x] Vorlagen für IEEE, ACM, Springer LNCS und Elsevier in den Originalklassen; mit TeX Live 2023 übersetzt.
 - [x] Hochschulvorlagen nach veröffentlichten Vorgaben: TUM Informatik, LMU Medieninformatik, RWTH Informatik, HU Informatik (nach einer veröffentlichten Arbeit, das Merkblatt war nicht abrufbar), Heidelberg Mathematik und Informatik.
+- [x] Weitere Hochschulvorlagen nach veröffentlichten Mustern: Stuttgart Informatik, KIT Physik, Köln WiSo, TU Dresden Mathematik, Hamburg SLM, Freiburg Mathematik. Dazu Beamer-Vorträge, Poster, Lebensläufe und Anschreiben; Katalog mit Suche und Filtern.
+- [x] Projekt duplizieren und Projekte als eigene Vorlage speichern.
 - [x] Export als Abgabe-ZIP, arXiv-Paket, Word und Markdown.
 - [x] Umzug: Sammel-Export aus Prism, verschachtelte Kapitel, PDF-/EPS-Abbildungen und alte Zeichensätze, geprüft mit nachgebauten Projekten.
 - [ ] Umzug mit einem echten Export aus Prism und Overleaf prüfen (es liegt keine Datei vor).

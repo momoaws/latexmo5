@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * How a person keeps their list of projects in order: tags, archive and trash. This belongs to the
+ * How a person keeps their list of projects in order: tags, archive, trash and own templates. This belongs to the
  * person, not to the project, and stays in this browser. A project in the trash is still stored;
  * only deleting it there removes it.
  */
-export type ShelfPlace = "archive" | "trash";
+export type ShelfPlace = "archive" | "trash" | "template";
 export type ShelfEntry = { tags: string[]; place?: ShelfPlace };
 export type Shelf = { tags: string[]; projects: Record<string, ShelfEntry> };
 export type ProjectOrder = "newest" | "oldest" | "name" | "name-down";
@@ -35,7 +35,7 @@ export function readShelf(raw: string | null): Shelf {
               id,
               {
                 tags: words((value as ShelfEntry).tags).filter((tag) => known.includes(tag)),
-                ...(place === "archive" || place === "trash" ? { place } : {}),
+                ...(place === "archive" || place === "trash" || place === "template" ? { place } : {}),
               },
             ],
           ];
@@ -81,7 +81,7 @@ const entryOf = (id: string): ShelfEntry => shelf().projects[id] ?? { tags: [] }
 const put = (id: string, entry: ShelfEntry) =>
   save({ ...shelf(), projects: { ...shelf().projects, [id]: entry } });
 
-/** Puts a project into the archive or the trash; null brings it back into the list. */
+/** Puts a project into the archive, the trash or among the templates; null brings it back into the list. */
 export function placeProject(id: string, place: ShelfPlace | null): void {
   const { tags } = entryOf(id);
   put(id, place ? { tags, place } : { tags });

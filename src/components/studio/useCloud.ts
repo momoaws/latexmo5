@@ -23,6 +23,7 @@ import {
   type Profile,
   type ProjectData,
 } from "@/services/cloud";
+import { placeProject } from "@/services/project-shelf";
 import { baseFromDirtyParts, changedParts, mergeProject } from "@/services/collab";
 import { imageSignature, splitFiles } from "@/services/assets";
 import { clearLiveStores } from "@/services/live-store";
@@ -658,6 +659,13 @@ export function useCloud(options: {
         touch(await createProject({ ...project, title }));
         toast.success(t("„{0}“ angelegt", title));
       }, t("Projekt konnte nicht angelegt werden.")),
+    /** Keeps a copy among the templates of the list. */
+    saveTemplate: (project: ProjectData) =>
+      run(async () => {
+        const meta = await createProject(project);
+        placeProject(meta.id, "template");
+        touch(meta);
+      }, t("Vorlage konnte nicht gespeichert werden.")),
     /** Offers to save the project that was just put into the workspace (after a ZIP import). */
     saveCurrentSoon: async () => setOffer(true),
     open,

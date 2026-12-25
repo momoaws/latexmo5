@@ -546,6 +546,16 @@ const WRAPPERS: Record<string, [string, string]> = {
   MakeUppercase: ['<span class="paper-uppercase">', "</span>"],
   Comment: ['<span class="paper-remark">▷ ', "</span>"],
   COMMENT: ['<span class="paper-remark">▷ ', "</span>"],
+  // beamer and letters
+  alert: ['<strong class="paper-alert">', "</strong>"],
+  structure: ["<strong>", "</strong>"],
+  only: ["", ""],
+  onslide: ["", ""],
+  uncover: ["", ""],
+  visible: ["", ""],
+  opening: ["", ""],
+  closing: ["", ""],
+  encl: ["", ""],
 };
 /** Switches that hold until the end of their group. */
 const SWITCHES: Record<string, [string, string]> = {
@@ -574,7 +584,7 @@ const SWITCHES: Record<string, [string, string]> = {
 };
 /** Layout switches that have no effect on the browser preview. */
 const SILENT =
-  /^(noindent|centering|raggedright|raggedleft|normalsize|normalfont|mdseries|upshape|rmfamily|sffamily|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline)$/;
+  /^(noindent|centering|raggedright|raggedleft|normalsize|normalfont|mdseries|upshape|rmfamily|sffamily|newpage|clearpage|cleardoublepage|pagebreak|medskip|bigskip|smallskip|hfill|vfill|maketitle|appendix|sloppy|par|item|protect|frontmatter|mainmatter|backmatter|nonumber|notag|indent|toprule|midrule|bottomrule|hline|pause|titlepage)$/;
 const SILENT_WITH_ARGS: Record<string, number> = {
   vspace: 1,
   hspace: 1,
@@ -1380,6 +1390,46 @@ function renderBox(ctx: Context, content: string, base: number): string {
   return `<div class="paper-box"${styles.length ? ` style="${styles.join(";")}"` : ""}${attrs(ctx, base)}>${title ? `<p><strong>${inline(title, ctx, base, false)}</strong></p>` : ""}${renderBlocks(body, base, ctx)}</div>`;
 }
 
+/** A slide of beamer: \\begin{frame}[options]{title}{subtitle}, or \\frametitle inside it. */
+function renderSlide(ctx: Context, content: string, base: number): string {
+  let i = 0;
+  for (let optional = readOptional(content, i); optional; optional = readOptional(content, i))
+    i = optional.end;
+  const heads: string[] = [];
+  for (let group = readGroup(content, i); group && heads.length < 2; group = readGroup(content, i)) {
+    heads.push(inline(group.content, ctx, base + group.start));
+    i = group.end;
+  }
+  let body = blank(content, 0, i);
+  for (const [index, command] of ["frametitle", "framesubtitle"].entries()) {
+    const found = new RegExp(`\\\\${command}\\s*(?=\\{)`).exec(body);
+    const group = found && readGroup(body, found.index + found[0].length);
+    if (!group) continue;
+    heads[index] = inline(group.content, ctx, base + group.start);
+    body = blank(body, found.index, group.end);
+  }
+  const inner = renderBlocks(body, base, ctx);
+  const [title, subtitle] = heads;
+  if (!inner && !title) return ""; // the title page; the preview shows the title above
+  return `<div class="paper-slide"${attrs(ctx, base)}>${title ? `<p class="paper-slide-title"><strong>${title}</strong>${subtitle ? `<br/>${subtitle}` : ""}</p>` : ""}${inner}</div>`;
+}
+
+/** The boxes block, alertblock and exampleblock of beamer; their title is an argument. */
+function renderSlideBlock(ctx: Context, content: string, base: number): string {
+  const title = readGroup(content, skipSpace(content, 0));
+  const body = title ? blank(content, 0, title.end) : content;
+  return `<div class="paper-box"${attrs(ctx, base)}>${title?.content.trim() ? `<p><strong>${inline(title.content, ctx, base + title.start)}</strong></p>` : ""}${renderBlocks(body, base, ctx)}</div>`;
+}
+
+/** One of the columns that stand side by side on a slide. */
+function renderColumn(ctx: Context, content: string, base: number): string {
+  const start = readOptional(content, 0)?.end ?? 0;
+  const width = readGroup(content, skipSpace(content, start));
+  const share = /^\s*([\d.]+)\s*\\(?:textwidth|linewidth|columnwidth|paperwidth)/.exec(width?.content ?? "");
+  const grow = share ? Math.max(0.05, Number(share[1]) || 1) : 1;
+  return `<div class="paper-column" style="flex:${grow} 1 0"${attrs(ctx, base)}>${renderBlocks(blank(content, 0, width?.end ?? start), base, ctx)}</div>`;
+}
+
 function renderTheorem(ctx: Context, env: string, content: string, base: number): string {
   const known = THEOREMS[env.replace(/\*$/, "")];
   const own = ctx.ownTheorems.get(env);
@@ -1486,6 +1536,12 @@ function renderBlocks(text: string, base: number, ctx: Context, parts: string[] 
       else if (name === "subfigure" || name === "subtable") block = renderPart(ctx, content, offset);
       else if (name === "algorithmic") block = renderAlgorithm(ctx, content, offset);
       else if (/^(tcolorbox|mdframed|framed|shaded)$/.test(name)) block = renderBox(ctx, content, offset);
+      else if (name === "frame") block = renderSlide(ctx, content, offset);
+      else if (/^(block|alertblock|exampleblock)$/.test(name) && !ctx.ownTheorems.has(env))
+        block = renderSlideBlock(ctx, content, offset);
+      else if (name === "columns")
+        block = `<div class="paper-columns"${attrs(ctx, offset)}>${renderBlocks(blank(content, 0, readOptional(content, 0)?.end ?? 0), offset, ctx)}</div>`;
+      else if (name === "column") block = renderColumn(ctx, content, offset);
       else if (/^(tabular|tabularx|tabulary|longtable)$/.test(name))
         block = renderTabular(ctx, name === "longtable" ? "tabular" : name, content, offset);
       else if (name === "quote" || name === "quotation")
@@ -1599,7 +1655,13 @@ export function compileProject(
     if (/\.(sty|cls)$/i.test(name) && written.includes(name.replace(/^.*\/|\.\w+$/g, "")))
       readMacros(text, macros);
   const expanded = expandMacros(written, macros);
-  const source = expanded.text;
+  // Which slide shows an item first (<2->) says nothing about how it looks; lines stay as they are.
+  const source = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{beamer\}/.test(expanded.text)
+    ? expanded.text.replace(
+        /(\\(?:item|only|onslide|uncover|visible|alert|structure|pause|includegraphics|textbf|begin\{[a-zA-Z]+\*?\}))<[^<>\n]*>/g,
+        "$1",
+      )
+    : expanded.text;
   const starts: number[] = [];
   let cursor = 0;
   for (const line of source.split("\n")) {

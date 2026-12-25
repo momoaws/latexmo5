@@ -43,6 +43,13 @@ const LINKS = new Set([
   "sc-static.informatik.rwth-aachen.de",
   "sar.informatik.hu-berlin.de",
   "backend.mathinf.uni-heidelberg.de",
+  "www.f05.uni-stuttgart.de",
+  "www.physik.kit.edu",
+  "www.bfit.uni-koeln.de",
+  "wiso.uni-koeln.de",
+  "tu-dresden.de",
+  "www.slm.uni-hamburg.de",
+  "www.math.uni-freiburg.de",
   // Names of XML formats inside Word files, never contacted.
   "schemas.openxmlformats.org",
 ]);

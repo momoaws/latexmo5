@@ -64,7 +64,7 @@ import { changeSettings, useEditorSettings } from "./editor-settings";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { hasPdfConsent } from "@/services/pdf";
 import { loadCompileOptions, saveCompileOptions } from "@/services/compile-settings";
-import { moveProject } from "@/services/project-shelf";
+import { moveProject, useShelf } from "@/services/project-shelf";
 import { currentLine, typeset, useRealPdf } from "./useRealPdf";
 import type { ErrorMark } from "./error-marks";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
@@ -74,7 +74,7 @@ import { useOnline } from "@/hooks/use-online";
 import { useSettled } from "@/hooks/use-settled";
 import { readableError } from "@/lib/readable-error";
 import { loadProject, type ProjectData } from "@/services/cloud";
-import { readLocalProject } from "@/services/local-projects";
+import { freeTitle, readLocalProject } from "@/services/local-projects";
 import { readProjectFiles } from "@/services/load-files";
 import {
   checkFileName,
@@ -173,6 +173,8 @@ import {
 } from "@/services/workspace-storage";
 
 const DEFAULT_TITLE = "Neues Projekt";
+/** What saving as a template adds to a title; a project started from it goes without. */
+const TEMPLATE_MARK = / \((?:Vorlage|template)\)(?: \d+)?$/;
 const SAMPLE_TITLE = "Beispielprojekt";
 /** Free plans allow only so much per minute; the request then goes out again by itself. */
 const tellWait = (seconds: number, busy = false) => {
@@ -2000,6 +2002,28 @@ export default function Workspace() {
       .then(action)
       .catch((error) => toast.error(readableError(error, t("Projekt konnte nicht gelesen werden."))));
   };
+  /** A template carries no chat; its name says what it is until the person changes it. */
+  const saveTemplate = (id: string, save: (project: ProjectData) => Promise<boolean>) =>
+    withProject(id, async (project) => {
+      const taken = [...cloud.projects, ...local.projects].map((item) => item.title);
+      const name = freeTitle(t("{0} (Vorlage)", project.title.replace(TEMPLATE_MARK, "")), taken);
+      if (!(await save({ ...project, title: name, messages: [] }))) return;
+      toast.success(t("„{0}“ liegt jetzt bei deinen Vorlagen", name));
+    });
+  const startFromTemplate = (id: string) =>
+    withProject(id, async (project) => {
+      const taken = [title, ...[...cloud.projects, ...local.projects].map((item) => item.title)];
+      if (!(await local.release())) return;
+      applyProject({
+        ...project,
+        title: freeTitle(project.title.replace(TEMPLATE_MARK, ""), taken),
+        messages: [],
+      });
+      setDialog(null);
+      showEditor();
+      toast.success(t("Vorlage „{0}“ geöffnet", project.title));
+      if (user) void cloud.saveCurrentSoon();
+    });
   const renameCloud = (id: string, next: string) => {
     if (id === cloud.projectId && canEditProject) setTitle(next.trim() || t(DEFAULT_TITLE));
     void cloud.rename(id, next);
@@ -2045,6 +2069,8 @@ export default function Workspace() {
     onRename: (next) => void local.rename(id, next),
     onLoadFiles: (list) => loadInto(id, own.open === true, list),
     onDuplicate: () => withProject(id, local.copy),
+    onSaveTemplate: () => saveTemplate(id, local.saveTemplate),
+    onUseTemplate: () => startFromTemplate(id),
     onDownload: () =>
       withProject(id, async (project) =>
         deliverFile(
@@ -2083,6 +2109,7 @@ export default function Workspace() {
           onOpen: open ? showEditor : () => openCloud(project.id),
           onRename: (next) => renameCloud(project.id, next),
           onDuplicate: () => withProject(project.id, cloud.copy),
+          onSaveTemplate: () => saveTemplate(project.id, cloud.saveTemplate),
           onDelete: () => void deleteCloud(project.id),
         });
       }),
@@ -2092,6 +2119,10 @@ export default function Workspace() {
   ].sort(
     (a, b) =>
       Number(b.open) - Number(a.open) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
+  );
+  const shelf = useShelf();
+  const ownTemplates = projectEntries.filter(
+    (project) => shelf.projects[project.shelfId]?.place === "template",
   );
   const projectsBusy = cloud.busy || local.busy || restoring || starting;
 
@@ -2264,7 +2295,7 @@ export default function Workspace() {
     { group: t("Hilfsmittel"), label: t("Konferenz-Konverter"), run: () => setDialog("conference") },
     {
       group: t("Hilfsmittel"),
-      label: t("Vorlagen für Hochschule und Verlag"),
+      label: t("Neues Projekt aus Vorlage"),
       run: () => setDialog("templates"),
     },
     {
@@ -2534,6 +2565,8 @@ export default function Workspace() {
             ).then(checkAnswer);
         }}
         onLiterature={openLiterature}
+        ownTemplates={ownTemplates}
+        templatesBusy={projectsBusy}
         onTemplate={(template) => {
           // A template opens as its own project instead of overwriting the open one.
           void local.release().then((free) => {
@@ -2546,7 +2579,7 @@ export default function Workspace() {
             });
             setDialog(null);
             showEditor();
-            toast.success(t("Vorlage „{0}“ geöffnet", template.name));
+            toast.success(t("Vorlage „{0}“ geöffnet", t(template.name)));
             if (user) void cloud.saveCurrentSoon();
           });
         }}

@@ -431,8 +431,8 @@ export function PreviewPane({
                   onJump({ file: block.dataset["file"], line: Number(block.dataset["line"]) });
               }}
             >
-              {/* A title page of its own already says what \maketitle would. */}
-              {(document.title || !document.body.includes("paper-titlepage")) && (
+              {/* Without \title LaTeX prints none either: title pages, posters, letters and CVs write their own. */}
+              {(document.title || !document.body) && (
                 <Html as="h1" html={document.title || t("Unbenanntes Dokument")} />
               )}
               <Html className="paper-authors" html={document.author} />
