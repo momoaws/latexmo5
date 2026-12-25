@@ -334,6 +334,8 @@ export type AiPrefs = {
   pdfCheck: boolean;
   /** Send fitting passages of the project's source PDFs along with a question. */
   sourcePdfs: boolean;
+  /** Compare newly written citations with their sources without being asked; costs requests. */
+  autoClaims: boolean;
 };
 const AI_PREFS_STORAGE_KEY = "latex-studio-ai-prefs";
 
@@ -354,11 +356,18 @@ export function loadAiPrefs(): AiPrefs {
         reviewFirst: firstVisit || parsed["reviewFirst"] === true,
         pdfCheck: parsed["pdfCheck"] === true,
         sourcePdfs: parsed["sourcePdfs"] !== false,
+        autoClaims: parsed["autoClaims"] === true,
       };
   } catch {
     /* The defaults work without storage. */
   }
-  return { autoContext: true, reviewFirst: firstVisit, pdfCheck: false, sourcePdfs: true };
+  return {
+    autoContext: true,
+    reviewFirst: firstVisit,
+    pdfCheck: false,
+    sourcePdfs: true,
+    autoClaims: false,
+  };
 }
 
 export function saveAiPrefs(prefs: AiPrefs): void {
