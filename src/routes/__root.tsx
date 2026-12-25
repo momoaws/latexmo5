@@ -72,7 +72,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         </div>
         {report && sent === null && (
           <div className="mt-6 text-xs text-muted-foreground">
-            <p>{t("Gesendet werden die Art des Fehlers, die Stelle im Programm, die Seite, Browser und Betriebssystem. Kein Text aus deiner Arbeit und kein Name.")}</p>
+            <p>{t("Gesendet werden nur Art und Stelle im Programm, Seite, Browser und System. Kein Text aus deiner Arbeit, kein Name.")}</p>
             <button className="mt-2 underline underline-offset-2" onClick={() => void report().then(setSent)}>{t("Fehlerbericht senden")}</button>
           </div>
         )}

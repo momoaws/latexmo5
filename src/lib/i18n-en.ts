@@ -2166,7 +2166,7 @@ export const en: Record<string, string> = {
   "Die Prüfung gegen Bots konnte nicht geladen werden. Bitte Werbeblocker für diese Seite ausschalten oder später erneut versuchen.": "The bot check could not be loaded. Please turn off ad blockers for this page or try again later.",
   "Die Prüfung gegen Bots ist fehlgeschlagen. Bitte lade die Seite neu und versuche es erneut.": "The bot check failed. Please reload the page and try again.",
   "In der App ist ein Fehler aufgetreten. Dürfen wir ihn sehen?": "Something went wrong in the app. May we see the error?",
-  "Gesendet werden die Art des Fehlers, die Stelle im Programm, die Seite, Browser und Betriebssystem. Kein Text aus deiner Arbeit und kein Name.": "This sends the kind of error, its place in the program, the page, browser and operating system. No text from your work and no name.",
+  "Gesendet werden nur Art und Stelle im Programm, Seite, Browser und System. Kein Text aus deiner Arbeit, kein Name.": "Only the kind of error, its place in the program, the page, browser and system are sent. No text from your work, no name.",
   "Danke, der Fehlerbericht ist angekommen.": "Thank you, the error report has arrived.",
   "Der Fehlerbericht konnte nicht gesendet werden.": "The error report could not be sent.",
   "Nie fragen": "Never ask",

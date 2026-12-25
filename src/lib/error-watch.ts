@@ -10,7 +10,7 @@ function ask(send: () => Promise<boolean>): void {
     id: TOAST,
     duration: 20_000,
     description: t(
-      "Gesendet werden die Art des Fehlers, die Stelle im Programm, die Seite, Browser und Betriebssystem. Kein Text aus deiner Arbeit und kein Name.",
+      "Gesendet werden nur Art und Stelle im Programm, Seite, Browser und System. Kein Text aus deiner Arbeit, kein Name.",
     ),
     action: {
       label: t("Senden"),
