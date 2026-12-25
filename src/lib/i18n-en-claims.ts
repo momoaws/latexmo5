@@ -37,5 +37,10 @@ export const claims: Record<string, string> = {
   "Ohne PDF und ohne Abstract lässt sich hier nichts prüfen. Ordnet die App ein PDF nicht selbst zu, wähle seinen Eintrag im Reiter „Literatur“.": "Without a PDF or an abstract nothing can be checked here. If the app does not match a PDF by itself, choose its entry in the “Literature” tab.",
   "1 Beleg": "1 citation",
   "{0} Belege": "{0} citations",
+  "Neue Belege beim Schreiben von selbst prüfen": "Check new citations by itself while writing",
+  "Startet nach einer kurzen Schreibpause mit deinem Schlüssel, meist 1 bis 2 Anfragen. Was schon im Text stand, prüfst du mit dem Knopf.": "Starts after a short pause in writing with your key, usually 1 to 2 requests. Use the button for what was already in the text.",
+  "Der neue Beleg {0} passt nicht ganz zur Quelle.": "The new citation {0} does not quite match its source.",
+  "{0} neue Belege passen nicht ganz zur Quelle.": "{0} new citations do not quite match their sources.",
+  "Ansehen": "View",
   "Freies PDF öffnen": "Open free PDF",
 };

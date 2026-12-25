@@ -3169,6 +3169,8 @@ export default function Workspace() {
         onApply={apply}
         onUpload={(list, folder) => void loadFiles(list, folder)}
         onOpenPaper={(name, page) => setPaper({ name, page })}
+        auto={prefs.autoClaims}
+        onAuto={(on) => setPrefs({ ...prefs, autoClaims: on })}
       />
       {related && !home && (
         <RelatedDialog
