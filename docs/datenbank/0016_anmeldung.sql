@@ -1,5 +1,5 @@
 -- Zwei-Faktor-Anmeldung durchsetzen und Kontolöschung ohne Passwort (Google, GitHub).
--- Noch nicht angewendet. Danach hier vermerken: Migration "second_factor".
+-- Angewendet im Supabase-Projekt der App als Migration "second_factor".
 
 -- True unless the caller switched on a second factor and has not entered its code in this session.
 -- The app asks for this function once to learn whether it may offer the second factor at all.

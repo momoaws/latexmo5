@@ -162,4 +162,4 @@
 - [ ] Einen Link ohne Konto öffnen (nur lesen).
 - [ ] Dropbox, Google Drive, Anmeldung mit ORCID (Entwicklerkonten nötig).
 - [ ] Anmeldung mit Google, GitHub und Passkeys: fertig gebaut, erscheint, sobald sie in Supabase eingeschaltet ist.
-- [ ] Zwei-Faktor-Anmeldung: fertig gebaut, wartet auf die Datenbank (`docs/datenbank/0016_anmeldung.sql`).
+- [x] Zwei-Faktor-Anmeldung mit Authenticator-App (`docs/datenbank/0016_anmeldung.sql`).
