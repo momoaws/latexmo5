@@ -66,7 +66,8 @@ export function DiffCard({
   const [open, setOpen] = useState(false);
   const [discarded, setDiscarded] = useState(false);
   // Read from the file itself, so edits the assistant put in on its own show as applied too.
-  const decision = isApplied(files, diff) ? "kept" : discarded ? "discarded" : "pending";
+  const applied = useMemo(() => isApplied(files, diff), [files, diff]);
+  const decision = applied ? "kept" : discarded ? "discarded" : "pending";
   const problem = useMemo(() => {
     if (decision !== "pending") return "";
     try {
@@ -150,6 +151,13 @@ export function DiffCard({
     </div>
   );
 }
+/** Every word of a new answer draws the chat again; the messages above it are read only once. */
+const parsedMessages = new WeakMap<Message, ReturnType<typeof parseAssistant>>();
+function parsedMessage(message: Message) {
+  let parsed = parsedMessages.get(message);
+  if (!parsed) parsedMessages.set(message, (parsed = parseAssistant(message.content)));
+  return parsed;
+}
 export function ChatPane(p: {
   files: Record<string, string>;
   context: string[];
@@ -206,11 +214,17 @@ export function ChatPane(p: {
   const [uploadError, setUploadError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  /** False once the visitor scrolled up to read; a growing answer must not pull the view back. */
+  const atEnd = useRef(true);
+  const count = useRef(p.messages.length);
   useEffect(() => {
     if (p.selection) setInput(t("Bitte prüfe diese Auswahl:\n{0}", p.selection));
   }, [p.selection]);
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+    // A question just asked is always shown, and so is the chat of a project just opened.
+    if (p.messages.length !== count.current) atEnd.current = true;
+    count.current = p.messages.length;
+    if (scroll.current && atEnd.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [p.messages, p.check]);
   const submit = (text = input) => {
     if (!text.trim() || p.busy || p.check) return;
@@ -261,7 +275,13 @@ export function ChatPane(p: {
           <Minus size={15} />
         </button>
       </div>
-      <div className="chat-scroll" ref={scroll}>
+      <div
+        className="chat-scroll"
+        ref={scroll}
+        onScroll={({ currentTarget: box }) => {
+          atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        }}
+      >
         {p.messages.length === 0 ? (
           <div className="welcome-message">
             <div className="assistant-label">
@@ -302,7 +322,7 @@ export function ChatPane(p: {
           </div>
         ) : (
           p.messages.map((m, index) => {
-            const parsed = parseAssistant(m.content);
+            const parsed = parsedMessage(m);
             return (
               <div key={index} className={`chat-message ${m.role}`}>
                 <div className="message-label">

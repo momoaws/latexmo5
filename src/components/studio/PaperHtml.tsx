@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, type ElementType } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ElementType } from "react";
 
 /**
  * HTML of the compiler in an element of its own. React writes `innerHTML` again whenever the object
@@ -100,6 +100,40 @@ export function placeBlocks(parent: Element, placed: Placed[], next: string[]): 
   );
 }
 
+/** Blocks whose height is known for sure: no pictures that load later, no margins inside. */
+const SKIPPABLE = "p, h2, h3, h4, h5, .paper-equation";
+
+/**
+ * Lets the browser leave out every block that is out of view. Without this, each step of the wheel
+ * goes through all formulas of a thesis. The measured height stands in for a block left out, so
+ * the page count, the scrollbar and jumps to a line stay exact.
+ */
+function skipUnseen(body: HTMLElement) {
+  const blocks = [...body.children].filter(
+    (block): block is HTMLElement =>
+      block instanceof HTMLElement &&
+      !block.style.contentVisibility &&
+      block.matches(SKIPPABLE) &&
+      !block.querySelector("img"),
+  );
+  // All are measured before the first is changed, so the page is laid out only once.
+  const heights = blocks.map((block) => parseFloat(getComputedStyle(block).height));
+  blocks.forEach((block, index) => {
+    const height = heights[index];
+    if (!height) return; // The preview is hidden; it is measured when it appears.
+    block.style.containIntrinsicHeight = `auto ${height}px`;
+    block.style.contentVisibility = "auto";
+  });
+}
+
+function showAll(body: HTMLElement) {
+  for (const block of body.children)
+    if (block instanceof HTMLElement) {
+      block.style.contentVisibility = "";
+      block.style.containIntrinsicHeight = "";
+    }
+}
+
 /** The body of the document. After an edit only the blocks that changed are built and laid out anew. */
 export const PaperBody = memo(function PaperBody({
   className,
@@ -113,5 +147,30 @@ export const PaperBody = memo(function PaperBody({
   useLayoutEffect(() => {
     if (element.current) placed.current = placeBlocks(element.current, placed.current, blocks);
   }, [blocks]);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => element.current && skipUnseen(element.current));
+    return () => cancelAnimationFrame(frame);
+  }, [blocks]);
+  useEffect(() => {
+    const body = element.current;
+    if (!body) return;
+    // Another width or a font that arrives late changes the heights.
+    const again = () => {
+      showAll(body);
+      skipUnseen(body);
+    };
+    let width = body.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (body.offsetWidth === width) return;
+      width = body.offsetWidth;
+      again();
+    });
+    observer.observe(body);
+    document.fonts?.addEventListener("loadingdone", again);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener("loadingdone", again);
+    };
+  }, []);
   return <div ref={element} className={className} />;
 });
