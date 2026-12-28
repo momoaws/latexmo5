@@ -1,0 +1,5 @@
+/* Ctrl/⌘ held over a reference, citation or file name: a click leads there. */
+.cm-goto-link {
+  text-decoration: underline;
+  cursor: pointer;
+}

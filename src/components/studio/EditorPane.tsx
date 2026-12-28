@@ -1,4 +1,5 @@
 import { t, useLanguage } from "@/lib/i18n";
+import "./editor.css";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex } from "codemirror-lang-latex";

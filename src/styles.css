@@ -975,6 +975,9 @@ button:not([class]) {
   gap: 5px;
   flex-wrap: wrap;
   margin-bottom: 8px;
+  /* Many files scroll here, so they never push the conversation out of view. */
+  max-height: 58px;
+  overflow-y: auto;
 }
 .context-row > span {
   color: var(--muted-foreground);
@@ -6419,8 +6422,27 @@ div.cm-ve-table:not(.cm-line) {
   background: var(--card);
   color: var(--foreground);
 }
-/* Ctrl/⌘ held over a reference, citation or file name: a click leads there. */
-.cm-goto-link {
-  text-decoration: underline;
-  cursor: pointer;
+
+/* ---- Scrolling ---- */
+/* On ordinary screens the browser moves text smoothly only over a background of its own. */
+.workspace-tree,
+.sidebar-content,
+.document-outline,
+.chat-scroll {
+  background: var(--card);
+}
+.preview-scroll {
+  background: var(--paper-background);
+}
+.editor-content:not(.themed) .cm-scroller {
+  background: var(--background);
+}
+/* Blocks out of view are left out (PaperHtml.tsx); formulas may still reach into the margin. */
+.paper-body > * {
+  overflow-clip-margin: 80px;
+}
+@media print {
+  .paper-body > * {
+    content-visibility: visible !important;
+  }
 }

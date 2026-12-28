@@ -1570,11 +1570,12 @@ export default function Workspace() {
     setMobileTab("Editor & KI");
     const controller = new AbortController();
     abort.current = controller;
-    // Show at most one update per screen refresh, however fast the words arrive.
+    // Every update draws the whole studio again. About twelve per second read as fluently as one per
+    // screen refresh and leave the time in between to scrolling and typing.
     let latest = "";
-    let frame = 0;
+    let timer = 0;
     const show = () => {
-      frame = 0;
+      timer = 0;
       setMessages([...history, { role: "assistant", content: latest }]);
     };
     // Only the model sees the brief and the note on the image; the chat keeps the visitor's words.
@@ -1592,7 +1593,7 @@ export default function Workspace() {
         onWait: tellWait,
         onToken: (content: string) => {
           latest = content;
-          if (!frame) frame = window.requestAnimationFrame(show);
+          if (!timer) timer = window.setTimeout(show, 80);
         },
       };
       const questions = history.filter((m) => m.role === "user").slice(-2);
@@ -1649,10 +1650,10 @@ export default function Workspace() {
           context,
         );
       });
-      if (frame) window.cancelAnimationFrame(frame);
+      if (timer) window.clearTimeout(timer);
       return finishRef.current(history, latest, sent);
     } catch (error) {
-      if (frame) window.cancelAnimationFrame(frame);
+      if (timer) window.clearTimeout(timer);
       if (latest) show();
       if (error instanceof Error && error.name === "AbortError") toast.info(t("Antwort gestoppt"));
       else {
