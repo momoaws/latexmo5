@@ -196,6 +196,7 @@ import { GitDialog } from "./GitDialog";
 import { LOCAL_PROJECT, moveGitLink, loadGitLink, saveGitLink } from "@/services/git-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { addToBib, citeAt, citeCommand, textStart } from "@/services/cite-insert";
+import { replaceInFiles, type ReplaceScope, type SearchOptions } from "@/services/search";
 import { mergeBib, type LiteratureResult } from "@/services/citations";
 import { exportProject, deliverFile } from "@/services/project";
 import { buildSubmission, zipSubmission } from "@/services/submission";
@@ -2047,6 +2048,25 @@ export default function Workspace() {
     });
   };
 
+  const replaceEverywhere = (
+    query: string,
+    replacement: string,
+    options: SearchOptions,
+    scope: ReplaceScope,
+  ) => {
+    const { files: next, count, changed } = replaceInFiles(working(), query, replacement, options, scope);
+    if (!count) toast.info(t("Diese Stelle wurde inzwischen geändert."));
+    else
+      applyChecked(
+        next,
+        count === 1
+          ? t("Eine Stelle ersetzt")
+          : changed === 1
+            ? t("{0} Stellen in einer Datei ersetzt", count)
+            : t("{0} Stellen in {1} Dateien ersetzt", count, changed),
+      );
+  };
+
   /** Lets the AI carry out a comment. Returns the changes it made, null when nothing was asked. */
   const solveComment = async (thread: Thread): Promise<ProposedDiff[] | null> => {
     if (!aiReady) {
@@ -2695,6 +2715,7 @@ export default function Workspace() {
       context={aiFiles}
       onFile={onFile}
       outline={outline}
+      onReplace={locked ? undefined : replaceEverywhere}
       onJump={jumpTo}
       onSettings={() => setDialog("settings")}
       onCollapse={() => {

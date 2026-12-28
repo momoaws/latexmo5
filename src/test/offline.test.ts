@@ -42,7 +42,7 @@ vi.mock("@/integrations/supabase/client", () => {
 
 import { useCloud } from "@/components/studio/useCloud";
 import { NO_CONNECTION, readableError } from "@/lib/readable-error";
-import { searchFiles } from "@/services/search";
+import { PLAIN_SEARCH, replaceInFiles, searchFiles } from "@/services/search";
 import {
   ASSETS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
@@ -236,6 +236,7 @@ describe("search in all files", () => {
     expect(result.hits[0]).toEqual({
       file: "main.tex",
       line: 2,
+      index: 18,
       before: "Die ",
       match: "Größe",
       after: " zählt.",
@@ -247,6 +248,33 @@ describe("search in all files", () => {
     expect(searchFiles(files, "a+b").hits[0]).toMatchObject({ file: "kapitel/a.tex", line: 2 });
     expect(searchFiles(files, "groesse").total).toBe(0);
     expect(searchFiles(files, "a").total).toBe(0);
+  });
+
+  it("replaces in all files, in one, or at one place", () => {
+    const all = { "a.tex": "ab $1 ab", "b.tex": "ab", "bild.png": "data:image/png;base64,abab" };
+    expect(replaceInFiles(all, "ab", "$&\\neu")).toEqual({
+      files: { ...all, "a.tex": "$&\\neu $1 $&\\neu", "b.tex": "$&\\neu" },
+      count: 3,
+      changed: 2,
+    });
+    const replace = (scope: object) => replaceInFiles(all, "ab", "x", PLAIN_SEARCH, scope).files;
+    expect(replace({ file: "b.tex" })).toEqual({ ...all, "b.tex": "x" });
+    expect(replace({ file: "a.tex", index: 6 })).toEqual({ ...all, "a.tex": "ab $1 x" });
+    // A place that has changed since the search is left alone.
+    expect(replace({ file: "a.tex", index: 5 })).toEqual(all);
+  });
+
+  it("fills in the groups of an expression and knows words", () => {
+    const regex = { ...PLAIN_SEARCH, regex: true };
+    const text = { "a.tex": "\\textbf{A} und \\textbf{B}" };
+    expect(
+      replaceInFiles(text, "\\\\textbf\\{(.*?)\\}", "\\emph{$1}$$$9", regex).files["a.tex"],
+    ).toBe("\\emph{A}$$9 und \\emph{B}$$9");
+    expect(replaceInFiles(text, "(", "x", regex).count).toBe(0);
+    const words = { matchCase: true, wholeWord: true, regex: false };
+    expect(replaceInFiles({ "a.tex": "Art Arten art" }, "Art", "X", words).files["a.tex"]).toBe(
+      "X Arten art",
+    );
   });
 
   it("counts everything but limits the list", () => {

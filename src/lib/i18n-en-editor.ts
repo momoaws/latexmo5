@@ -1,6 +1,18 @@
 /** English texts of moving around, templates and file tabs in the editor (see i18n-en.ts). */
 export const editor: Record<string, string> = {
   "Beschreibung der Abbildung": "Description of the figure",
+  "In allen Dateien ersetzen durch": "Replace in all files with",
+  "Ersetzen durch …": "Replace with …",
+  "$1 steht für die erste Klammer des Ausdrucks": "$1 stands for the first group of the expression",
+  "Alle ersetzen": "Replace all",
+  "Ersetzen": "Replace",
+  "In {0} alle ersetzen": "Replace all in {0}",
+  "Treffer in Zeile {0} ersetzen": "Replace match in line {0}",
+  "Diesen Treffer ersetzen": "Replace this match",
+  "Diese Stelle wurde inzwischen geändert.": "This place has been changed in the meantime.",
+  "Eine Stelle ersetzt": "Replaced one match",
+  "{0} Stellen in einer Datei ersetzt": "Replaced {0} matches in one file",
+  "{0} Stellen in {1} Dateien ersetzt": "Replaced {0} matches in {1} files",
   "Begriff": "Term",
   "Titel": "Title",
   "Einrücken mit": "Indent with",

@@ -3,3 +3,56 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Replacing in all files, below the search of the file list. */
+.replace-switch {
+  margin-right: auto;
+  padding: 0 7px;
+  font-family: inherit;
+}
+.replace-switch[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.replace-row {
+  display: flex;
+  gap: 6px;
+  margin: -4px 12px 12px;
+}
+.replace-row .file-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.replace-all {
+  flex-shrink: 0;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 10px;
+}
+.replace-all:disabled {
+  opacity: 0.5;
+}
+.search-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.search-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-line {
+  display: flex;
+  align-items: center;
+}
+.search-line .search-hit {
+  flex: 1;
+  min-width: 0;
+}
+.search-line .icon-button {
+  flex-shrink: 0;
+}
