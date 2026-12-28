@@ -1,0 +1,27 @@
+/** English texts of moving around, templates and file tabs in the editor (see i18n-en.ts). */
+export const editor: Record<string, string> = {
+  "Beschreibung der Abbildung": "Description of the figure",
+  "Begriff": "Term",
+  "Titel": "Title",
+  "Einrücken mit": "Indent with",
+  "Leerzeichen": "Spaces",
+  "Tabs": "Tabs",
+  "Tab-Breite": "Tab width",
+  "{0} Zeichen": "{0} characters",
+  "Zeilenbreite": "Line width",
+  "Ganze Breite": "Full width",
+  "Beim Tippen feste Zeilenumbrüche setzen": "Insert hard line breaks while typing",
+  "Zwischen \\begin und \\end springen": "Jump between \\begin and \\end",
+  "Zur Definition springen": "Go to definition",
+  "Klick": "click",
+  "Zur Definition, zurück": "Go to definition, back",
+  "Nächste Lücke einer Vorlage": "Next gap of a template",
+  "Zurück zur vorherigen Stelle": "Back to the previous place",
+  "Absatz auf {0} Zeichen umbrechen": "Wrap paragraph at {0} characters",
+  "Hier steht nichts, wohin man springen könnte: Setz den Cursor in einen Verweis, ein Zitat oder einen Dateinamen.":
+    "Nothing here leads anywhere: put the cursor in a reference, a citation or a file name.",
+  "Die Quelle „{0}“ steht in keiner .bib-Datei des Projekts.": "The source “{0}” is in none of the project's .bib files.",
+  "Das Label „{0}“ gibt es im Projekt nicht.": "The project has no label “{0}”.",
+  "„{0}“ wird hier festgelegt.": "“{0}” is defined here.",
+  "Du bist noch nirgendwohin gesprungen.": "You have not jumped anywhere yet.",
+};

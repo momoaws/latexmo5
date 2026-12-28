@@ -1,4 +1,4 @@
-import { indentService, indentUnit } from "@codemirror/language";
+import { getIndentUnit, indentService } from "@codemirror/language";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { keymap, type EditorView } from "@codemirror/view";
 
@@ -83,7 +83,7 @@ const indentation = indentService.of((context, pos) => {
   const opened = [...code.matchAll(/\\begin\{([^{}]*)\}/g)].filter((match) => match[1] !== "document");
   const deeper = opened.length > [...code.matchAll(/\\end\{[^{}]*\}/g)].length;
   const closes = LIST_END.test(doc.sliceString(pos, line.to));
-  return column + (deeper && !closes ? context.state.facet(indentUnit).length : 0);
+  return column + (deeper && !closes ? getIndentUnit(context.state) : 0);
 });
 
 export const listTyping: Extension = [

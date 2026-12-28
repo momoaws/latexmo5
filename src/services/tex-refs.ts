@@ -329,16 +329,17 @@ type Reference = {
   to: number;
   path: string;
   imported: boolean;
+  /** Empty when the project has no such file. */
   target: string;
   extensions: readonly string[];
   figure: boolean;
 };
 
-function references(files: Record<string, string>, main: string): Reference[] {
+function allReferences(files: Record<string, string>, main: string, only?: string): Reference[] {
   const { anchors } = usedFiles(files, main);
   const figureFolders = allFigureFolders(files);
   return Object.keys(files)
-    .filter((name) => SOURCE.test(name))
+    .filter((name) => SOURCE.test(name) && (only === undefined || name === only))
     .flatMap((file) => {
       const source = blankComments(files[file] ?? "");
       const folders = places(file, anchors.get(file) ?? main, main);
@@ -358,17 +359,16 @@ function references(files: Record<string, string>, main: string): Reference[] {
           rule.extensions,
           figure ? figurePlaces(folders, figureFolders) : folders,
         );
-        if (target)
-          found.push({
-            file,
-            from,
-            to: from + written.length,
-            path,
-            imported,
-            target,
-            extensions: rule.extensions,
-            figure,
-          });
+        found.push({
+          file,
+          from,
+          to: from + written.length,
+          path,
+          imported,
+          target: target ?? "",
+          extensions: rule.extensions,
+          figure,
+        });
       };
       let start = 0;
       for (let next = findInclusion(source); next; next = findInclusion(source.slice(start))) {
@@ -402,6 +402,23 @@ function references(files: Record<string, string>, main: string): Reference[] {
         }
       return found;
     });
+}
+
+const references = (files: Record<string, string>, main: string): Reference[] =>
+  allReferences(files, main).filter((ref) => ref.target);
+
+/**
+ * The paths written in one source and the project files they lead to. A missing class or package
+ * is left out, because it normally comes with LaTeX.
+ */
+export function pathsIn(
+  files: Record<string, string>,
+  main: string,
+  file: string,
+): Array<{ from: number; to: number; path: string; target: string | null }> {
+  return allReferences(files, main, file)
+    .filter((ref) => ref.target || ref.figure || /^\.(tex|bib)$/.test(ref.extensions[0] ?? ""))
+    .map(({ from, to, path, target }) => ({ from, to, path, target: target || null }));
 }
 
 /** The way from a folder to a file, as LaTeX wants it: "../bilder/a.png". */

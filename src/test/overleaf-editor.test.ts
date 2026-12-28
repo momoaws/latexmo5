@@ -4,12 +4,12 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   changeCase,
-  insertBlock,
   insertLink,
   insertList,
   insertSymbol,
   setHeading,
-  tableSnippet,
+  insertTemplate,
+  tableTemplate,
   wrap,
   type Place,
 } from "../components/studio/editor-actions";
@@ -226,7 +226,7 @@ describe("editor actions", () => {
     insertList(list.view, list.place, "enumerate", "x");
     expect(list.text()).toBe("\\begin{enumerate}\n  \\item a\n  \\item b\n\\end{enumerate}");
     const table = open("", 0);
-    insertBlock(table.view, table.place, tableSnippet(3, 2, "Cap", "Col"), "Cap");
+    insertTemplate(table.view, table.place, tableTemplate(3, 2, "Cap", "Col"));
     expect(table.text()).toContain("\\begin{tabular}{ll}");
     expect(table.text().match(/\\\\$/gm)).toHaveLength(3);
     expect(selected(table.view)).toBe("Cap");
