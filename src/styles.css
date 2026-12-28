@@ -6480,6 +6480,7 @@ div.cm-ve-table:not(.cm-line) {
 /* Menus of the toolbar open above the list of remarks. */
 .cm-editor .cm-panels {
   z-index: 20;
+}
 
 
 /* ---- Scrolling ---- */
