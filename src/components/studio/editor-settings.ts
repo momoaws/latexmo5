@@ -9,6 +9,8 @@ export type EditorSettings = {
   complete: boolean;
   brackets: boolean;
   check: boolean;
+  /** Grammar and style, in the source and in the visual editor. */
+  grammar: boolean;
   mathPreview: boolean;
   /** Shows .tex files as a written page instead of their source. */
   visual: boolean;
@@ -49,6 +51,7 @@ const DEFAULTS: EditorSettings = {
   complete: true,
   brackets: true,
   check: true,
+  grammar: true,
   mathPreview: true,
   visual: false,
   theme: "studio",
@@ -65,7 +68,7 @@ export function readSettings(raw: string | null): EditorSettings {
   } catch {
     /* Damaged entry: the defaults apply. */
   }
-  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "visual") =>
+  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "grammar" | "mathPreview" | "visual") =>
     typeof saved[name] === "boolean" ? saved[name] : DEFAULTS[name];
   return {
     fontSize: FONT_SIZES.find((size) => size === saved.fontSize) ?? DEFAULTS.fontSize,
@@ -76,6 +79,7 @@ export function readSettings(raw: string | null): EditorSettings {
     complete: flag("complete"),
     brackets: flag("brackets"),
     check: flag("check"),
+    grammar: flag("grammar"),
     mathPreview: flag("mathPreview"),
     visual: flag("visual"),
     theme: Object.hasOwn(EDITOR_THEMES, String(saved.theme)) ? (saved.theme as EditorTheme) : "studio",

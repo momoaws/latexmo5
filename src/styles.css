@@ -6599,3 +6599,12 @@ div.cm-ve-table:not(.cm-line) {
     content-visibility: visible !important;
   }
 }
+
+/* Grammar and style, apart from the red of spelling and the marks of LaTeX. */
+.cm-editor .cm-lintRange.cm-grammar {
+  background-image: none;
+  text-decoration: underline wavy var(--success);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
