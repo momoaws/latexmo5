@@ -5917,12 +5917,64 @@ dl.paper-list dd {
 .cm-visual .cm-ve-quote,
 .cm-visual .cm-ve-quotation {
   padding-right: 2.4em;
-  padding-left: 2.4em;
+}
+/* In the margin beside a heading; seen when the mouse is there or the section is folded. */
+.cm-visual :is(.cm-ve-h1, .cm-ve-h2, .cm-ve-h3, .cm-ve-h4, .cm-ve-h5) {
+  position: relative;
+}
+.cm-ve-fold {
+  position: absolute;
+  bottom: 0;
+  left: -14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 1.65em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+}
+.cm-ve-fold::before {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: translateY(-2px) rotate(45deg);
+}
+.cm-ve-fold.folded::before {
+  transform: translateX(-2px) rotate(-45deg);
+}
+.cm-line:hover > .cm-ve-fold,
+.cm-ve-fold.folded,
+.cm-ve-fold:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .cm-ve-fold {
+    opacity: 1;
+  }
+}
+.cm-visual .cm-foldPlaceholder {
+  margin-left: 0.5em;
+  padding: 0 7px;
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--muted-foreground);
 }
 .cm-visual .cm-ve-figure,
 .cm-visual .cm-ve-table:is(.cm-line),
+.cm-visual :is(.cm-ve-wrapfigure, .cm-ve-wraptable, .cm-ve-SCfigure, .cm-ve-SCtable),
+.cm-visual :is(.cm-ve-sidewaysfigure, .cm-ve-sidewaystable),
 .cm-visual .cm-ve-center {
   text-align: center;
+}
+.cm-visual .cm-ve-flushright {
+  text-align: right;
 }
 div.cm-ve-table:not(.cm-line) {
   position: relative;
