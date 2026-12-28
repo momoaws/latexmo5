@@ -16,6 +16,7 @@ import {
   MessagesSquare,
   History,
   PencilLine,
+  Eye,
 } from "lucide-react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
@@ -44,7 +45,14 @@ import { useTeamChat } from "./useTeamChat";
 import { TeamChat } from "./TeamChat";
 import { useCollab, type CollabSignal } from "./useCollab";
 import { useDraft, useLive } from "./useLive";
-import { ModeControl } from "./ModeControl";
+import { ModeControl, type EditMode } from "./ModeControl";
+import { MentionsMenu } from "./MentionsMenu";
+import { stepChange } from "./track-marks";
+import { useMentions } from "./useMentions";
+import { usePeople } from "./usePeople";
+import { useTracking } from "./useTracking";
+import { moveTracked, trackedChanges, type TrackedChange } from "@/services/track-changes";
+import { type Mention } from "@/services/mentions";
 import { CommentTour } from "./CommentTour";
 import { useChangeLog } from "./useChangeLog";
 import { CollabPanel, type CollabView, type CommentDraft } from "./CollabPanel";
@@ -532,6 +540,7 @@ export default function Workspace() {
   // useCloud, which hands over what it hears.
   const collabSignal = useRef<CollabSignal>(() => undefined);
   const chatSignal = useRef<() => Promise<void>>(async () => undefined);
+  const mentionSignal = useRef<() => Promise<void>>(async () => undefined);
   const liveRef = useRef<Pick<ReturnType<typeof useLive>, "signal" | "flush"> | null>(null);
   const keepLocal = useRef<() => Promise<void>>(async () => undefined);
   const cloud = useCloud({
@@ -540,8 +549,10 @@ export default function Workspace() {
     apply: applyProject,
     onSignal: (event, payload) => {
       if (event === "presence" || event === "comment" || event === "suggestion")
+{
         collabSignal.current(event, payload);
-      else if (event === "chat") void chatSignal.current();
+        if (event === "comment") void mentionSignal.current();
+      } else if (event === "chat") void chatSignal.current();
       else {
         // Messages may have been missed while the connection or the tab was asleep.
         if (event === "subscribed" || event === "visible") void chatSignal.current();
@@ -702,6 +713,11 @@ export default function Workspace() {
     projectId: cloud.projectId,
     canEdit: live.canEdit,
   });
+  const tracking = useTracking({
+    doc: live.doc,
+    userId: user?.id ?? null,
+    canEdit: live.canEdit,
+  });
   const draft = useDraft({
     doc: live.doc,
     enabled: suggesting,
@@ -745,6 +761,7 @@ export default function Workspace() {
     title,
     files,
     canEdit: live.state === "live" && live.canEdit,
+    userId: user?.id ?? "",
   });
   collabSignal.current = collab.signal;
   const [teamChatOpen, setTeamChatOpen] = useState(false);
@@ -755,6 +772,24 @@ export default function Workspace() {
   });
   chatSignal.current = teamChat.signal;
   const here = useMemo(() => people(collab.peers), [collab.peers]);
+  const seenPeople = useMemo(
+    () => [
+      ...collab.peers.map((peer) => ({ id: peer.userId, name: peer.name })),
+      ...[...collab.comments, ...collab.suggestions].map((item) => ({
+        id: item.author_id,
+        name: item.author_name,
+      })),
+    ],
+    [collab.peers, collab.comments, collab.suggestions],
+  );
+  const { people: members, name: memberName } = usePeople({
+    projectId: cloud.projectId,
+    seen: seenPeople,
+    stamp: here.map((peer) => peer.userId).sort().join(),
+  });
+  const ownId = user?.id ?? "";
+  const others = useMemo(() => members.filter((person) => person.id !== ownId), [members, ownId]);
+  const nameOf = (id: string) => (id === ownId ? t("Du") : memberName(id));
   const [collabView, setCollabView] = useState<CollabView>(null);
   const [commentFilter, setCommentFilter] = useState<CommentFilter>(ALL_OPEN);
   /** The comment shown while walking through them. */
@@ -1035,7 +1070,64 @@ export default function Workspace() {
     return true;
   };
 
+  // Following somebody: their file and their part of the text stay on this screen.
+  const [following, setFollowing] = useState<string | null>(null);
+  const [editorCount, setEditorCount] = useState(0);
+  const { follow: tellFollow } = collab;
+  const followPerson = useCallback(
+    (id: string | null) => {
+      setFollowing(id);
+      tellFollow(id);
+    },
+    [tellFollow],
+  );
+  const followingRef = useRef(following);
+  followingRef.current = following;
+  const stopFollowing = () => {
+    if (followingRef.current) followPerson(null);
+  };
+  /** The tab of that person which moved last. */
+  const leader = following
+    ? (collab.peers
+        .filter((peer) => peer.userId === following)
+        .sort((a, b) => b.seen - a.seen)[0] ?? null)
+    : null;
+  useEffect(() => {
+    if (following && home) followPerson(null);
+  }, [following, home, followPerson]);
+  const leaderGone = Boolean(following) && !leader;
+  useEffect(() => {
+    if (!leaderGone) return;
+    toast.info(t("Die Person, der du gefolgt bist, hat das Projekt verlassen."));
+    followPerson(null);
+  }, [leaderGone, followPerson]);
+  useEffect(() => {
+    if (!leader || shownRef.current[leader.file] === undefined || isImageFile(leader.file)) return;
+    if (leader.file !== active) {
+      setActive(leader.file);
+      return;
+    }
+    const view = editor.current;
+    if (!view?.dom.isConnected || editorFile.current !== active) return;
+    const { doc } = view.state;
+    const start = (line: number) => doc.line(Math.max(1, Math.min(line, doc.lines))).from;
+    const top = leader.top ?? leader.toLine;
+    const onScreen = leader.toLine >= top && leader.toLine <= (leader.bottom ?? leader.toLine);
+    const effects = [EditorView.scrollIntoView(start(top), { y: "start", yMargin: 0 })];
+    view.dispatch({ effects });
+    if (!onScreen) return;
+    // A smaller window shows fewer lines: then the place where that person writes counts.
+    const timer = window.setTimeout(() => {
+      if (view.dom.isConnected)
+        view.dispatch({ effects: EditorView.scrollIntoView(start(leader.toLine), { y: "nearest", yMargin: 30 }) });
+    }, 30);
+    return () => window.clearTimeout(timer);
+    // Only where that person is matters, not every sign of life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [following, leader?.client, leader?.file, leader?.top, leader?.bottom, leader?.toLine, active, editorCount, editorSettings.visual]);
+
   const onFile = (name: string) => {
+    stopFollowing();
     setActive(name);
     setContext([
       name,
@@ -1058,6 +1150,7 @@ export default function Workspace() {
 
   const jumpTo = (location: SourceLocation) => {
     if (files[location.file] === undefined || isImageFile(location.file)) return;
+    stopFollowing();
     if (active === location.file && editorVisible && editor.current)
       reveal(editor.current, location.line);
     else {
@@ -1101,6 +1194,7 @@ export default function Workspace() {
     const previous = editorFile.current === active ? editor.current?.state.selection.main : null;
     editor.current = view;
     editorFile.current = active;
+    if (followingRef.current) setEditorCount((count) => count + 1);
     // The same file in a new editor (project connected, mode switched): stay at the same place.
     if (previous?.head && !pendingJump.current) {
       const at = (position: number) => Math.min(position, view.state.doc.length);
@@ -1143,9 +1237,12 @@ export default function Workspace() {
     try {
       const before = normalizeText(working()[from] ?? "");
       const placed = suggestions.filter((item) => item.file === from);
+      tracking.flush();
+      const noted = live.doc ? trackedChanges(live.doc, from) : [];
       const { files: next, name, changed } = renameFile(working(), from, typed);
       if (name === from) return true;
       if (!updateFiles(moveSource(next, from, name))) return false;
+      if (live.doc) moveTracked(live.doc, name, before, noted);
       if (active === from) setActive(name);
       const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
       setContext(renamed);
@@ -1965,6 +2062,31 @@ export default function Workspace() {
       });
   };
 
+  const decideTracked = (list: TrackedChange[], accept: boolean) => {
+    if (!tracking.decide(list, accept)) toast.info(t("Darüber hat schon jemand anderes entschieden."));
+  };
+  const chooseMode = (next: EditMode) => {
+    setSuggestMode(next === "suggest");
+    if (next === "track") tracking.track(true);
+    else if (next === "edit" && tracking.everyone)
+      toast.info(t("In diesem Projekt werden die Änderungen von allen verfolgt."), {
+        action: { label: t("Für alle ausschalten"), onClick: () => tracking.trackEveryone(false) },
+      });
+    else if (next === "edit") tracking.track(false);
+  };
+  const nextTracked = (by: 1 | -1) => () => {
+    const first = tracking.changes[0];
+    if (!first) {
+      toast.info(t("Es gibt keine verfolgten Änderungen."));
+      return;
+    }
+    inEditor((view) => {
+      if (stepChange(view, by)) return;
+      const text = live.doc?.files()[first.file] ?? "";
+      jumpTo({ file: first.file, line: text.slice(0, first.from).split("\n").length });
+    })();
+  };
+
   const handIn = async () => {
     const changes = draft.draft?.changes() ?? [];
     if (!changes.length) return;
@@ -1991,6 +2113,45 @@ export default function Workspace() {
   };
   const visitThread = (thread: Thread) =>
     visitComment({ thread, line: locateComment(shown[thread.file] ?? "", thread.line, thread.quote) });
+  // Mentions lead to their comment, also into another project.
+  const [wanted, setWanted] = useState<Pick<Mention, "projectId" | "threadId"> | null>(null);
+  const openMention = (mention: Mention) => {
+    mentions.read([mention.id]);
+    setWanted(mention);
+    if (mention.projectId === cloud.projectId) showEditor();
+    else openCloud(mention.projectId);
+  };
+  const mentions = useMentions(user?.id ?? null, (mention) =>
+    toast.info(t("{0} hat dich erwähnt: {1}", mention.author, mention.body.slice(0, 140)), {
+      duration: 10_000,
+      action: { label: t("Ansehen"), onClick: () => openMentionRef.current(mention) },
+    }),
+  );
+  const openMentionRef = useRef(openMention);
+  openMentionRef.current = openMention;
+  mentionSignal.current = mentions.reload;
+  useEffect(() => {
+    if (!wanted || home || wanted.projectId !== cloud.projectId || live.state !== "live") return;
+    if (!collab.comments.length) return;
+    setWanted(null);
+    const thread = threads(collab.comments).find((item) => item.id === wanted.threadId);
+    if (!thread) {
+      toast.info(t("Diesen Kommentar gibt es nicht mehr."));
+      return;
+    }
+    setCommentFilter({ ...ALL_OPEN, state: thread.resolved_at ? "all" : "open" });
+    visitThread(thread);
+    // Waits for the project and its comments; the rest is that of the render in which they came.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, home, cloud.projectId, live.state, collab.comments]);
+  // Whoever has the comments of a project open has seen the mentions in it.
+  const { list: mentionList, unread: unreadMentions, read: readMentions } = mentions;
+  useEffect(() => {
+    if (collabView !== "comments") return;
+    const here = mentionList.filter((item) => item.projectId === cloud.projectId && unreadMentions.has(item.id));
+    if (here.length) readMentions(here.map((item) => item.id));
+  }, [collabView, mentionList, unreadMentions, readMentions, cloud.projectId]);
+
   const walkComments = () => {
     const first = filterThreads(threads(collab.comments), ALL_OPEN, user?.id ?? "", shown)[0];
     setCommentFilter(ALL_OPEN);
@@ -2012,6 +2173,7 @@ export default function Workspace() {
     <CommentTour
       items={tourItems}
       current={tour}
+      userId={user?.id ?? ""}
       canResolve={({ thread }) =>
         live.canEdit || (live.role === "commenter" && thread.author_id === user?.id)
       }
@@ -2034,7 +2196,25 @@ export default function Workspace() {
           ? { doc: editorDoc, ...(draftDoc && live.doc ? { original: live.doc } : {}) }
           : undefined
       }
+      track={{
+        name: nameOf,
+        decide: () =>
+          live.canEdit && !draftDoc ? (change, accept) => decideTracked([change], accept) : null,
+      }}
+      onLines={(top, bottom) => collab.showLines(active, top, bottom)}
+      onOwnMove={stopFollowing}
       readOnly={locked}
+      above={
+        leader && (
+          <div className="follow-bar" style={{ borderColor: leader.color }} role="status">
+            <Eye size={12} />
+            <span>{t("Du folgst {0}. Sobald du selbst scrollst oder schreibst, endet das.", leader.name)}</span>
+            <button className="text-button" onClick={stopFollowing}>
+              {t("Nicht mehr folgen")}
+            </button>
+          </div>
+        )
+      }
       below={tourBar}
       modeControl={
         cloud.projectId ? (
@@ -2042,9 +2222,10 @@ export default function Workspace() {
             role={live.role}
             state={live.state}
             suggesting={suggesting}
+            tracking={tracking.on}
             count={draft.count}
             busy={handingIn}
-            onMode={setSuggestMode}
+            onMode={chooseMode}
             onHandIn={() => void handIn()}
             onDiscard={() => void draft.reset()}
           />
@@ -2570,6 +2751,22 @@ export default function Workspace() {
           { group: t("Projekt"), label: t("Änderungen je Person"), run: () => setCollabView("changes") },
           { group: t("Projekt"), label: t("Kommentare"), run: () => setCollabView("comments") },
           { group: t("Projekt"), label: t("Offene Kommentare durchgehen"), run: walkComments },
+          { group: t("Projekt"), label: t("Nächste verfolgte Änderung"), run: nextTracked(1) },
+          { group: t("Projekt"), label: t("Vorige verfolgte Änderung"), run: nextTracked(-1) },
+          ...(live.canEdit
+            ? [
+                {
+                  group: t("Projekt"),
+                  label: tracking.on ? t("Änderungen nicht mehr verfolgen") : t("Änderungen verfolgen"),
+                  run: () => chooseMode(tracking.on ? "edit" : "track"),
+                },
+              ]
+            : []),
+          ...here.map((peer) => ({
+            group: t("Projekt"),
+            label: following === peer.userId ? t("{0} nicht mehr folgen", peer.name) : t("{0} folgen", peer.name),
+            run: () => followPerson(following === peer.userId ? null : peer.userId),
+          })),
         ]
       : []),
     ...(teamChat.available
@@ -2716,11 +2913,25 @@ export default function Workspace() {
           {!home && cloud.projectId && (
             <>
               {here.length > 0 && (
-                <span className="peer-stack" aria-label={t("Gerade im Projekt: {0}", here.map((peer) => peer.name).join(", "))}>
+                <span className="peer-stack" role="group" aria-label={t("Gerade im Projekt: {0}", here.map((peer) => peer.name).join(", "))}>
                   {here.slice(0, 4).map((peer) => (
-                    <span key={peer.userId} className="peer-dot" style={{ backgroundColor: peer.color }} title={t("{0} ist gerade hier{1}", peer.name, peer.file ? ` · ${peer.file}` : "")}>
+                    <button
+                      key={peer.userId}
+                      className="peer-dot"
+                      style={{ backgroundColor: peer.color }}
+                      aria-pressed={following === peer.userId}
+                      aria-label={following === peer.userId ? t("{0} nicht mehr folgen", peer.name) : t("{0} folgen", peer.name)}
+                      title={[
+                        t("{0} ist gerade hier{1}", peer.name, peer.file ? ` · ${peer.file}` : ""),
+                        ...(collab.peers.some((tab) => tab.userId === peer.userId && tab.follows === ownId)
+                          ? [t("Folgt dir gerade")]
+                          : []),
+                        following === peer.userId ? t("Klick: nicht mehr folgen") : t("Klick: beim Scrollen und Schreiben folgen"),
+                      ].join("\n")}
+                      onClick={() => followPerson(following === peer.userId ? null : peer.userId)}
+                    >
                       {peerInitials(peer.name)}
-                    </span>
+                    </button>
                   ))}
                   {here.length > 4 && <span className="peer-dot more">+{here.length - 4}</span>}
                 </span>
@@ -2749,13 +2960,22 @@ export default function Workspace() {
               </button>
               <button className="privacy-button collab-button" title={t("Vorgeschlagene Änderungen")} aria-label={t("Vorgeschlagene Änderungen")} onClick={() => setCollabView("suggestions")}>
                 <PencilLine size={13} />
-                {suggestions.length > 0 && <span>{suggestions.length}</span>}
+                {suggestions.length + tracking.changes.length > 0 && (
+                  <span>{suggestions.length + tracking.changes.length}</span>
+                )}
               </button>
               <button className="privacy-button collab-button" title={t("Versionsverlauf")} aria-label={t("Versionsverlauf")} onClick={() => setCollabView("versions")}>
                 <History size={13} />
               </button>
             </>
           )}
+          <MentionsMenu
+            list={mentions.list}
+            unread={mentions.unread}
+            title={(id) => cloud.projects.find((project) => project.id === id)?.title ?? t("Projekt")}
+            onOpen={openMention}
+            onReadAll={() => mentions.read(mentions.list.map((item) => item.id))}
+          />
           {!home && !compact && (
             <LayoutMenu
               view={layoutView}
@@ -3248,6 +3468,14 @@ export default function Workspace() {
         canRestore={live.state === "live" && live.canEdit && !suggesting}
         suggesting={suggesting}
         suggestions={suggestions}
+        tracking={{
+          changes: tracking.changes,
+          everyone: tracking.everyone,
+          onEveryone: live.canEdit ? tracking.trackEveryone : null,
+          onDecide: decideTracked,
+          name: nameOf,
+        }}
+        people={others}
         onDecide={decide}
         onWithdraw={async (id) => void (await collab.withdraw(id))}
         onSolve={locked ? undefined : solveComment}

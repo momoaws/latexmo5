@@ -19,7 +19,7 @@ import {
 } from "@codemirror/view";
 import { yCollab, ySyncAnnotation, ySyncFacet, yUndoManagerKeymap } from "y-codemirror.next";
 import { UndoManager } from "yjs";
-import { AcceptedFrom, LOCAL, hunks, type LiveDoc } from "@/services/live-doc";
+import { AcceptedFrom, DECISION, LOCAL, hunks, type LiveDoc } from "@/services/live-doc";
 
 export type RemoteCursor = {
   id: string;
@@ -148,12 +148,25 @@ export const remoteMarks = StateField.define<DecorationSet>({
 const undoManagers = new WeakMap<LiveDoc, Map<string, UndoManager>>();
 
 /** Undo takes back this person's own changes only; it survives switching between files. */
-function undoManager(live: LiveDoc, file: string): UndoManager {
+export function undoManager(live: LiveDoc, file: string): UndoManager {
   let files = undoManagers.get(live);
   if (!files) undoManagers.set(live, (files = new Map()));
   let manager = files.get(file);
-  if (!manager)
-    files.set(file, (manager = new UndoManager(live.text(file), { trackedOrigins: new Set<unknown>([LOCAL, AcceptedFrom]) })));
+  if (!manager) {
+    // The notes about tracked changes belong to it, so a decision about one can be taken back.
+    const created: UndoManager = new UndoManager([live.text(file), live.notes(file)] as never[], {
+      trackedOrigins: new Set<unknown>([LOCAL, AcceptedFrom, DECISION]),
+      // A decision is a step of its own, apart from what was typed just before and after it.
+      captureTransaction: ({ origin }) => {
+        if (origin === DECISION) created.stopCapturing();
+        return true;
+      },
+    });
+    created.on("stack-item-added", ({ origin }: { origin: unknown }) => {
+      if (origin === DECISION) created.stopCapturing();
+    });
+    files.set(file, (manager = created));
+  }
   return manager;
 }
 

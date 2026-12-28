@@ -529,6 +529,10 @@ export type Database = {
       }
       open_project_link: { Args: { p_join: boolean; p_token: string }; Returns: Json }
       owned_project_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
+      project_people: {
+        Args: { p_project: string }
+        Returns: { id: string; name: string; role: string }[]
+      }
       project_role: { Args: { p_project: string }; Returns: string }
       pull_project_doc: {
         Args: { p_after: number; p_project: string }

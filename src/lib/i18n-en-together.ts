@@ -1,0 +1,38 @@
+/** The English texts of tracked changes, following somebody and mentions. */
+export const together: Record<string, string> = {
+  "Änderungen verfolgen": "Track changes",
+  "Änderungen nicht mehr verfolgen": "Stop tracking changes",
+  "Änderungen von allen im Projekt verfolgen": "Track changes by everyone in the project",
+  "Verfolgte Änderung": "Tracked change",
+  "Verfolgte Änderungen": "Tracked changes",
+  "Nächste verfolgte Änderung": "Next tracked change",
+  "Vorige verfolgte Änderung": "Previous tracked change",
+  "Es gibt keine verfolgten Änderungen.": "There are no tracked changes.",
+  "In diesem Projekt werden die Änderungen von allen verfolgt.": "This project tracks the changes of everyone.",
+  "Für alle ausschalten": "Turn off for everyone",
+  "Alle {0} ablehnen": "Reject all {0}",
+  "Wirklich alle ablehnen?": "Really reject all?",
+  "Eingereichte Vorschläge": "Submitted suggestions",
+  "Keine offenen Änderungen.": "No open changes.",
+  "Stell im Editor oben von „Bearbeiten“ auf „Änderungen verfolgen“ um, damit alle sehen, was du änderst. Mit „Vorschlagen“ bleibt es bei dir, bis du es einreichst.":
+    "Switch from “Edit” to “Track changes” at the top of the editor so everyone sees what you change. With “Suggest” it stays with you until you submit it.",
+  "Bearbeiten ändert den Text sofort. Beim Verfolgen sehen alle farbig im Text, was du geändert hast, und wer bearbeiten darf, kann es annehmen oder ablehnen. Vorschlagen sammelt deine Änderungen, bis du sie einreichst.":
+    "Editing changes the text right away. With tracking, everyone sees what you changed in colour in the text, and editors can accept or reject it. Suggesting collects your changes until you submit them.",
+  "Ehemaliges Mitglied": "Former member",
+  "{0} folgen": "Follow {0}",
+  "{0} nicht mehr folgen": "Stop following {0}",
+  "Folgt dir gerade": "Is following you",
+  "Klick: beim Scrollen und Schreiben folgen": "Click: follow while they scroll and type",
+  "Klick: nicht mehr folgen": "Click: stop following",
+  "Nicht mehr folgen": "Stop following",
+  "Du folgst {0}. Sobald du selbst scrollst oder schreibst, endet das.":
+    "You are following {0}. This ends as soon as you scroll or type yourself.",
+  "Die Person, der du gefolgt bist, hat das Projekt verlassen.": "The person you were following has left the project.",
+  Erwähnungen: "Mentions",
+  "Erwähnungen, neu: {0}": "Mentions, new: {0}",
+  "Alle als gelesen markieren": "Mark all as read",
+  "Mitglieder erwähnen": "Mention members",
+  "Kommentar schreiben, mit @ jemanden erwähnen …": "Write a comment, mention someone with @ …",
+  "{0} hat dich erwähnt: {1}": "{0} mentioned you: {1}",
+  "Diesen Kommentar gibt es nicht mehr.": "This comment no longer exists.",
+};

@@ -56,6 +56,7 @@ import { toast } from "sonner";
 import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
 import type { LiveDoc } from "@/services/live-doc";
 import { listTyping } from "./list-typing";
+import { trackMarks, type TrackOptions } from "./track-marks";
 import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
@@ -141,7 +142,15 @@ export type EditorProps = {
    * `original` the document is a private copy and the editor shows how it differs.
    */
   live?: { doc: LiveDoc; original?: LiveDoc } | undefined;
+  /** Names and decisions for the tracked changes shown in the text. */
+  track?: Omit<TrackOptions, "live" | "file"> | undefined;
+  /** The first and last line on the screen. */
+  onLines: (top: number, bottom: number) => void;
+  /** The person moves in the text themselves: a key, the wheel or the pointer. */
+  onOwnMove: () => void;
   readOnly: boolean;
+  /** Stands over the text. */
+  above?: React.ReactNode;
   /** Stands under the text, without covering it. */
   below?: React.ReactNode;
   /** Switch between editing and suggesting, or a note about what this person may do. */
@@ -417,6 +426,14 @@ export function EditorPane(p: EditorProps) {
           )
         : [],
       live ? liveText(live.doc, p.file, live.original) : [],
+      live
+        ? trackMarks({
+            live: live.doc,
+            file: p.file,
+            name: (id) => latest.current.track?.name(id) ?? "",
+            decide: () => latest.current.track?.decide() ?? null,
+          })
+        : [],
       remoteMarks,
       citeMarks,
       errorMarks,
@@ -546,6 +563,34 @@ export function EditorPane(p: EditorProps) {
     view.current?.dispatch({ effects: setErrorMarks.of(p.errors) });
   }, [p.errors]);
 
+  useEffect(() => {
+    if (!created) return;
+    const box = created.scrollDOM;
+    let frame = 0;
+    const tell = () => {
+      frame = 0;
+      const { top, bottom } = box.getBoundingClientRect();
+      // Hidden behind another view there are no lines on the screen.
+      if (bottom <= top) return;
+      const { doc } = created.state;
+      const line = (y: number) =>
+        doc.lineAt(created.lineBlockAtHeight(Math.max(0, y - created.documentTop)).from).number;
+      latest.current.onLines(line(top + 4), line(bottom - 4));
+    };
+    const scrolled = () => {
+      frame ||= requestAnimationFrame(tell);
+    };
+    const moved = () => latest.current.onOwnMove();
+    const own = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    scrolled();
+    box.addEventListener("scroll", scrolled, { passive: true });
+    for (const name of own) created.dom.addEventListener(name, moved, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      box.removeEventListener("scroll", scrolled);
+      for (const name of own) created.dom.removeEventListener(name, moved);
+    };
+  }, [created]);
   const quiet = [...rulesOff(p.files[findMainFile(p.files)] ?? "")].join();
   useEffect(() => {
     created?.dispatch({ effects: checkAgain.of(null) });
@@ -919,6 +964,7 @@ export function EditorPane(p: EditorProps) {
           <span>{t("In Vorschau zeigen")}</span>
         </button>
       </div>
+      {p.above}
       <div className={themed ? "editor-content themed" : "editor-content"}>
         <CodeMirror
           value={initial ?? p.content}
