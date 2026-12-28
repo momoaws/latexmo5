@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
-import { startOfText, visualEditor } from "@/components/studio/visual-editor";
+import { startOfText, toggleSection, visualEditor } from "@/components/studio/visual-editor";
 import { toggleFormat } from "@/components/studio/editor-actions";
-import { definitionsOf, parseVisual } from "@/services/visual-parse";
+import { definitionsOf, parseVisual, sectionsOf } from "@/services/visual-parse";
 
 // jsdom has no layout; the editor asks for the size of its text now and then.
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 
 let view: EditorView;
 /** Opens a text; "|" is the cursor, two of them a selection. */
-function open(text: string) {
+function open(text: string, preamble = "") {
   const [before = "", middle, after] = text.split("|");
   const doc = before + (middle ?? "") + (after ?? "");
   const head = after === undefined ? before.length : before.length + (middle ?? "").length;
@@ -19,11 +19,12 @@ function open(text: string) {
     state: EditorState.create({
       doc,
       extensions: visualEditor({
-        preamble: () => "",
+        preamble: () => preamble,
         main: () => doc,
         image: () => undefined,
         cite: () => "",
         onOpenFile: () => undefined,
+        packages: () => null,
         onPaste: () => undefined,
       }),
       selection: { anchor: before.length, head },
@@ -140,5 +141,59 @@ describe("visual editor", () => {
     expect(found).toContain("\\N");
     expect(found).not.toContain("\\Z");
     expect(found).not.toContain("Text");
+  });
+
+  it("folds a section up to the next heading of its rank and opens it for the cursor", () => {
+    const source = "\\section{Eins}\nText \\textbf{a}\n\\subsection{Innen}\n$x$\n\n\\section{Zwei}\nEnde\n\\end{document}";
+    const parts = sectionsOf(parseVisual(source), source).map((part) => source.slice(part.from, part.to));
+    expect(parts).toEqual(["\nText \\textbf{a}\n\\subsection{Innen}\n$x$", "\n$x$", "\nEnde\n\\end{document}"]);
+    open(`${source.replace("\n\\end{document}", "")}|`);
+    toggleSection(view, 0);
+    const shown = () => view.contentDOM.textContent ?? "";
+    expect(shown()).toContain("Eins");
+    expect(shown()).not.toContain("Innen");
+    expect(shown()).toContain("Zwei");
+    expect(view.contentDOM.querySelectorAll(".cm-ve-fold.folded")).toHaveLength(1);
+    expect(text()).toBe(source.replace("\n\\end{document}", ""));
+    view.dispatch({ selection: { anchor: source.indexOf("Innen") } });
+    expect(shown()).toContain("Innen");
+    expect(view.contentDOM.querySelectorAll(".cm-ve-fold.folded")).toHaveLength(0);
+    toggleSection(view, 0);
+    expect(view.state.selection.main.head).toBe("\\section{Eins}".length);
+    toggleSection(view, 0);
+    expect(shown()).toContain("Innen");
+  });
+
+  it("stops a section before the end of the document", () => {
+    const source = "\\begin{document}\n\\section{A}\nText\n\n\\end{document}\n";
+    expect(sectionsOf(parseVisual(source), source)).toEqual([{ at: 17, from: 28, to: 33 }]);
+  });
+
+  it("sets nested environments in step by step and names them like the document", () => {
+    open(
+      "|Text\n\\begin{satz}[Euler]\nAussen\n\\begin{quote}\n\\begin{itemize}\n\\item Innen\n\\end{itemize}\n\\end{quote}\n\\end{satz}",
+      "\\newtheorem{satz}[thm]{Satz}",
+    );
+    const line = (word: string) =>
+      [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-line")].find((item) => item.textContent?.includes(word));
+    expect(line("Euler")?.textContent).toContain("Satz (Euler)");
+    expect(line("Aussen")?.style.paddingLeft).toBe("2.1em");
+    expect(line("Innen")?.style.paddingLeft).toBe("5.2em");
+    expect(line("Innen")?.className).toContain("cm-ve-quote");
+  });
+
+  it("hides boxes and the arguments of environments around their content", () => {
+    open(
+      "|Text\n\\resizebox{\\textwidth}{!}{%\nBreit\n}\n\\begin{wrapfigure}[5]{r}{0.4\\textwidth}\nFigur\n\\end{wrapfigure}\n\\begin{tcolorbox}[title={Merke, gut}]\nKasten\n\\end{tcolorbox}\n\\noindent {klein}",
+    );
+    const shown = view.contentDOM.textContent ?? "";
+    expect(shown).not.toMatch(/resizebox|textwidth|!|0\.4|wrapfigure|noindent/);
+    expect(shown).toContain("Merke, gut");
+    expect(shown).toContain("{klein}");
+  });
+
+  it("finds the end of an environment that holds another of the same name", () => {
+    const source = "\\begin{tabular}{l}\\begin{tabular}{l}a\\end{tabular}\\end{tabular} b";
+    expect(parseVisual(source).nodes[0]).toMatchObject({ kind: "table", from: 0, to: source.length - 2 });
   });
 });

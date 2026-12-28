@@ -141,6 +141,11 @@ const NEEDS: Array<[RegExp, string]> = [
     "xcolor",
   ],
   [/\\(?:rowcolor|cellcolor|columncolor|arrayrulecolor)(?![a-zA-Z])/, "colortbl"],
+  // colortbl alone does not know mixtures such as red!20.
+  [/\\(?:rowcolor|cellcolor|columncolor)\{[^}]*!/, "xcolor"],
+  [/>\{[^}]*\\arraybackslash/, "array"],
+  [/\\begin\{(?:subfigure|subtable)\}|\\subcaptionbox\b/, "subcaption"],
+  [/\\begin\{(?:wrapfigure|wraptable)\}/, "wrapfig"],
   [/\\href(?![a-zA-Z])/, "hyperref"],
   [/\\begin\{axis\}|\\addplot|\\pgfplotsset/, "pgfplots"],
   [/\\begin\{tikzpicture\}|\\tikz\b/, "tikz"],
@@ -159,6 +164,8 @@ const IMPLIED: Record<string, string[]> = {
   tikz: ["pgfplots", "tikz-cd", "circuitikz"],
   amsmath: ["mathtools"],
   amssymb: ["unicode-math"],
+  array: ["tabularx", "tabulary", "colortbl", "xltabular", "makecell"],
+  subcaption: ["subfigure", "subfig"],
 };
 
 /**

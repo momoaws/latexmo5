@@ -1,4 +1,5 @@
 import { Settings2 } from "lucide-react";
+import { PopoverClose } from "@radix-ui/react-popover";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { t } from "@/lib/i18n";
 import {
@@ -13,7 +14,7 @@ import {
 } from "./editor-settings";
 
 /** Font, keys and helpers of the editor; the choice stays in this browser. */
-export function EditorSettingsMenu() {
+export function EditorSettingsMenu(p: { onRules: () => void }) {
   const settings = useEditorSettings();
   const toggle = (
     name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "hardWrap",
@@ -153,6 +154,11 @@ export function EditorSettingsMenu() {
         {toggle("brackets", t("Klammern automatisch schließen"))}
         {toggle("mathPreview", t("Formel am Cursor anzeigen"))}
         {toggle("check", t("LaTeX beim Tippen prüfen"))}
+        <PopoverClose asChild>
+          <button className="setting-link" onClick={p.onRules}>
+            {t("Prüfregeln des Projekts …")}
+          </button>
+        </PopoverClose>
         <h4>{t("Tastenkürzel")}</h4>
         <dl className="shortcut-list">
           {(

@@ -1,4 +1,5 @@
 import { handin } from "./i18n-en-handin";
+import { checks } from "./i18n-en-checks";
 import { claims } from "./i18n-en-claims";
 import { editor } from "./i18n-en-editor";
 import { science } from "./i18n-en-science";
@@ -13,6 +14,7 @@ export const en: Record<string, string> = {
   ...handin,
   ...claims,
   ...editor,
+  ...checks,
   Design: "Theme",
   Anmelden: "Sign in",
   Konto: "Account",
@@ -1748,7 +1750,6 @@ export const en: Record<string, string> = {
   "Lizenzen der Wörterbücher": "Dictionary licences",
   "Vorschläge für {0}": "Suggestions for {0}",
   "Vorschläge werden gesucht …": "Looking for suggestions …",
-  "Zum eigenen Wörterbuch hinzufügen": "Add to your dictionary",
   "Kein Vorschlag gefunden": "No suggestion found",
   "Die Rechtschreibprüfung ist abgebrochen.": "The spell check stopped.",
   "{0} Sie stehen oben im Vorschlag.": "{0} They are in the suggestion above.",
@@ -2487,4 +2488,13 @@ export const en: Record<string, string> = {
   "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt": "When signing in with GitHub is offered and you use it",
   "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von Google deine E-Mail-Adresse, deinen Namen und dein Profilbild. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From Google we receive your email address, your name and your profile picture. No projects",
   "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From GitHub we receive your email address, your name and your profile picture, but no access to your repositories. No projects",
+  "Abschnitt einklappen": "Fold section",
+  "Abschnitt ausklappen": "Unfold section",
+  "Kasten": "Box",
+  "Folie": "Slide",
+  "Zellen einfärben": "Colour cells",
+  "Keine Farbe": "No colour",
+  "Spaltenbreite": "Column width",
+  "Breite: automatisch": "Width: automatic",
+  "{0} % der Textbreite": "{0} % of the text width",
 };

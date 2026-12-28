@@ -5920,12 +5920,64 @@ dl.paper-list dd {
 .cm-visual .cm-ve-quote,
 .cm-visual .cm-ve-quotation {
   padding-right: 2.4em;
-  padding-left: 2.4em;
+}
+/* In the margin beside a heading; seen when the mouse is there or the section is folded. */
+.cm-visual :is(.cm-ve-h1, .cm-ve-h2, .cm-ve-h3, .cm-ve-h4, .cm-ve-h5) {
+  position: relative;
+}
+.cm-ve-fold {
+  position: absolute;
+  bottom: 0;
+  left: -14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 1.65em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+}
+.cm-ve-fold::before {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: translateY(-2px) rotate(45deg);
+}
+.cm-ve-fold.folded::before {
+  transform: translateX(-2px) rotate(-45deg);
+}
+.cm-line:hover > .cm-ve-fold,
+.cm-ve-fold.folded,
+.cm-ve-fold:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .cm-ve-fold {
+    opacity: 1;
+  }
+}
+.cm-visual .cm-foldPlaceholder {
+  margin-left: 0.5em;
+  padding: 0 7px;
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--muted-foreground);
 }
 .cm-visual .cm-ve-figure,
 .cm-visual .cm-ve-table:is(.cm-line),
+.cm-visual :is(.cm-ve-wrapfigure, .cm-ve-wraptable, .cm-ve-SCfigure, .cm-ve-SCtable),
+.cm-visual :is(.cm-ve-sidewaysfigure, .cm-ve-sidewaystable),
 .cm-visual .cm-ve-center {
   text-align: center;
+}
+.cm-visual .cm-ve-flushright {
+  text-align: right;
 }
 div.cm-ve-table:not(.cm-line) {
   position: relative;
@@ -5963,8 +6015,49 @@ div.cm-ve-table:not(.cm-line) {
 .cm-ve-table td.line-right {
   border-right: 1px solid var(--foreground);
 }
+.cm-ve-table td.wide {
+  min-width: calc(var(--share) * 620px);
+  max-width: calc(var(--share) * 620px);
+  white-space: normal;
+}
+.cm-ve-table td.filled {
+  background: var(--fill);
+}
 .cm-ve-table td.marked {
   background: var(--selection);
+}
+.cm-ve-table td.filled.marked {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.cm-ve-table-caption {
+  padding-bottom: 6px;
+  font-size: 0.92em;
+}
+.cm-ve-table-fill {
+  position: relative;
+  display: inline-flex;
+}
+.cm-ve-table-fill > span {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: -4px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(5, 22px);
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+}
+.cm-ve-table-fill > span > button {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+}
+.cm-ve-table-fill > span > button.none {
+  background: linear-gradient(to top right, transparent 47%, var(--destructive) 47% 53%, transparent 53%);
 }
 .cm-ve-table td.editing > div {
   visibility: hidden;
@@ -6014,7 +6107,7 @@ div.cm-ve-table:not(.cm-line) {
   border-radius: 4px;
   background: none;
 }
-.cm-ve-table-bar button:hover:not(:disabled) {
+.cm-ve-table-bar > div > button:hover:not(:disabled) {
   background: var(--accent);
 }
 .cm-ve-table-bar button:disabled {
@@ -6422,6 +6515,66 @@ div.cm-ve-table:not(.cm-line) {
   background: var(--card);
   color: var(--foreground);
 }
+.cm-editor .cm-diagnosticAction.cm-quiet-action {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+}
+.cm-spell-choice.own {
+  margin-top: 0;
+  border-top: 0;
+}
+
+/* Rules of the check while typing. */
+.rule-groups {
+  display: grid;
+  gap: 14px;
+  max-height: 55vh;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.rule-groups fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rule-groups legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.rule-groups .setting-check span {
+  flex: 1;
+  min-width: 0;
+}
+.rule-groups code {
+  color: var(--muted-foreground);
+  font-family: var(--font-code);
+  font-size: 10px;
+}
+.rule-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.setting-link {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  text-align: left;
+  text-decoration: underline;
+}
+/* Menus of the toolbar open above the list of remarks. */
+.cm-editor .cm-panels {
+  z-index: 20;
+}
+
 
 /* ---- Scrolling ---- */
 /* On ordinary screens the browser moves text smoothly only over a background of its own. */
