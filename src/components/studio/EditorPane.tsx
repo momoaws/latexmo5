@@ -41,6 +41,8 @@ import {
   Quote,
   Percent,
   LocateFixed,
+  Maximize2,
+  Minimize2,
   FileSearch,
   ListChecks,
   GitBranch,
@@ -124,6 +126,9 @@ export type EditorProps = {
   dock: "bottom" | "right";
   onDock: () => void;
   onSwap: () => void;
+  /** Everything but the text away, and back; undefined where there is nothing to hide. */
+  onFocusMode?: (() => void) | undefined;
+  focusMode: boolean;
   onTool: (tool: string) => void;
   onCompile: () => void;
   onSendSelection: () => void;
@@ -788,6 +793,18 @@ export function EditorPane(p: EditorProps) {
           >
             <ArrowLeftRight size={14} />
           </button>
+          {p.onFocusMode && (
+            <button
+              className="icon-button"
+              aria-pressed={p.focusMode}
+              aria-label={p.focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text")}
+              title={`${p.focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text")} (${t("Strg/⌘ + {0}", "⇧Enter")})`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onFocusMode}
+            >
+              {p.focusMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+          )}
           <span className="toolbar-divider" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

@@ -978,6 +978,9 @@ export default function Workspace() {
         if (e.ctrlKey && !e.shiftKey && editorSettings.keys !== "default" && editor.current?.hasFocus) return;
         e.preventDefault();
         setPalette(true);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === "Enter") {
+        e.preventDefault();
+        if (!compact) setFocusMode((on) => !on);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setSidebarTab("Dateien");
@@ -988,7 +991,7 @@ export default function Workspace() {
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [recompile, refreshDraft, home, editorSettings.keys]);
+  }, [recompile, refreshDraft, home, compact, editorSettings.keys]);
 
   const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
@@ -2316,6 +2319,8 @@ export default function Workspace() {
         setChatOpen(true);
       }}
       onSwap={() => setSwapped(!swapped)}
+      onFocusMode={compact ? undefined : () => setFocusMode(!focusMode)}
+      focusMode={focusMode}
       onTool={tool}
       onCompile={recompile}
       onSendSelection={() => {
@@ -2904,6 +2909,7 @@ export default function Workspace() {
     {
       group: t("Ansicht"),
       label: focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text"),
+      keys: "⇧Enter",
       run: () => setFocusMode(!focusMode),
     },
     { group: t("Ansicht"), label: t("PDF präsentieren"), run: present },

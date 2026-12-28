@@ -174,6 +174,7 @@ export function EditorSettingsMenu(p: { onRules: () => void }) {
               [t("Zur Definition springen"), t("Klick")],
               [t("Suchen und ersetzen"), "F"],
               [t("Befehlspalette"), "P"],
+              [t("Fokusmodus: nur der Text"), "⇧Enter"],
             ] as const
           ).map(([label, keys]) => (
             <div key={label}>
