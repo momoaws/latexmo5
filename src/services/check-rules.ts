@@ -4,7 +4,7 @@
  * for one line in a comment on it ("% check-off: dots"). So both travel with the project to
  * everybody who works on it. The comments of ChkTeX ("% chktex 8") are understood as well.
  */
-export type RuleGroup = "latex" | "typography";
+export type RuleGroup = "latex" | "typography" | "grammar" | "style";
 export type CheckRule = {
   id: string;
   group: RuleGroup;
@@ -16,6 +16,8 @@ export type CheckRule = {
 export const RULE_GROUPS: Record<RuleGroup, string> = {
   latex: "LaTeX-Fehler",
   typography: "Satz und Zeichen",
+  grammar: "Grammatik und Zeichensetzung",
+  style: "Stil",
 };
 
 /** Labels stay German and go through t() where they are shown. */
@@ -43,6 +45,26 @@ export const CHECK_RULES: CheckRule[] = [
   { id: "math-function", group: "typography", label: "Funktionsnamen wie sin oder log in Formeln kursiv", chktex: 35 },
   { id: "math-times", group: "typography", label: "Buchstabe x als Malzeichen", chktex: 29 },
   { id: "abbreviation", group: "typography", label: "Abkürzungen wie z.B. ohne schmalen Abstand" },
+  { id: "das-dass", group: "grammar", label: "das und dass verwechselt" },
+  { id: "comma", group: "grammar", label: "Komma vor Nebensätzen fehlt" },
+  { id: "case", group: "grammar", label: "Falscher Fall nach Präpositionen wie wegen oder mit" },
+  { id: "comparison", group: "grammar", label: "wie statt als nach Vergleichen" },
+  { id: "confused", group: "grammar", label: "Verwechselte Wörter wie seid und seit" },
+  { id: "agreement", group: "grammar", label: "Einzahl und Mehrzahl passen nicht zusammen" },
+  { id: "expression", group: "grammar", label: "Falsche feste Wendungen" },
+  { id: "pair", group: "grammar", label: "weder ohne noch, sowohl ohne als auch" },
+  { id: "date", group: "grammar", label: "Punkt nach der Tageszahl fehlt" },
+  { id: "repeated", group: "grammar", label: "Wort steht doppelt" },
+  { id: "missing-space", group: "grammar", label: "Leerzeichen nach einem Satzzeichen fehlt" },
+  { id: "double-dot", group: "grammar", label: "Zwei Punkte am Satzende" },
+  { id: "sentence-start", group: "grammar", label: "Satz beginnt klein" },
+  { id: "english", group: "grammar", label: "Englische Grammatik (Harper)" },
+  { id: "long-sentence", group: "style", label: "Sehr lange Sätze" },
+  { id: "same-start", group: "style", label: "Drei Sätze beginnen gleich" },
+  { id: "filler", group: "style", label: "Füllwörter" },
+  { id: "colloquial", group: "style", label: "Umgangssprache" },
+  { id: "redundant", group: "style", label: "Doppelt Gesagtes" },
+  { id: "in-year", group: "style", label: "„in 2020“ statt „im Jahr 2020“" },
 ];
 
 const BY_NUMBER = new Map(CHECK_RULES.flatMap((rule) => (rule.chktex ? [[rule.chktex, rule.id] as const] : [])));

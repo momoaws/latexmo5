@@ -21,6 +21,8 @@ export function CheckRulesDialog(p: {
   const main = p.files[findMainFile(p.files)] ?? "";
   const off = useMemo(() => rulesOff(main), [main]);
   if (!p.open) return null;
+  // Harper has hundreds of rules; only those somebody switched off are worth a line.
+  const single = [...off].filter((id) => id.startsWith("en-"));
   const save = (next: Set<string>) =>
     p.onFiles((files) => {
       const name = findMainFile(files);
@@ -58,9 +60,23 @@ export function CheckRulesDialog(p: {
               ))}
             </fieldset>
           ))}
+          {single.length > 0 && (
+            <fieldset disabled={p.readOnly}>
+              <legend>{t("Einzelne Regeln für Englisch")}</legend>
+              {single.map((id) => (
+                <label key={id} className="setting-check">
+                  <input type="checkbox" checked={false} onChange={() => toggle(id, true)} />
+                  <span>{id.slice(3).replace(/(?<=[a-z])(?=[A-Z])/g, " ")}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
         </div>
         <p className="rule-note">
           {t("Für eine einzelne Zeile genügt dahinter ein Kommentar wie {0}. Auch {1} aus ChkTeX wird verstanden.", "% check-off: dots", "% chktex 11")}
+        </p>
+        <p className="rule-note">
+          {t("Alles wird in deinem Browser geprüft, dein Text wird dafür nicht verschickt. Für englische Texte lädt die Grammatikprüfung einmal etwa 8 MB.")}
         </p>
         {off.size > 0 && !p.readOnly && (
           <button className="secondary-button" onClick={() => save(new Set())}>

@@ -25,7 +25,9 @@ import {
 } from "@/services/visual-parse";
 import { mixColor, readPalette } from "@/services/latex-colors";
 import { drawFormula, formulaAt } from "./math-preview";
-import { tableWidget } from "./visual-table";
+import { imageShare, placeOf, shareOf, type Align, type Group } from "@/services/latex-figure";
+import { pick, visualPanel } from "./visual-panel";
+import { tableWidget, type Packages } from "./visual-table";
 
 /** What the visual editor asks its surroundings for; read anew each time. */
 export type VisualSources = {
@@ -34,9 +36,13 @@ export type VisualSources = {
   /** The text with \title, \author and \date. */
   main: () => string;
   image: (path: string) => string | undefined;
+  /** The names of the project's pictures. */
+  pictures: () => string[];
   /** Author and year of a source. */
   cite: (key: string) => string;
   onOpenFile: (path: string) => void;
+  /** Loads the packages some new LaTeX needs; what belongs into this file is returned. */
+  packages: Packages;
   /** Puts converted LaTeX in, with the packages it needs. */
   onPaste: (view: EditorView, latex: string) => void;
 };
@@ -79,6 +85,175 @@ class Stand extends WidgetType {
   }
   override get estimatedHeight(): number {
     return this.height;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+type Drawn = { path: string; url: string | undefined; share: number | null };
+function drawPicture(dom: HTMLElement, picture: Drawn): void {
+  let image = dom.querySelector("img");
+  if (!picture.url) {
+    dom.replaceChildren(picture.path);
+    dom.classList.add("missing");
+    return;
+  }
+  dom.classList.remove("missing");
+  if (!image) {
+    image = window.document.createElement("img");
+    image.draggable = false;
+    dom.replaceChildren(image);
+  }
+  // Setting the same address again would make the picture flicker.
+  if (image.getAttribute("src") !== picture.url) image.src = picture.url;
+  image.alt = picture.path;
+}
+const sized = (dom: HTMLElement, share: number | null) => {
+  dom.classList.toggle("sized", share !== null);
+  if (share === null) dom.style.removeProperty("--share");
+  else dom.style.setProperty("--share", String(Math.min(1, share)));
+};
+
+/** Opens the panel of the picture that was pressed. */
+function pickOn(dom: HTMLElement, view: EditorView): void {
+  dom.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || !(event.target instanceof Element)) return;
+    const target = event.target.closest<HTMLElement>("[data-image]");
+    if (!target) return;
+    event.preventDefault();
+    const at = view.posAtDOM(dom) + Number(target.dataset["image"]);
+    // Who may not change anything sees the source, as everywhere.
+    if (view.state.readOnly) view.dispatch({ selection: { anchor: at + 1 } });
+    else view.dispatch({ effects: pick.of({ kind: "image", at, focus: event.target.closest(".caption") !== null }) });
+  });
+}
+
+class ImageWidget extends WidgetType {
+  constructor(
+    private readonly picture: Drawn,
+    private readonly align: Align,
+    private readonly block: boolean,
+    /** Where the command starts, counted from the start of the widget. */
+    private readonly offset: number,
+    private readonly style: string,
+  ) {
+    super();
+  }
+  override eq(other: ImageWidget): boolean {
+    const { picture } = other;
+    return (
+      picture.path === this.picture.path &&
+      picture.url === this.picture.url &&
+      picture.share === this.picture.share &&
+      other.align === this.align &&
+      other.block === this.block &&
+      other.offset === this.offset &&
+      other.style === this.style
+    );
+  }
+  private fill(dom: HTMLElement, frame: HTMLElement): void {
+    dom.className = `cm-ve-image ${this.align}`;
+    dom.style.cssText = this.style;
+    dom.dataset["widget"] = this.block ? "block" : "inline";
+    frame.dataset["image"] = String(this.offset);
+    frame.title = t("Klicken, um Größe und Anordnung zu ändern");
+    drawPicture(frame, this.picture);
+    sized(frame, this.picture.share);
+    if (this.align.startsWith("wrap")) dom.dataset["note"] = t("Der Text läuft daran vorbei");
+    else delete dom.dataset["note"];
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const dom = window.document.createElement(this.block ? "div" : "span");
+    const frame = window.document.createElement("span");
+    frame.className = "frame";
+    dom.append(frame);
+    this.fill(dom, frame);
+    pickOn(dom, view);
+    return dom;
+  }
+  override updateDOM(dom: HTMLElement): boolean {
+    const frame = dom.querySelector<HTMLElement>(".frame");
+    if (!frame || !dom.classList.contains("cm-ve-image") || (dom.dataset["widget"] === "block") !== this.block) return false;
+    this.fill(dom, frame);
+    return true;
+  }
+  override get estimatedHeight(): number {
+    return this.block ? 200 : -1;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** Pictures side by side with their captions, as subfigures stand on the page. */
+class PicturesWidget extends WidgetType {
+  private readonly key: string;
+  constructor(
+    private readonly group: Group,
+    private readonly source: string,
+    private readonly offset: number,
+    private readonly urls: Array<string | undefined>,
+    private readonly preamble: string,
+    private readonly style: string,
+    private readonly block: boolean,
+  ) {
+    super();
+    this.key = [source, offset, style, preamble.length, block, ...urls].join("\n");
+  }
+  override eq(other: PicturesWidget): boolean {
+    return other.key === this.key;
+  }
+  private fill(dom: HTMLElement): void {
+    const { parts, breaks, from } = this.group;
+    const known = new Map([...dom.querySelectorAll<HTMLElement>(".picture")].map((item) => [item.dataset["path"], item]));
+    dom.style.cssText = this.style;
+    const text = (span: { from: number; to: number }) => this.source.slice(span.from - from, span.to - from);
+    dom.replaceChildren(
+      ...parts.flatMap((part, index) => {
+        const item = window.document.createElement("div");
+        item.className = "cm-ve-part";
+        item.dataset["image"] = String(part.image.from - from + this.offset);
+        item.title = t("Klicken, um Größe und Anordnung zu ändern");
+        const own = imageShare(part.image.options);
+        sized(item, part.width ? shareOf(text(part.width)) : own);
+        const picture = known.get(part.image.path) ?? window.document.createElement("div");
+        known.delete(part.image.path);
+        picture.className = "picture";
+        picture.dataset["path"] = part.image.path;
+        drawPicture(picture, { path: part.image.path, url: this.urls[index], share: null });
+        picture.style.width = part.width && own ? `${Math.min(1, own) * 100}%` : "100%";
+        item.append(picture);
+        const caption = part.caption ? text(part.caption).trim() : "";
+        if (part.width || part.caption) {
+          const line = window.document.createElement("div");
+          line.className = caption ? "caption" : "caption empty";
+          line.innerHTML = `(${String.fromCharCode(97 + index)}) ${caption ? renderSnippet(caption, this.preamble) : ""}`;
+          if (!caption) line.append(t("Beschriftung"));
+          item.append(line);
+        }
+        if (!breaks.includes(index)) return [item];
+        const row = window.document.createElement("div");
+        row.className = "break";
+        return [row, item];
+      }),
+    );
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const dom = window.document.createElement("div");
+    dom.className = "cm-ve-pictures";
+    dom.dataset["widget"] = "block";
+    this.fill(dom);
+    pickOn(dom, view);
+    return dom;
+  }
+  override updateDOM(dom: HTMLElement): boolean {
+    if (!dom.classList.contains("cm-ve-pictures")) return false;
+    this.fill(dom);
+    return true;
+  }
+  override get estimatedHeight(): number {
+    return 180 * (this.group.breaks.length + 1);
   }
   override ignoreEvent(): boolean {
     return true;
@@ -242,12 +417,28 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
     return `padding-left: ${Number((indent + 1).toFixed(2))}em${bars.length ? `; background-image: ${lines}; background-position: ${places}; background-size: 2px 100%; background-repeat: no-repeat` : ""}`;
   };
   const raw = new Set<number>();
+  const text = doc.toString();
+  /** Where a figure puts its lines: at one side, or as wide as the picture the text runs around. */
+  const sides = new Map<number, string>();
+  const places: Array<{ from: number; to: number; align: Align; share: number | null }> = [];
   // From the outside in, so every environment starts where the one around it has set it.
   for (const env of [...document.environments].sort((a, b) => a.from - b.from)) {
     const name = env.name.replace("*", "");
     const first = doc.lineAt(env.from).number;
     const last = doc.lineAt(env.to).number;
     const plain = RAW.test(env.name);
+    if (/^(figure|SCfigure|sidewaysfigure|wrapfigure|minipage|center|flushleft|flushright)$/.test(name)) {
+      const place = placeOf(text, env);
+      places.push({ from: env.from, to: env.to, ...place });
+      const share = Math.min(1, place.share ?? 1);
+      const style =
+        place.align === "wrap-left"
+          ? `margin-right: ${Math.round((1 - share) * 100)}%`
+          : place.align === "wrap-right"
+            ? `margin-left: ${Math.round((1 - share) * 100)}%`
+            : `text-align: ${place.align}`;
+      if (name !== "minipage") for (let line = first; line <= last; line++) sides.set(line, style);
+    }
     const indent = INDENTS[name] ?? (plain || SILENT_ENV.test(env.name) ? 0 : BAR);
     for (let line = first; line <= last; line++) {
       if (indent) {
@@ -266,7 +457,6 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
   const covered: Array<{ from: number; to: number }> = [];
   let end = 0;
   const own = theoremNames(preamble);
-  const text = doc.toString();
   for (const section of sectionsOf(document, text)) {
     const closed = folds.some((fold) => fold.from === section.from);
     if (!folded(section.at, section.at))
@@ -357,7 +547,7 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
     }
     if (strictly(node.from, node.to)) {
       revealed.push(index);
-      if (node.kind === "preamble" || node.kind === "table") {
+      if (node.kind === "preamble" || node.kind === "table" || node.kind === "pictures") {
         for (let line = doc.lineAt(node.from).number; line <= doc.lineAt(node.to).number; line++) raw.add(line);
         if (node.kind === "preamble")
           for (const line of raw) lineClass.set(line, (lineClass.get(line) ?? new Set()).add("cm-ve-raw"));
@@ -423,37 +613,25 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
       );
     } else if (node.kind === "chip") replace(node.from, node.to, chip(node, sources));
     else if (node.kind === "image") {
-      const url = sources.image(node.path);
-      const width = /(?:^|,)\s*width\s*=\s*([\d.]*)\s*\\(?:text|line|column)width/.exec(node.options)?.[1];
+      const place = places.filter((item) => item.from < node.from && item.to > node.to).at(-1);
+      const picture = { path: node.path, url: sources.image(node.path), share: place?.share ?? imageShare(node.options) };
       replace(
         from,
         to,
-        new Stand(
-          `image:${node.path}:${width ?? ""}:${url?.length ?? 0}:${url?.slice(-40) ?? ""}`,
-          (dom) => {
-            dom.className = "cm-ve-image";
-            dom.title = t("Klicken, um Datei oder Größe zu ändern");
-            if (!url) {
-              dom.classList.add("missing");
-              dom.textContent = node.path;
-              return;
-            }
-            const picture = window.document.createElement("img");
-            picture.src = url;
-            picture.alt = node.path;
-            if (width !== undefined) picture.style.width = `${Math.min(100, Number(width || 1) * 100)}%`;
-            dom.append(picture);
-          },
-          whole ? "div" : "span",
-          offset + source.length - 1,
-          undefined,
-          whole ? 200 : -1,
-          around,
-        ),
+        new ImageWidget(picture, place?.align ?? "left", whole !== null, offset, around),
+        whole !== null,
+      );
+    } else if (node.kind === "pictures") {
+      const { group } = node;
+      const urls = group.parts.map((part) => sources.image(part.image.path));
+      replace(
+        from,
+        to,
+        new PicturesWidget(group, source, offset, urls, preamble, around, whole !== null),
         whole !== null,
       );
     } else if (node.kind === "table") {
-      const widget = tableWidget(source, preamble, whole && offset === 0 ? around : "");
+      const widget = tableWidget(source, preamble, whole && offset === 0 ? around : "", sources.packages);
       // The table's own place has to be the widget's start, so blanks before it stay outside.
       if (widget && whole && offset) replace(from, node.from);
       if (widget) replace(node.from, node.to, widget, whole !== null && offset === 0);
@@ -527,11 +705,11 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
     }
   });
 
-  for (const number of new Set([...lineClass.keys(), ...insets.keys()])) {
+  for (const number of new Set([...lineClass.keys(), ...insets.keys(), ...sides.keys()])) {
     if (number > doc.lines) continue;
     const line = doc.line(number);
     if (folds.length && folded(line.from, line.to)) continue;
-    const style = inset(number);
+    const style = [inset(number), sides.get(number)].filter(Boolean).join("; ");
     shown.push(
       Decoration.line({
         class: [...(lineClass.get(number) ?? [])].join(" "),
@@ -627,7 +805,7 @@ export function visualEditor(sources: VisualSources): Extension {
     // A formula, a table or a picture is marked first and deleted by the second press.
     const before = nodes.find(
       (node) =>
-        /^(math|table|image)$/.test(node.kind) &&
+        /^(math|table|image|pictures)$/.test(node.kind) &&
         (node.to === at || (node.to === at - 1 && state.doc.lineAt(at).from === at && node.kind !== "math")),
     );
     if (!before) return false;
@@ -778,6 +956,11 @@ export function visualEditor(sources: VisualSources): Extension {
   return [
     codeFolding(),
     field,
+    visualPanel({
+      read: (state) => state.field(field).document,
+      pictures: sources.pictures,
+      packages: (view, latex) => sources.packages(view, latex),
+    }),
     EditorState.transactionFilter.of((transaction) => {
       const { startState } = transaction;
       const { main } = startState.selection;
