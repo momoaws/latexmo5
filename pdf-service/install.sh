@@ -98,7 +98,7 @@ tlpdbopt_install_docfiles 0
 tlpdbopt_install_srcfiles 0
 EOF
   rm -rf "$tree"
-  perl "$setup/install-tl" --no-interaction --profile="$setup/profile" --repository="$source"
+  TEXLIVE_INSTALL_ENV_NOCHECK=1 perl "$setup/install-tl" --no-interaction --profile="$setup/profile" --repository="$source"
   touch "$tree/.complete"
   rm -rf "$setup"
 done
