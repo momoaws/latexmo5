@@ -70,7 +70,7 @@ export function balanced(code: string): boolean {
 
 /** Whether a formula can be edited drawn at all; the rest is edited as code with its picture above. */
 export const drawable = (formula: Formula): boolean =>
-  !/(^|[^\\])%|\\(?:label|tag|nonumber|notag|intertext)(?![a-zA-Z])/.test(formula.body);
+  !/(^|[^\\])%|\\(?:tag\*|(?:short)?intertext(?![a-zA-Z]))/.test(formula.body);
 
 /** A formula's body for the drawn field, and back. */
 export const toField = ({ body, inner }: Formula): string =>
@@ -197,9 +197,17 @@ export function difference(before: string, after: string): { from: number; to: n
   return { from, to: before.length - end, insert: after.slice(from, after.length - end) };
 }
 
+/** Labels and numbers between the lines, shown small so that nobody deletes them unseen. */
+const NOTES = {
+  label: { def: "\\;\\textcolor{gray}{\\scriptstyle\\text{[#1]}}", args: 1, expand: false },
+  tag: { def: "\\quad\\text{(#1)}", args: 1, expand: false },
+  nonumber: { def: "\\;\\textcolor{gray}{\\scriptstyle\\text{[–]}}", args: 0, expand: false },
+  notag: { def: "\\;\\textcolor{gray}{\\scriptstyle\\text{[–]}}", args: 0, expand: false },
+} as const;
+
 /** The document's own commands for the drawn field; one with an optional argument it cannot read. */
 export function fieldMacros(macros: Macros): Record<string, { def: string; args: number; expand: false }> {
-  const found: Record<string, { def: string; args: number; expand: false }> = {};
+  const found: Record<string, { def: string; args: number; expand: false }> = { ...NOTES };
   for (const [name, command] of macros.commands)
     if (command.args <= 8 && command.defaults.every((value) => value === undefined))
       found[name] = { def: command.body, args: command.args, expand: false };

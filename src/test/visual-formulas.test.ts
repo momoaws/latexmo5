@@ -30,8 +30,8 @@ describe("editing formulas drawn", () => {
 
   it("leaves formulas to their code that a drawing would lose something of", () => {
     expect(drawable(split(ALIGN))).toBe(true);
-    expect(drawable(split(ALIGN.replace(" \\\\", " \\label{a} \\\\")))).toBe(false);
-    expect(drawable(split("\\begin{align}\n a \\\\ b \\label{b}\n\\end{align}"))).toBe(false);
+    expect(drawable(split(ALIGN.replace(" \\\\", " \\label{a} \\\\")))).toBe(true);
+    expect(drawable(split("\\begin{align}\n a \\\\ \\intertext{und} b\n\\end{align}"))).toBe(false);
     expect(drawable(split("\\[ x % Notiz\n \\]"))).toBe(false);
     expect(drawable(split("$5\\%$"))).toBe(true);
   });
