@@ -65,7 +65,7 @@ export function LandingPage({ language }: { language: Language }) {
       <header className="landing-bar">
         <Link to={home} className="landing-brand">
           <StudioLogo small />
-          LaTeX AI Studio
+          scriptandria
         </Link>
         <nav>
           <Link to="/umzug" className="landing-nav-link">
@@ -250,7 +250,7 @@ export function LandingPage({ language }: { language: Language }) {
       </main>
 
       <footer className="landing-foot">
-        <span>LaTeX AI Studio</span>
+        <span>Scriptandria</span>
         <nav>
           <Link to="/umzug">{copy.nav.move}</Link>
           <Link to="/datenschutz">{copy.nav.privacy}</Link>

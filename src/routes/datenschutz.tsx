@@ -28,14 +28,14 @@ import {
 } from "@/services/privacy";
 
 const DESCRIPTION =
-  "Datenschutzerklärung von LaTeX AI Studio: welche Daten wohin gehen, warum, wie lange sie bleiben und wie du sie löschst.";
+  "Datenschutzerklärung von Scriptandria: welche Daten wohin gehen, warum, wie lange sie bleiben und wie du sie löschst.";
 
 export const Route = createFileRoute("/datenschutz")({
   head: () => ({
     meta: [
-      { title: t("Datenschutzerklärung | LaTeX AI Studio") },
+      { title: t("Datenschutzerklärung | Scriptandria") },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Datenschutzerklärung | LaTeX AI Studio" },
+      { property: "og:title", content: "Datenschutzerklärung | Scriptandria" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

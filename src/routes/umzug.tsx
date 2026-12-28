@@ -17,7 +17,7 @@ import { loadCloudLink, loadWorkspace, prepareWorkspace, saveCloudLink } from "@
 export const Route = createFileRoute("/umzug")({
   head: () => ({
     meta: [
-      { title: t("Prism ist offline – hier weiterschreiben | LaTeX AI Studio") },
+      { title: t("Prism ist offline – hier weiterschreiben | Scriptandria") },
       {
         name: "description",
         content:
@@ -122,7 +122,7 @@ function MovePage() {
   return (
     <div className="move-page">
       <header className="move-bar">
-        <HomeLink className="move-brand">LaTeX AI Studio</HomeLink>
+        <HomeLink className="move-brand">scriptandria</HomeLink>
         <LanguageSwitch />
         <Link to="/studio" className="move-link">
           {t("Zum Arbeitsbereich")}

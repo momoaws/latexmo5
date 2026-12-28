@@ -1,6 +1,6 @@
 # PDF service
 
-LatexStudio's own LaTeX server. It takes a project, typesets it and sends the PDF back. It is
+Scriptandria's own LaTeX server. It takes a project, typesets it and sends the PDF back. It is
 built for a small server that does nothing else, such as an OVHcloud VPS-1 (2 cores, 4 GB of
 memory, 40 GB of disk).
 

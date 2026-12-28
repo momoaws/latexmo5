@@ -9,14 +9,14 @@ import {
 } from "@/components/Legal";
 import { OPERATOR } from "@/services/operator";
 
-const DESCRIPTION = "Anbieterkennzeichnung und Kontakt zu LaTeX AI Studio.";
+const DESCRIPTION = "Anbieterkennzeichnung und Kontakt zu Scriptandria.";
 
 export const Route = createFileRoute("/impressum")({
   head: () => ({
     meta: [
-      { title: t("Impressum | LaTeX AI Studio") },
+      { title: t("Impressum | Scriptandria") },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Impressum | LaTeX AI Studio" },
+      { property: "og:title", content: "Impressum | Scriptandria" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

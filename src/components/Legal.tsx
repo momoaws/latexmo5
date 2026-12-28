@@ -68,7 +68,7 @@ export function LegalPage({ children }: { children: ReactNode }) {
   return (
     <div className="move-page">
       <header className="move-bar">
-        <HomeLink className="move-brand">LaTeX AI Studio</HomeLink>
+        <HomeLink className="move-brand">scriptandria</HomeLink>
         <LanguageSwitch />
         <Link to="/studio" className="move-link">
           {t("Zum Arbeitsbereich")}

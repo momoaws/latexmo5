@@ -94,10 +94,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "LaTeX AI Studio" },
+      { title: "Scriptandria" },
       { name: "description", content: "Dein fokussierter wissenschaftlicher LaTeX-Arbeitsbereich." },
-      { name: "author", content: "LaTeX AI Studio" },
-      { property: "og:title", content: "LaTeX AI Studio" },
+      { name: "author", content: "Scriptandria" },
+      { property: "og:title", content: "Scriptandria" },
       { property: "og:description", content: "Dein fokussierter wissenschaftlicher LaTeX-Arbeitsbereich." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

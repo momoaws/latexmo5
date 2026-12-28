@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns LaTeX projects into PDFs for LatexStudio.
+"""Turns LaTeX projects into PDFs for Scriptandria.
 
 Speaks the part of the LaTeX-on-HTTP interface the studio uses (POST /builds/sync), so the
 studio only has to change the address. Needs nothing but Python's standard library.

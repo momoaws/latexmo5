@@ -88,8 +88,8 @@ Deno.serve(async (request) => {
       from,
       to: [share.email],
       subject: `${name} lädt dich zu „${title}“ ein`,
-      text: `${name} hat dich im LaTeX AI Studio zum Projekt „${title}“ eingeladen. ${can}\n\n${how}\n\n${link}\n\nWenn du die Person nicht kennst, kannst du diese E-Mail ignorieren.`,
-      html: `<p><strong>${escape(name)}</strong> hat dich im LaTeX AI Studio zum Projekt „${escape(title)}“ eingeladen. ${can}</p><p>${escape(how)}</p><p><a href="${link}">Projekt öffnen</a></p><p style="color:#777">Wenn du die Person nicht kennst, kannst du diese E-Mail ignorieren.</p>`,
+      text: `${name} hat dich auf Scriptandria zum Projekt „${title}“ eingeladen. ${can}\n\n${how}\n\n${link}\n\nWenn du die Person nicht kennst, kannst du diese E-Mail ignorieren.`,
+      html: `<p><strong>${escape(name)}</strong> hat dich auf Scriptandria zum Projekt „${escape(title)}“ eingeladen. ${can}</p><p>${escape(how)}</p><p><a href="${link}">Projekt öffnen</a></p><p style="color:#777">Wenn du die Person nicht kennst, kannst du diese E-Mail ignorieren.</p>`,
     }),
   });
   if (!sent.ok) {

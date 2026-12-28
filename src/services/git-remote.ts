@@ -40,11 +40,11 @@ const GITHUB = "https://github.com";
 export const GITLAB = "https://gitlab.com";
 /** Where a visitor creates a token; the form opens filled in. */
 export const GITHUB_TOKEN_URL =
-  "https://github.com/settings/personal-access-tokens/new?name=LaTeX+AI+Studio&description=Projekt+abgleichen&contents=write";
+  "https://github.com/settings/personal-access-tokens/new?name=Scriptandria&description=Projekt+abgleichen&contents=write";
 /** The narrow tokens above do not reach repositories of other people's accounts. */
-export const GITHUB_CLASSIC_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo&description=LaTeX+AI+Studio";
+export const GITHUB_CLASSIC_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo&description=Scriptandria";
 export const gitlabTokenUrl = (server: string) =>
-  `${server}/-/user_settings/personal_access_tokens?name=LaTeX+AI+Studio&scopes=api`;
+  `${server}/-/user_settings/personal_access_tokens?name=Scriptandria&scopes=api`;
 
 /** Reads what people paste: an address from the browser, a clone address or just owner/name. */
 export function parseRepo(input: string, host: GitHost, server = GITLAB): { host: GitHost; server: string; repo: string } | null {

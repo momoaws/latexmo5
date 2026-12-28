@@ -182,7 +182,7 @@ export function StudioDialogs(p: {
               <Download size={22} />
             )}
           </div>
-          <DialogTitle>{titles[p.dialog ?? ""] ?? "LaTeX AI Studio"}</DialogTitle>
+          <DialogTitle>{titles[p.dialog ?? ""] ?? "Scriptandria"}</DialogTitle>
           <DialogDescription>{descriptions[p.dialog ?? ""] ?? ""}</DialogDescription>
         </DialogHeader>
         {p.dialog === "settings" && (
