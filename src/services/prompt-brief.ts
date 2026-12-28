@@ -1,5 +1,6 @@
 import { language, t } from "@/lib/i18n";
 import { splitSections } from "./ai-context";
+import { keepLanguage } from "./inline-actions";
 import { findMainFile } from "./migrate";
 import { documentLanguage } from "./spell-text";
 
@@ -33,6 +34,8 @@ type Kind = {
   task: string;
   /** Also fits a passage edited directly in the text, where only LaTeX may come back. */
   inline?: boolean;
+  /** Works on text that is there already and keeps its language, even against the document's. */
+  keeps?: boolean;
 };
 
 /** Most characters a brief adds; the project context gives up as much, so requests do not grow. */
@@ -60,6 +63,7 @@ export const KINDS: Kind[] = [
     sign: /^(?!.* (?:kürz|gekürzt|verkürz|shorten|übersetz|translat|kompilier|fehlermeldung|error|stil|style|verbesser|besser |überarbeit|umschreib|umformulier|formulier|schöner|akademischer|wissenschaftlicher|klarer|flüssiger|rewrite|rephrase|improve|polish|clearer))(?:.* (?:rechtschreib|orthogra|grammati|grammar|spelling|tippfehler|typos? |schreibfehler|zeichensetzung|interpunktion|punctuation|komma ?(?:fehler|setzung)|kommas )|(?!.* (?:quelle|beleg|zitat|zitier|literatur|tabelle|table |tikz|abbildung|figure |formel|gleichung|equation|code |citation|source)).* (?:korrigier|korrektur|proofread|correct (?:my|the|this) ))/,
     task: "Berichtige nur echte Fehler: Rechtschreibung, Grammatik, Zeichensetzung. Jedes richtige Wort bleibt stehen, auch wenn ein anderes schöner klänge; ein ungewöhnliches Wort lässt du stehen und nennst es nur; nichts umformulieren, nichts ergänzen, keine Aussage ändern. Lies jeden berichtigten Satz noch einmal ganz. Gibt es keinen Fehler, sage das. Fällt dir am Stil etwas auf, nenne es höchstens in einem Satz, ohne es zu ändern.",
     inline: true,
+    keeps: true,
   },
   {
     id: "fix",
@@ -67,6 +71,7 @@ export const KINDS: Kind[] = [
     sign: / (?:fehlermeldung|kompilier|error|undefined|beheb|reparier|debug|fix )| (?:geht|funktioniert|klappt) (?:[^ ]+ )?nicht | (?:does not|doesn t|won t) (?:work|compile)/,
     task: "Finde zuerst die Ursache. Ändere nur, was zur Behebung nötig ist, und lass den übrigen Text unverändert.",
     inline: true,
+    keeps: true,
   },
   {
     id: "translate",
@@ -81,6 +86,7 @@ export const KINDS: Kind[] = [
     sign: / (?:kürz|gekürzt|verkürz|shorten|shorter|knapper|condense|straff)/,
     task: "Streiche Wiederholungen und Füllwörter zuerst. Jede Kernaussage, jede Zahl und jeder Beleg bleibt. Ohne Angabe zur Länge: etwa ein Drittel weniger.",
     inline: true,
+    keeps: true,
   },
   {
     id: "sources",
@@ -113,6 +119,7 @@ export const KINDS: Kind[] = [
     sign: / (?:verbesser|besser|überarbeit|umschreib|umformulier|formulier|schöner|akademischer|wissenschaftlicher|klarer|flüssiger|korrigier|korrektur|rewrite|rephrase|improve|polish|proofread|revise|better |clearer|schreib(?:e)? .{0,40} um |ersetz|änder|replace|change )/,
     task: "Überarbeite nur die gemeinte Stelle. Aussage, Zahlen, Belege und Fachbegriffe bleiben; Ton und Zeitform passen zum umgebenden Text.",
     inline: true,
+    keeps: true,
   },
   {
     id: "write",
@@ -166,6 +173,12 @@ function documentRule(files: Record<string, string>): string {
   );
 }
 
+/** An English abstract in a German thesis stays English, so existing text goes by its own language. */
+const languageRule = (kind: Kind, files: Record<string, string>): string =>
+  kind.keeps
+    ? t("Geänderter Text bleibt in der Sprache, in der er jetzt dasteht, sofern nicht anders verlangt.")
+    : documentRule(files);
+
 /** The passage the cursor stands in: its section and how its paragraph begins. */
 function placeOf(source: string, file: string, line: number): { title: string; start: string } {
   const title =
@@ -211,7 +224,7 @@ export function briefFor(request: BriefRequest): Brief {
       ),
     );
   }
-  if (kind !== EXPLAIN) lines.push(documentRule(request.files));
+  if (kind !== EXPLAIN) lines.push(languageRule(kind, request.files));
   return { label: kind.label, place, lines };
 }
 
@@ -220,10 +233,19 @@ export function withBrief(text: string, brief: Brief): string {
   return `${text}\n\n<auftrag>\n${brief.lines.map((line) => `- ${line}`).join("\n")}\n</auftrag>`;
 }
 
-/** The same for an instruction given right at the text, where the passage is already known. */
-export function inlineTask(instruction: string, files: Record<string, string>): string {
+/**
+ * The same for an instruction given right at the text, where the passage is already known; it is
+ * empty when something new is to be written at the cursor.
+ */
+export function inlineTask(
+  instruction: string,
+  files: Record<string, string>,
+  passage = "",
+): string {
   const kind = kindOf(instruction);
-  return [instruction, kind.inline ? t(kind.task) : "", documentRule(files)]
+  const rule =
+    passage.trim() && kind.id !== "translate" ? keepLanguage(passage) : documentRule(files);
+  return [instruction, kind.inline ? t(kind.task) : "", rule]
     .filter(Boolean)
     .join("\n");
 }

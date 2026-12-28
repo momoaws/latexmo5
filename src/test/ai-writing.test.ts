@@ -11,7 +11,13 @@ import {
   type ClaimedSource,
 } from "../services/cite-guard";
 import { AiError, applyDiff, parseAssistant } from "../services/gemini";
-import { cleanEdit, cleanLatex, preparePreamble } from "../services/inline-actions";
+import {
+  INLINE_ACTIONS,
+  cleanEdit,
+  cleanLatex,
+  keepLanguage,
+  preparePreamble,
+} from "../services/inline-actions";
 
 const claim = (part: Partial<ClaimedSource>): ClaimedSource => ({
   key: "k",
@@ -353,5 +359,18 @@ describe("answers", () => {
     expect(pre.insert).toBe("\\usepackage{tikz}\n\\usetikzlibrary{positioning}\n");
     expect(files["main.tex"].slice(pre.at).startsWith("\\begin{document}")).toBe(true);
     expect(preparePreamble(files, "$\\frac12$").insert).toBe("");
+  });
+});
+
+describe("language of an edited passage", () => {
+  it("is named to the model, and left open when the text does not show it", () => {
+    expect(keepLanguage("The results are clear and easy to read.")).toContain("in English");
+    expect(keepLanguage("Die Ergebnisse sind klar und gut lesbar.")).toContain("auf Deutsch");
+    expect(keepLanguage("Deep Learning")).toContain("in genau der Sprache");
+  });
+
+  it("changes only in the actions that translate", () => {
+    const translating = INLINE_ACTIONS.filter((action) => action.translates);
+    expect(translating.map((action) => action.id)).toEqual(["de-en", "en-de"]);
   });
 });

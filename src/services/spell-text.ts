@@ -339,3 +339,29 @@ export function documentLanguage(
   if (english === german) return undecided;
   return english > german ? "en" : "de";
 }
+
+const COMMON_WORDS: Record<SpellLanguage | "other", Set<string>> = {
+  de: new Set(
+    "der die das den dem des und oder aber ist sind war waren wird werden wurde wurden nicht kein keine ein eine einen einem einer eines von vom mit für auf aus bei beim zu zum zur im am als auch sich wir ich sie es er dass wenn weil durch nach über unter zwischen hat haben kann können diese dieser dieses wie nur noch sowie".split(" "),
+  ),
+  en: new Set(
+    "the and or but is are were be been has have had not no a an of from with for on at by to in as also we i it they that this these those which who when because through after over under between can may should would its their our than there such into".split(" "),
+  ),
+  // French, Spanish, Italian, Portuguese and Dutch, so that they are not taken for one of the two.
+  other: new Set(
+    "le la les et est une dans pour que qui du au aux sur avec sont el los las y en con por una del lo il di che gli per della sono non o os um uma não com het een van niet zijn voor wordt deze naar ook".split(" "),
+  ),
+};
+
+/** The language a passage itself is written in, whatever the document declares; undefined when unsure. */
+export function passageLanguage(text: string): SpellLanguage | undefined {
+  const words = sourceWords(text, true).map((word) => word.word.toLowerCase());
+  const count = (language: SpellLanguage | "other") =>
+    words.filter((word) => COMMON_WORDS[language].has(word)).length;
+  const german = count("de");
+  const english = count("en");
+  const most = Math.max(german, english);
+  if (german === english || most <= count("other") || most < 2 * Math.min(german, english))
+    return undefined;
+  return german > english ? "de" : "en";
+}
