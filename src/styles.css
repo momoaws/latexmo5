@@ -6419,3 +6419,62 @@ div.cm-ve-table:not(.cm-line) {
   background: var(--card);
   color: var(--foreground);
 }
+.cm-editor .cm-diagnosticAction.cm-quiet-action {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+}
+.cm-spell-choice.own {
+  margin-top: 0;
+  border-top: 0;
+}
+
+/* Rules of the check while typing. */
+.rule-groups {
+  display: grid;
+  gap: 14px;
+  max-height: 55vh;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.rule-groups fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rule-groups legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.rule-groups .setting-check span {
+  flex: 1;
+  min-width: 0;
+}
+.rule-groups code {
+  color: var(--muted-foreground);
+  font-family: var(--font-code);
+  font-size: 10px;
+}
+.rule-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.setting-link {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  text-align: left;
+  text-decoration: underline;
+}
+/* Menus of the toolbar open above the list of remarks. */
+.cm-editor .cm-panels {
+  z-index: 20;
+}
