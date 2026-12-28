@@ -25,7 +25,7 @@ import {
 } from "@/services/visual-parse";
 import { mixColor, readPalette } from "@/services/latex-colors";
 import { drawFormula, formulaAt } from "./math-preview";
-import { tableWidget } from "./visual-table";
+import { tableWidget, type Packages } from "./visual-table";
 
 /** What the visual editor asks its surroundings for; read anew each time. */
 export type VisualSources = {
@@ -37,6 +37,8 @@ export type VisualSources = {
   /** Author and year of a source. */
   cite: (key: string) => string;
   onOpenFile: (path: string) => void;
+  /** Loads the packages some new LaTeX needs; what belongs into this file is returned. */
+  packages: Packages;
   /** Puts converted LaTeX in, with the packages it needs. */
   onPaste: (view: EditorView, latex: string) => void;
 };
@@ -453,7 +455,7 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
         whole !== null,
       );
     } else if (node.kind === "table") {
-      const widget = tableWidget(source, preamble, whole && offset === 0 ? around : "");
+      const widget = tableWidget(source, preamble, whole && offset === 0 ? around : "", sources.packages);
       // The table's own place has to be the widget's start, so blanks before it stay outside.
       if (widget && whole && offset) replace(from, node.from);
       if (widget) replace(node.from, node.to, widget, whole !== null && offset === 0);

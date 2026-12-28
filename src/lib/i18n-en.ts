@@ -2492,4 +2492,9 @@ export const en: Record<string, string> = {
   "Abschnitt ausklappen": "Unfold section",
   "Kasten": "Box",
   "Folie": "Slide",
+  "Zellen einfärben": "Colour cells",
+  "Keine Farbe": "No colour",
+  "Spaltenbreite": "Column width",
+  "Breite: automatisch": "Width: automatic",
+  "{0} % der Textbreite": "{0} % of the text width",
 };

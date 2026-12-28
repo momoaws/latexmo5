@@ -6015,8 +6015,49 @@ div.cm-ve-table:not(.cm-line) {
 .cm-ve-table td.line-right {
   border-right: 1px solid var(--foreground);
 }
+.cm-ve-table td.wide {
+  min-width: calc(var(--share) * 620px);
+  max-width: calc(var(--share) * 620px);
+  white-space: normal;
+}
+.cm-ve-table td.filled {
+  background: var(--fill);
+}
 .cm-ve-table td.marked {
   background: var(--selection);
+}
+.cm-ve-table td.filled.marked {
+  background: var(--fill);
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.cm-ve-table-caption {
+  padding-bottom: 6px;
+  font-size: 0.92em;
+}
+.cm-ve-table-fill {
+  position: relative;
+  display: inline-flex;
+}
+.cm-ve-table-fill > span {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: -4px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(5, 22px);
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+}
+.cm-ve-table-fill > span > button {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+}
+.cm-ve-table-fill > span > button.none {
+  background: linear-gradient(to top right, transparent 47%, var(--destructive) 47% 53%, transparent 53%);
 }
 .cm-ve-table td.editing > div {
   visibility: hidden;
@@ -6066,7 +6107,7 @@ div.cm-ve-table:not(.cm-line) {
   border-radius: 4px;
   background: none;
 }
-.cm-ve-table-bar button:hover:not(:disabled) {
+.cm-ve-table-bar > div > button:hover:not(:disabled) {
   background: var(--accent);
 }
 .cm-ve-table-bar button:disabled {
