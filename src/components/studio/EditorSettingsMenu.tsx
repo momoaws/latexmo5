@@ -17,7 +17,7 @@ import {
 export function EditorSettingsMenu(p: { onRules: () => void }) {
   const settings = useEditorSettings();
   const toggle = (
-    name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "hardWrap",
+    name: "wrap" | "complete" | "brackets" | "check" | "grammar" | "mathPreview" | "hardWrap",
     label: string,
     disabled = false,
   ) => (
@@ -154,6 +154,7 @@ export function EditorSettingsMenu(p: { onRules: () => void }) {
         {toggle("brackets", t("Klammern automatisch schließen"))}
         {toggle("mathPreview", t("Formel am Cursor anzeigen"))}
         {toggle("check", t("LaTeX beim Tippen prüfen"))}
+        {toggle("grammar", t("Grammatik und Stil beim Tippen prüfen"))}
         <PopoverClose asChild>
           <button className="setting-link" onClick={p.onRules}>
             {t("Prüfregeln des Projekts …")}

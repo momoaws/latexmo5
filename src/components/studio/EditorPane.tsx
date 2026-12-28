@@ -66,7 +66,7 @@ import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
 import type { LiteratureResult } from "@/services/citations";
-import { checkAgain, lintSource, toggleRemarks } from "./lint-source";
+import { checkAgain, countRemarks, lintGrammar, lintSource, toggleRemarks } from "./lint-source";
 import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
 import { spellCheck } from "./spell-marks";
 import { SpellMenu, useSpellCheck } from "./SpellMenu";
@@ -303,6 +303,19 @@ export function EditorPane(p: EditorProps) {
       labels: latest.current.labels,
       place: place(),
     }));
+    const isTex = /\.(tex|ltx)$/i.test(p.file);
+    /** Switches a rule of the checks off for everybody in the project. */
+    const switchOff = (rule: string) => {
+      const done = latest.current.onFiles((files) => {
+        const main = findMainFile(files);
+        const source = files[main] ?? "";
+        return { ...files, [main]: setRulesOff(source, [...rulesOff(source), rule]) };
+      });
+      if (done)
+        toast.success(t("Diese Regel ist im Projekt jetzt aus"), {
+          action: { label: t("Prüfregeln"), onClick: () => latest.current.onTool("rules") },
+        });
+    };
     const edit = (action: (view: View) => void) => (view: View) => {
       if (!view.state.readOnly) action(view);
       return true;
@@ -318,19 +331,9 @@ export function EditorPane(p: EditorProps) {
         autoCloseBrackets: settings.brackets,
         fileName: p.file,
       }),
-      settings.check && !visual && /\.(tex|ltx)$/i.test(p.file)
-        ? lintSource(() => latest.current, setRemarks, (rule) => {
-            const done = latest.current.onFiles((files) => {
-              const main = findMainFile(files);
-              const source = files[main] ?? "";
-              return { ...files, [main]: setRulesOff(source, [...rulesOff(source), rule]) };
-            });
-            if (done)
-              toast.success(t("Diese Regel ist im Projekt jetzt aus"), {
-                action: { label: t("Prüfregeln"), onClick: () => latest.current.onTool("rules") },
-              });
-          })
-        : [],
+      settings.check && !visual && isTex ? lintSource(() => latest.current, switchOff) : [],
+      settings.grammar && isTex ? lintGrammar(() => latest.current, switchOff) : [],
+      countRemarks(setRemarks),
       settings.wrap || visual ? EditorView.lineWrapping : [],
       EditorState.tabSize.of(settings.tabSize),
       indentUnit.of(settings.tabs ? "\t" : " ".repeat(settings.tabSize)),
@@ -390,6 +393,7 @@ export function EditorPane(p: EditorProps) {
               const name = resolveFile(files, path, FIGURE_EXTENSIONS, ["", ...folders, folderOf(file)]);
               return name ? imageUrl(name) : undefined;
             },
+            pictures: () => Object.keys(latest.current.files).filter(isImageFile),
             cite: (key) =>
               latest.current.citeOptions.find((option) => option.key === key)?.detail ?? "",
             onOpenFile: (path) => {
@@ -1010,11 +1014,11 @@ export function EditorPane(p: EditorProps) {
         <span>LaTeX</span>
         <span>UTF-8</span>
         <span className="status-spacer" />
-        {remarks > 0 && settings.check && !visual && (
+        {remarks > 0 && ((settings.check && !visual) || settings.grammar) && (
           <button
             className="spell-button"
             data-found
-            title={t("Hinweise zum LaTeX-Code zeigen oder schließen")}
+            title={t("Hinweise zu Text und LaTeX zeigen oder schließen")}
             onMouseDown={(e) => e.preventDefault()}
             onClick={run(toggleRemarks)}
           >
