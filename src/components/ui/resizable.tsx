@@ -3,8 +3,15 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * A mouse has to hit the divider itself (8 px, see .studio-resizer). The library would also take
+ * clicks beside it, and there the scrollbars of the panels could then not be dragged.
+ */
+const HIT_AREA = { coarse: 20, fine: 8 };
+
 const ResizablePanelGroup = ({ className, ...props }: React.ComponentProps<typeof Group>) => (
   <Group
+    resizeTargetMinimumSize={HIT_AREA}
     className={cn("flex h-full w-full data-[panel-group-direction=vertical]:flex-col", className)}
     {...props}
   />

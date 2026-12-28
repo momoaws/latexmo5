@@ -2,6 +2,7 @@ import { handin } from "./i18n-en-handin";
 import { checks } from "./i18n-en-checks";
 import { claims } from "./i18n-en-claims";
 import { editor } from "./i18n-en-editor";
+import { together } from "./i18n-en-together";
 import { science } from "./i18n-en-science";
 
 /**
@@ -14,6 +15,7 @@ export const en: Record<string, string> = {
   ...handin,
   ...claims,
   ...editor,
+  ...together,
   ...checks,
   Design: "Theme",
   Anmelden: "Sign in",
@@ -276,12 +278,9 @@ export const en: Record<string, string> = {
   "Bild in LaTeX übertragen": "Turn image into LaTeX",
   "{0} liegt jetzt bei deinen Dateien": "{0} is now among your files",
   "KI-Assistent": "AI assistant",
-  "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen.":
-    "To suggest changes yourself, switch from “Edit” to “Suggest” at the top of the editor.",
   "Was du im Editor änderst, wird erst mit „einreichen“ für die anderen sichtbar. Wer bearbeiten darf, entscheidet darüber.":
     "What you change in the editor only becomes visible to the others once you submit it. Whoever may edit decides on it.",
   "Alle {0} annehmen": "Accept all {0}",
-  "Keine offenen Vorschläge.": "No open suggestions.",
   " · Zeile {0}": " · Line {0}",
   "Zur Stelle springen": "Go to this place",
   "Diese Stelle wurde inzwischen geändert. Der Vorschlag lässt sich nicht mehr automatisch übernehmen.":
@@ -291,7 +290,6 @@ export const en: Record<string, string> = {
   Zurückziehen: "Withdraw",
   "{0} · Zeile {1}": "{0} · Line {1}",
   Kommentar: "Comment",
-  "Kommentar schreiben …": "Write a comment …",
   Kommentieren: "Comment",
   "Text im Editor markieren und „Kommentieren“ wählen. Der Kommentar bleibt an seiner Stelle, auch wenn darüber Zeilen dazukommen.":
     "Select text in the editor and choose “Comment”. The comment keeps its place even when lines are added above it.",
@@ -481,8 +479,6 @@ export const en: Record<string, string> = {
   Vorschlagen: "Suggest",
   Bearbeiten: "Edit",
   Bearbeitungsmodus: "Editing mode",
-  "Bearbeiten ändert den Text sofort. Vorschlagen sammelt deine Änderungen, über die dann entschieden wird.":
-    "Edit changes the text right away. Suggest collects your changes for someone to decide on.",
   "Echtes PDF erstellen": "Create the real PDF",
   "Für ein originalgetreues PDF wird dein Projekt mit echtem LaTeX übersetzt. Dazu gehen bei jedem Kompilieren des PDFs alle Projektdateien (Text, Literatur, Bilder) an den externen Dienst":
     "For a faithful PDF your project is typeset with real LaTeX. Every time the PDF is compiled, all project files (text, bibliography, images) go to the external service",

@@ -3,14 +3,17 @@ import { Eye, LoaderCircle, PencilLine, Send, Trash2 } from "lucide-react";
 import type { ProjectRole } from "@/services/live-sync";
 import type { LiveState } from "./useLive";
 
+export type EditMode = "edit" | "track" | "suggest";
+
 /** Says how this person works in the shared project: editing, suggesting changes or reading. */
 export function ModeControl(p: {
   role: ProjectRole | null;
   state: LiveState;
   suggesting: boolean;
+  tracking: boolean;
   count: number;
   busy: boolean;
-  onMode: (suggest: boolean) => void;
+  onMode: (mode: EditMode) => void;
   onHandIn: () => void;
   onDiscard: () => void;
 }) {
@@ -63,13 +66,14 @@ export function ModeControl(p: {
           className="mode-select"
           aria-label={t("Bearbeitungsmodus")}
           title={t(
-            "Bearbeiten ändert den Text sofort. Vorschlagen sammelt deine Änderungen, über die dann entschieden wird.",
+            "Bearbeiten ändert den Text sofort. Beim Verfolgen sehen alle farbig im Text, was du geändert hast, und wer bearbeiten darf, kann es annehmen oder ablehnen. Vorschlagen sammelt deine Änderungen, bis du sie einreichst.",
           )}
-          value={p.suggesting ? "suggest" : "edit"}
+          value={p.suggesting ? "suggest" : p.tracking ? "track" : "edit"}
           disabled={p.busy}
-          onChange={(e) => p.onMode(e.target.value === "suggest")}
+          onChange={(e) => p.onMode(e.target.value as EditMode)}
         >
           <option value="edit">{t("Bearbeiten")}</option>
+          <option value="track">{t("Änderungen verfolgen")}</option>
           <option value="suggest">{t("Vorschlagen")}</option>
         </select>
       )}

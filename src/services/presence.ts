@@ -6,6 +6,11 @@ export type Cursor = { file: string; line: number; col: number; toLine: number; 
   /** The same two places inside the live document; they stay right while others type. */
   anchor?: Json;
   head?: Json;
+  /** The first and last line on this person's screen, so others can follow. */
+  top?: number;
+  bottom?: number;
+  /** The person this one is following. */
+  follows?: string;
 };
 export type Peer = Cursor & {
   /** One browser tab. The same person in two tabs is two entries. */
@@ -70,6 +75,10 @@ export function updatePeers(
     toLine: Math.max(1, count(state["toLine"], line)),
     toCol: count(state["toCol"], col),
     ...(state["anchor"] && state["head"] ? { anchor: state["anchor"] as Json, head: state["head"] as Json } : {}),
+    ...(typeof state["top"] === "number" && typeof state["bottom"] === "number"
+      ? { top: Math.max(1, count(state["top"], 1)), bottom: Math.max(1, count(state["bottom"], 1)) }
+      : {}),
+    ...(typeof state["follows"] === "string" ? { follows: state["follows"] } : {}),
     seen: now,
   };
   return { peers: [...others, peer], hello: state["hello"] === true };
