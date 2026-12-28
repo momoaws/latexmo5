@@ -22,6 +22,7 @@ function open(text: string, preamble = "") {
         preamble: () => preamble,
         main: () => doc,
         image: () => undefined,
+        pictures: () => ["a.png", "b.png"],
         cite: () => "",
         onOpenFile: () => undefined,
         packages: () => null,

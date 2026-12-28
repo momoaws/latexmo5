@@ -5865,25 +5865,187 @@ dl.paper-list dd {
 }
 .cm-ve-image {
   padding: 6px 12px;
-  text-align: center;
-  cursor: pointer;
 }
-.cm-ve-image img {
+div.cm-ve-image {
+  display: flex;
+}
+div.cm-ve-image.center {
+  justify-content: center;
+}
+div.cm-ve-image:is(.right, .wrap-right) {
+  justify-content: flex-end;
+}
+span.cm-ve-image {
+  padding: 0;
+}
+.cm-ve-image .frame {
   display: inline-block;
   max-width: 100%;
-  max-height: 460px;
+  cursor: pointer;
+}
+.cm-ve-image .frame.sized {
+  width: calc(var(--share) * 100%);
+}
+.cm-ve-image img,
+.cm-ve-pictures img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
   border-radius: 3px;
   background: var(--paper);
-  object-fit: contain;
 }
-.cm-ve-image.missing {
-  margin: 4px 12px;
+.cm-ve-image .sized img,
+.cm-ve-pictures img {
+  width: 100%;
+}
+/* Beside the picture stands what the page shows there: running text. */
+.cm-ve-image[data-note]::after,
+.cm-ve-image[data-note]::before {
+  flex: 1;
+  padding: 0 14px;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+  text-align: center;
+}
+.cm-ve-image.wrap-left[data-note]::after,
+.cm-ve-image.wrap-right[data-note]::before {
+  align-self: center;
+  content: attr(data-note);
+}
+.cm-ve-image .missing,
+.cm-ve-pictures .missing {
+  min-width: 120px;
   padding: 22px 12px;
   border: 1px dashed var(--border);
   border-radius: 6px;
   color: var(--muted-foreground);
   font-family: var(--font-code);
   font-size: 0.8em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cm-ve-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-evenly;
+  row-gap: 10px;
+  padding: 6px 12px;
+}
+.cm-ve-pictures .break {
+  flex-basis: 100%;
+}
+.cm-ve-part {
+  width: calc(var(--share, 0.48) * 100%);
+  cursor: pointer;
+}
+.cm-ve-part .picture {
+  margin: 0 auto;
+}
+.cm-ve-part .caption {
+  padding: 4px 4px 0;
+  font-size: 0.86em;
+  line-height: 1.4;
+  text-align: center;
+}
+.cm-ve-part .caption.empty {
+  color: var(--muted-foreground);
+}
+.cm-ve-picked {
+  border-radius: 3px;
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.cm-editor .cm-tooltip.cm-ve-panel {
+  width: max-content;
+  max-width: min(560px, calc(100vw - 16px));
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 14%);
+  color: var(--popover-foreground) !important;
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.cm-ve-panel .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.cm-ve-panel .row + .row {
+  margin-top: 6px;
+}
+.cm-ve-panel .space {
+  flex: 1;
+}
+.cm-ve-panel label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+.cm-ve-panel label > span {
+  min-width: 74px;
+  color: var(--muted-foreground);
+}
+.cm-ve-panel input {
+  flex: 1;
+  min-width: 60px;
+}
+.cm-ve-panel input[type="range"] {
+  accent-color: var(--primary);
+}
+.cm-ve-panel input[type="text"] {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--background);
+  color: inherit;
+}
+.cm-ve-panel input[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+.cm-ve-panel output {
+  min-width: 42px;
+  text-align: right;
+}
+.cm-ve-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.cm-ve-panel button:hover:not(:disabled),
+.cm-ve-panel button[aria-pressed="true"] {
+  background: var(--accent);
+}
+.cm-ve-panel button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.cm-ve-panel .flip {
+  transform: scaleX(-1);
+}
+.cm-ve-panel select {
+  max-width: 140px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--background);
+  color: inherit;
+  font-size: 12px;
 }
 .cm-ve-preamble,
 .cm-ve-place {
