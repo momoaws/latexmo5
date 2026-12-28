@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { listPeople, namesOf } from "@/services/project-people";
 import {
   markSeen,
   matchPeople,
@@ -54,5 +55,21 @@ describe("mentions", () => {
     markSeen(["a"]);
     markSeen(["b", "a"]);
     expect([...seenMentions()]).toEqual(["a", "b"]);
+  });
+});
+
+const answer = vi.hoisted(() => ({ value: {} as unknown }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { rpc: () => Promise.resolve(answer.value) },
+}));
+describe("members of a project", () => {
+  it("does without the list while the database cannot give one", async () => {
+    answer.value = { data: null, error: { code: "PGRST202", message: "missing" } };
+    expect(await listPeople("p")).toBeNull();
+    answer.value = { data: null, error: { code: "500", message: "down" } };
+    await expect(listPeople("p")).rejects.toThrow("down");
+    answer.value = { data: [{ id: id(1), name: "Anna", role: "owner" }], error: null };
+    expect(await listPeople("p")).toEqual([{ id: id(1), name: "Anna" }]);
+    expect(namesOf([{ id: id(1), name: "Neu" }], [{ id: id(1), name: "Alt" }]).get(id(1))).toBe("Neu");
   });
 });

@@ -3926,6 +3926,8 @@ dl.paper-list dd {
   cursor: pointer;
 }
 .cm-tooltip.track-card {
+  /* Below panels and dialogs that open over the editor. */
+  z-index: 30;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;

@@ -1123,7 +1123,7 @@ export default function Workspace() {
     return () => window.clearTimeout(timer);
     // Only where that person is matters, not every sign of life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, leader?.client, leader?.file, leader?.top, leader?.bottom, leader?.toLine, active, editorCount]);
+  }, [following, leader?.client, leader?.file, leader?.top, leader?.bottom, leader?.toLine, active, editorCount, editorSettings.visual]);
 
   const onFile = (name: string) => {
     stopFollowing();

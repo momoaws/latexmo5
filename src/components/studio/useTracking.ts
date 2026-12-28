@@ -74,6 +74,8 @@ export function useTracking(options: { doc: LiveDoc | null; userId: string | nul
         if (!doc || !userId) return;
         setTracking(doc, EVERYONE, value);
         if (!value) setTracking(doc, userId, false);
+        setEveryone(value);
+        setOn(value);
       },
       [doc, userId],
     ),
