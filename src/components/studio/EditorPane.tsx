@@ -368,6 +368,14 @@ export function EditorPane(p: EditorProps) {
               if (name) onFile(name);
               else toast.error(t("Datei fehlt: {0}", path));
             },
+            packages: (view, latex) => {
+              const { file, files, onPatch } = latest.current;
+              const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex);
+              if (!pre.insert) return null;
+              if (pre.file === file) return { from: pre.at, insert: pre.insert };
+              onPatch(pre.file, pre.at, pre.insert);
+              return null;
+            },
             onPaste: (view, latex) => {
               const { from, to } = view.state.selection.main;
               const { file, files, onPatch } = latest.current;

@@ -24,6 +24,7 @@ function open(text: string, preamble = "") {
         image: () => undefined,
         cite: () => "",
         onOpenFile: () => undefined,
+        packages: () => null,
         onPaste: () => undefined,
       }),
       selection: { anchor: before.length, head },
