@@ -188,7 +188,7 @@ export function parseAssistant(text: string): {
     cleaned = cleaned.slice(0, from) + cleaned.slice(end);
   }
   return {
-    text: cleaned.replace(/```(?:diff-json|suggestions-json|sources-json)[\s\S]*$/, "").trim(),
+    text: cleaned.replace(/```(?:diff-json|suggestions-json|sources-json)[\s\S]*$/, "").replace(/\n(?:[ \t]*\n){2,}/g, "\n\n").trim(),
     suggestions,
     diffs,
     sources,
@@ -438,7 +438,7 @@ const MODES: Record<string, string> = {
 export const answerLanguage = (): string =>
   language() === "en"
     ? `Write everything the user reads in English: your answer, every "title" and "reason" in diff-json and every question in suggestions-json. This also holds when the message, earlier answers or the document are in German or another language. Only answer in another language when the user expressly asks for one. Text that goes into the document keeps the language of the document.`
-    : `Schreibe alles, was der Nutzer liest, auf Deutsch: deine Antwort, jeden "title" und "reason" in diff-json und jede Frage in suggestions-json. Das gilt auch, wenn Nachricht, frühere Antworten oder Dokument auf Englisch oder in einer anderen Sprache sind. Antworte nur dann in einer anderen Sprache, wenn der Nutzer sie ausdrücklich verlangt. Text für das Dokument behält die Sprache des Dokuments.`;
+    : `Schreibe alles, was der Nutzer liest, auf Deutsch und sprich ihn mit „du“ an: deine Antwort, jeden "title" und "reason" in diff-json und jede Frage in suggestions-json. Das gilt auch, wenn Nachricht, frühere Antworten oder Dokument auf Englisch oder in einer anderen Sprache sind. Antworte nur dann in einer anderen Sprache, wenn der Nutzer sie ausdrücklich verlangt. Text für das Dokument behält die Sprache des Dokuments.`;
 
 /**
  * Rules first, project last: providers reuse the beginning two requests have in common, which
