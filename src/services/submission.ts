@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import { findMainFile } from "./migrate";
 import { pickCompiler } from "./pdf";
+import { WORDS_FILE } from "./project-words";
 import { sourcePdfs } from "./source-pdfs";
 import { folderOf, removeComments, usedFiles } from "./tex-refs";
 
@@ -45,7 +46,7 @@ export function buildSubmission(files: Record<string, string>, kind: SubmissionK
         "Einige Dateinamen setzt ein Makro zusammen. Deshalb sind alle Projektdateien im Paket, auch vielleicht ungenutzte.",
       ),
     );
-  const papers = new Set(sourcePdfs(files));
+  const papers = new Set([...sourcePdfs(files), WORDS_FILE]);
   const names = Object.keys(files).filter(
     (name) => used.has(name) || (uncertain && !papers.has(name)),
   );

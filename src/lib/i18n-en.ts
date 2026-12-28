@@ -1,4 +1,5 @@
 import { handin } from "./i18n-en-handin";
+import { checks } from "./i18n-en-checks";
 import { claims } from "./i18n-en-claims";
 import { together } from "./i18n-en-together";
 import { science } from "./i18n-en-science";
@@ -13,6 +14,7 @@ export const en: Record<string, string> = {
   ...handin,
   ...claims,
   ...together,
+  ...checks,
   Design: "Theme",
   Anmelden: "Sign in",
   Konto: "Account",
@@ -1742,7 +1744,6 @@ export const en: Record<string, string> = {
   "Lizenzen der Wörterbücher": "Dictionary licences",
   "Vorschläge für {0}": "Suggestions for {0}",
   "Vorschläge werden gesucht …": "Looking for suggestions …",
-  "Zum eigenen Wörterbuch hinzufügen": "Add to your dictionary",
   "Kein Vorschlag gefunden": "No suggestion found",
   "Die Rechtschreibprüfung ist abgebrochen.": "The spell check stopped.",
   "{0} Sie stehen oben im Vorschlag.": "{0} They are in the suggestion above.",
@@ -2487,4 +2488,9 @@ export const en: Record<string, string> = {
   "Abschnitt ausklappen": "Unfold section",
   "Kasten": "Box",
   "Folie": "Slide",
+  "Zellen einfärben": "Colour cells",
+  "Keine Farbe": "No colour",
+  "Spaltenbreite": "Column width",
+  "Breite: automatisch": "Width: automatic",
+  "{0} % der Textbreite": "{0} % of the text width",
 };

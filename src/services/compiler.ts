@@ -1580,7 +1580,8 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
     align === "c" ? "center" : align === "r" ? "right" : "left";
   const rule =
     /^\s*\\(toprule|midrule|bottomrule|hline|cline|cmidrule|addlinespace|noalign)(?![a-zA-Z])(\([^)]*\))?(\[[^\]]*\])?(\{[^}]*\})?/;
-  const rows: Array<{ cells: string; above: string; below: string }> = [];
+  type Drawn = { style: string; span: number; column: number; rows: number; covers: number; html: string };
+  const rows: Array<{ cells: Drawn[]; above: string; below: string }> = [];
   for (const row of splitTopLevel(content.slice(i), rowSeparator)) {
     let text = row.text;
     let above = "";
@@ -1630,18 +1631,48 @@ function renderTabular(ctx: Context, env: string, content: string, base: number)
           fill = cellColor.css;
           value = value.slice(0, own.index) + value.slice(cellColor.end);
         }
+        const start = column;
         column += span;
-        return `<td style="text-align:${css(align)}${fill ? `;background-color:${fill}` : ""}"${span > 1 ? ` colspan="${span}"` : ""}>${inline(value, ctx, base + i + row.offset, false)}</td>`;
-      })
-      .join("");
+        const several = /^\s*\\multirow\s*(?:\[[^\]]*\]\s*)?\{\s*(-?\d+)\s*\}/.exec(value);
+        return {
+          style: `text-align:${css(align)}${fill ? `;background-color:${fill}` : ""}`,
+          span,
+          column: start,
+          rows: several ? Number(several[1]) : 1,
+          covers: 1,
+          html: inline(value, ctx, base + i + row.offset, false),
+        };
+      });
     rows.push({ cells, above, below: "" });
   }
+  // \multirow reaches over the empty cells below it, or above it with a negative number.
+  rows.forEach((row, r) => {
+    for (const cell of row.cells) {
+      const step = Math.sign(cell.rows);
+      const covered: Drawn[] = [];
+      for (let at = r + step; Math.abs(at - r) < Math.abs(cell.rows); at += step) {
+        const other = rows[at]?.cells.find((item) => item.column === cell.column && item.span === cell.span);
+        if (!other || other.html.trim() || other.covers !== 1) break;
+        covered.push(other);
+      }
+      const top = step < 0 ? covered.at(-1) : cell;
+      if (!covered.length || !top) continue;
+      const { html } = cell;
+      for (const item of [cell, ...covered]) item.covers = 0;
+      top.html = html;
+      top.covers = covered.length + 1;
+    }
+  });
+  const drawCell = (cell: Drawn) =>
+    cell.covers
+      ? `<td style="${cell.style}"${cell.span > 1 ? ` colspan="${cell.span}"` : ""}${cell.covers > 1 ? ` rowspan="${cell.covers}"` : ""}>${cell.html}</td>`
+      : "";
   const body = rows
     .map((row) => {
       const classes = [row.above && `rule-above-${row.above}`, row.below && `rule-below-${row.below}`]
         .filter(Boolean)
         .join(" ");
-      return `<tr${classes ? ` class="${classes}"` : ""}>${row.cells}</tr>`;
+      return `<tr${classes ? ` class="${classes}"` : ""}>${row.cells.map(drawCell).join("")}</tr>`;
     })
     .join("");
   return `<table class="paper-table"${attrs(ctx, base)}><tbody>${body}</tbody></table>`;

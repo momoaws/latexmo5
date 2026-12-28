@@ -49,6 +49,7 @@ import {
   ScanLine,
   ScanSearch,
   TextCursorInput,
+  SlidersHorizontal,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -60,7 +61,7 @@ import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
 import type { LiteratureResult } from "@/services/citations";
-import { lintSource, toggleRemarks } from "./lint-source";
+import { checkAgain, lintSource, toggleRemarks } from "./lint-source";
 import { errorMarks, setErrorMarks, type ErrorMark } from "./error-marks";
 import { spellCheck } from "./spell-marks";
 import { SpellMenu, useSpellCheck } from "./SpellMenu";
@@ -75,6 +76,7 @@ import { refreshVisual, startOfText, visualEditor } from "./visual-editor";
 import { definitionsOf } from "@/services/visual-parse";
 import { FIGURE_EXTENSIONS, TEX_EXTENSIONS, folderOf, graphicsFolders, resolveFile } from "@/services/tex-refs";
 import { imageSignature, isImageFile } from "@/services/assets";
+import { rulesOff, setRulesOff } from "@/services/check-rules";
 import { findMainFile } from "@/services/migrate";
 import { mathPreview } from "./math-preview";
 import { colorSample, completionSource, type CiteOption } from "./latex-complete";
@@ -162,6 +164,8 @@ export type EditorProps = {
   onCite: (item: LiteratureResult) => string;
   /** Adds lines to another file, such as packages to the preamble of the main file. */
   onPatch: (file: string, at: number, insert: string) => void;
+  /** Changes the files of the project; false when that is not allowed. */
+  onFiles: (change: (files: Record<string, string>) => Record<string, string>) => boolean;
   onFile: (name: string) => void;
   /** Address of a picture of the project, for showing it in the visual editor. */
   imageUrl: (name: string) => string | undefined;
@@ -289,7 +293,7 @@ export function EditorPane(p: EditorProps) {
   definitionsRef.current = definitions;
 
   const live = useRef(p.live).current;
-  const spell = useSpellCheck(created, p.file, p.files, p.readOnly);
+  const spell = useSpellCheck(created, p.file, p.files, p.readOnly, p.onFiles);
   const { handlers: spellHandlers } = spell;
   // With a live document the editor and the document update each other directly.
   const [initial] = useState(() => live?.doc.text(p.file).toString());
@@ -317,7 +321,17 @@ export function EditorPane(p: EditorProps) {
         fileName: p.file,
       }),
       settings.check && !visual && /\.(tex|ltx)$/i.test(p.file)
-        ? lintSource(() => latest.current, setRemarks)
+        ? lintSource(() => latest.current, setRemarks, (rule) => {
+            const done = latest.current.onFiles((files) => {
+              const main = findMainFile(files);
+              const source = files[main] ?? "";
+              return { ...files, [main]: setRulesOff(source, [...rulesOff(source), rule]) };
+            });
+            if (done)
+              toast.success(t("Diese Regel ist im Projekt jetzt aus"), {
+                action: { label: t("Prüfregeln"), onClick: () => latest.current.onTool("rules") },
+              });
+          })
         : [],
       settings.wrap || visual ? EditorView.lineWrapping : [],
       EditorView.domEventHandlers({
@@ -376,6 +390,14 @@ export function EditorPane(p: EditorProps) {
               const name = resolveFile(files, path, TEX_EXTENSIONS, ["", folderOf(file)]);
               if (name) onFile(name);
               else toast.error(t("Datei fehlt: {0}", path));
+            },
+            packages: (view, latex) => {
+              const { file, files, onPatch } = latest.current;
+              const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex);
+              if (!pre.insert) return null;
+              if (pre.file === file) return { from: pre.at, insert: pre.insert };
+              onPatch(pre.file, pre.at, pre.insert);
+              return null;
             },
             onPaste: (view, latex) => {
               const { from, to } = view.state.selection.main;
@@ -563,6 +585,10 @@ export function EditorPane(p: EditorProps) {
       for (const name of own) created.dom.removeEventListener(name, moved);
     };
   }, [created]);
+  const quiet = [...rulesOff(p.files[findMainFile(p.files)] ?? "")].join();
+  useEffect(() => {
+    created?.dispatch({ effects: checkAgain.of(null) });
+  }, [created, quiet]);
 
   // What the page shows of other files: commands, title, pictures and sources.
   const elsewhere = useDeferredValue(
@@ -742,6 +768,8 @@ export function EditorPane(p: EditorProps) {
                 <FileSearch />{t("Dokument prüfen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("handin")}>
                 <ListChecks />{t("Abgabe-Check")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => p.onTool("rules")}>
+                <SlidersHorizontal />{t("Prüfregeln")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("claims")}>
                 <ScanSearch />{t("Belege prüfen")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => p.onTool("compare")}>
@@ -906,7 +934,7 @@ export function EditorPane(p: EditorProps) {
           </button>
         </span>
         <span className="format-item">
-          <EditorSettingsMenu />
+          <EditorSettingsMenu onRules={() => p.onTool("rules")} />
         </span>
         <span className="status-spacer" />
         {p.modeControl}

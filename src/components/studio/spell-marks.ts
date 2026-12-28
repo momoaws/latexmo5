@@ -26,7 +26,12 @@ export const setSpellConfig = StateEffect.define<SpellConfig | null>();
 const setMarks = StateEffect.define<{ marks: DecorationSet; count: number }>();
 const openAt = StateEffect.define<{ from: number; to: number; keys?: boolean } | null>();
 
-type Handlers = { onCount: (count: number) => void; onLearn: (word: string) => void; onFail: () => void };
+type Handlers = {
+  onCount: (count: number) => void;
+  /** Learns a word for everybody in the project, or only for this person. */
+  onLearn: (word: string, everybody: boolean) => void;
+  onFail: () => void;
+};
 const handlers = Facet.define<Handlers, Handlers>({
   combine: (values) => values[0] ?? { onCount: () => undefined, onLearn: () => undefined, onFail: () => undefined },
 });
@@ -111,16 +116,21 @@ function tooltip(open: NonNullable<SpellState["open"]>, config: SpellConfig | nu
         element.addEventListener("click", run);
         return element;
       };
-      const learn = button(
-        t("Zum eigenen Wörterbuch hinzufügen"),
-        () => {
-          view.state.facet(handlers).onLearn(mark.word);
-          view.dispatch({ effects: openAt.of(null) });
-          view.focus();
-        },
-        "learn",
+      const learn = (label: string, everybody: boolean, className = "") =>
+        button(
+          label,
+          () => {
+            view.state.facet(handlers).onLearn(mark.word, everybody);
+            view.dispatch({ effects: openAt.of(null) });
+            view.focus();
+          },
+          className,
+        );
+      dom.append(
+        list,
+        learn(t("Ins Wörterbuch des Projekts"), true, "learn"),
+        learn(t("Nur in mein Wörterbuch"), false, "learn own"),
       );
-      dom.append(list, learn);
       dom.addEventListener("keydown", (event) => {
         const buttons = [...dom.querySelectorAll("button")];
         const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
