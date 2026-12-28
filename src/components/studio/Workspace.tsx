@@ -2487,6 +2487,7 @@ export default function Workspace() {
   const half = (file: string) => (
     <div
       className="editor-half"
+      data-split={besideFile ? true : undefined}
       data-active={(besideFile && file === active) || undefined}
       onPointerDownCapture={() => workIn(file)}
       onFocusCapture={() => workIn(file)}

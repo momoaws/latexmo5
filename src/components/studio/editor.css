@@ -71,6 +71,8 @@
 .editor-half {
   height: 100%;
   min-width: 0;
+}
+.editor-half[data-split] {
   container: half / inline-size;
 }
 .file-tabs {
