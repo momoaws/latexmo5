@@ -263,6 +263,128 @@ test("Kommentare, Team-Chat und Versionen erreichen beide", async ({ person }) =
   await expect.poll(() => textOf(ben.page)).not.toContain("Umgebaut");
 });
 
+test("verfolgte Änderungen stehen bei beiden im Text und lassen sich entscheiden", async ({
+  person,
+}) => {
+  const { anna, ben } = await together(
+    person,
+    { "main.tex": paper("Gemeinsam", "Der Hund schläft. Die Katze jagt.") },
+    "Darf bearbeiten",
+  );
+  const mode = (page: typeof anna.page) => page.getByLabel("Bearbeitungsmodus");
+  await mode(ben.page).selectOption({ label: "Änderungen verfolgen" });
+  await cursorAfter(ben.page, "Der ");
+  await ben.page.keyboard.type("alte ", { delay: 20 });
+  await cursorAfter(ben.page, "Die Katze");
+  for (let i = 0; i < 5; i++) await ben.page.keyboard.press("Shift+ArrowLeft");
+  await ben.page.keyboard.type("Maus", { delay: 20 });
+  for (const { page } of [anna, ben]) {
+    await expect(page.locator(".cm-track-ins")).toHaveText(["alte ", "Maus"]);
+    await expect(page.locator(".cm-track-del")).toHaveText(["Katze"]);
+  }
+  // Anna goes on without tracking: what she writes is plain text, also inside Ben's passage.
+  await expect(mode(anna.page)).toHaveValue("edit");
+  await cursorAfter(anna.page, "jagt");
+  await anna.page.keyboard.type(" gern");
+  await expect(editor(ben.page)).toContainText("jagt gern");
+  await expect(ben.page.locator(".cm-track-ins")).toHaveCount(2);
+
+  // One is decided in the text, the other in the list.
+  await anna.page.locator(".cm-track-ins").first().click();
+  const card = anna.page.getByRole("group", { name: "Verfolgte Änderung" });
+  await expect(card).toContainText("Ben");
+  await card.getByRole("button", { name: "Annehmen" }).click();
+  await expect(ben.page.locator(".cm-track-ins")).toHaveText(["Maus"]);
+  const list = anna.page.getByRole("button", { name: "Vorgeschlagene Änderungen" });
+  await expect(list).toContainText("1");
+  await list.click();
+  const panel = anna.page.getByRole("dialog");
+  await expect(panel.locator("article")).toContainText("Ben");
+  await panel.getByRole("button", { name: "Ablehnen" }).click();
+  await expect(panel.getByText("Keine offenen Änderungen.")).toBeVisible();
+  // From now on for everybody.
+  await panel.getByLabel("Änderungen von allen im Projekt verfolgen").check();
+  await anna.page.keyboard.press("Escape");
+  for (const { page } of [anna, ben]) {
+    await expect(page.locator(".cm-track-ins, .cm-track-del")).toHaveCount(0);
+    expect(await textOf(page)).toContain("Der alte Hund schläft. Die Katze jagt gern.");
+  }
+  await expect(mode(anna.page)).toHaveValue("track");
+  await cursorAfter(anna.page, "Hund");
+  await anna.page.keyboard.press("Backspace");
+  await expect(ben.page.locator(".cm-track-del")).toHaveText(["d"]);
+  await anna.page.keyboard.press("ControlOrMeta+z");
+  await expect(ben.page.locator(".cm-track-del")).toHaveCount(0);
+  await sameText([anna.page, ben.page], ["Der alte Hund schläft."]);
+  // The notes are part of the project, not of this session.
+  await cursorAfter(anna.page, "Hund");
+  await anna.page.keyboard.type("e");
+  await expect(ben.page.locator(".cm-track-ins")).toHaveText(["e"]);
+  await ben.page.reload();
+  await expect(ben.page.locator(".cm-track-ins")).toHaveText(["e"]);
+});
+
+test("einer Person beim Scrollen und in eine andere Datei folgen", async ({ person }) => {
+  const lines = Array.from({ length: 200 }, (_, index) => `Absatz ${index + 1}.`).join("\n\n");
+  const { anna, ben } = await together(
+    person,
+    { "main.tex": paper("Gemeinsam", lines), "teil.tex": "Zweite Datei." },
+    "Darf bearbeiten",
+  );
+  await anna.page.getByRole("button", { name: "Ben folgen" }).click();
+  await expect(anna.page.getByText("Du folgst Ben.")).toBeVisible();
+  const scroll = (page: typeof anna.page, top: number) =>
+    page.locator(".cm-scroller").evaluate((box, to) => box.scrollTo(0, to), top);
+  await scroll(ben.page, 3000);
+  const first = (page: typeof anna.page) =>
+    page.locator(".cm-scroller").evaluate((box) => box.scrollTop);
+  await expect.poll(async () => Math.abs((await first(anna.page)) - (await first(ben.page)))).toBeLessThan(60);
+  await openFile(ben.page, "teil.tex");
+  await expect(editor(anna.page)).toContainText("Zweite Datei.");
+  await openFile(ben.page, "main.tex");
+  await expect(editor(anna.page)).toContainText("documentclass");
+  // Moving oneself ends it.
+  await anna.page.locator(".cm-scroller").hover();
+  await anna.page.mouse.wheel(0, 200);
+  await expect(anna.page.getByText("Du folgst Ben.")).toHaveCount(0);
+});
+
+test("eine Erwähnung im Kommentar erreicht die Person, auch wenn sie woanders ist", async ({
+  person,
+}) => {
+  const { anna, ben, project } = await together(
+    person,
+    { "main.tex": paper("Gemeinsam", "Eine steile These.") },
+    "Darf bearbeiten",
+  );
+  await ben.page.getByRole("button", { name: "Meine Projekte" }).first().click();
+  await cursorAfter(anna.page, "Eine steile These.");
+  await anna.page.getByRole("button", { name: "Kommentieren" }).click();
+  const field = anna.page.getByLabel("Kommentar", { exact: true });
+  await field.pressSequentially("Bitte belegen, @be");
+  await expect(anna.page.getByRole("option", { name: "Ben" })).toBeVisible();
+  await anna.page.keyboard.press("Enter");
+  await expect(field).toHaveValue("Bitte belegen, @Ben ");
+  await anna.page.getByRole("dialog").getByRole("button", { name: "Kommentieren" }).click();
+  await expect(anna.page.getByRole("dialog").locator(".mention")).toHaveText("@Ben");
+  const { data } = await api(anna.token, `/rest/v1/project_comments?project_id=eq.${project}&select=body`);
+  expect(data).toEqual([{ body: `Bitte belegen, @[Ben](${ben.userId})` }]);
+
+  await expect(ben.page.getByText("Anna hat dich erwähnt: Bitte belegen, @Ben")).toBeVisible();
+  await ben.page.getByRole("button", { name: "Erwähnungen, neu: 1" }).click();
+  await ben.page.getByRole("menuitem", { name: /Bitte belegen/ }).click();
+  await expect(ben.page.getByLabel("Kommentare durchgehen")).toContainText("Bitte belegen, @Ben");
+  await expect(ben.page.getByRole("button", { name: "Erwähnungen", exact: true })).toBeVisible();
+
+  // Only members learn who else is in the project.
+  const people = (token: string) => api(token, "/rest/v1/rpc/project_people", { p_project: project });
+  expect((await people(ben.token)).data).toEqual([
+    { id: anna.userId, name: "Anna", role: "owner" },
+    { id: ben.userId, name: "Ben", role: "editor" },
+  ]);
+  expect((await people((await createAccount("Fremd")).token)).data).toEqual([]);
+});
+
 test("eine große Abbildung kommt beim anderen Konto unverändert an", async ({ person }) => {
   // Above 2 MB the image goes to the file storage instead of the project's row.
   const picture = Buffer.concat([Buffer.from("%PDF-1.4\n"), randomBytes(3 * 1024 * 1024)]);

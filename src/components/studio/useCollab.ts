@@ -39,8 +39,9 @@ export function useCollab(options: {
   files: Record<string, string>;
   /** Only people who may edit save automatic versions. */
   canEdit: boolean;
+  userId: string;
 }) {
-  const { projectId, title, files, canEdit } = options;
+  const { projectId, title, files, canEdit, userId } = options;
   const [peers, setPeers] = useState<Peer[]>([]);
   const [comments, setComments] = useState<ProjectComment[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -52,22 +53,57 @@ export function useCollab(options: {
   const peersRef = useRef<Peer[]>([]);
   peersRef.current = peers;
   const cursor = useRef<Cursor>({ file: "", line: 1, col: 0, toLine: 1, toCol: 0 });
+  /** What is on the screen and who is followed go along with every message about the cursor. */
+  const extra = useRef<Pick<Cursor, "top" | "bottom" | "follows">>({});
   const lastSent = useRef(0);
   const pending = useRef<number | null>(null);
 
-  const say = useCallback((extra: Record<string, boolean> = {}) => {
+  const say = useCallback((flags: Record<string, boolean> = {}) => {
     const id = idRef.current;
     if (!id) return;
     lastSent.current = Date.now();
     void supabase
       .rpc("announce_presence", {
         p_project: id,
-        p_state: { client: client.current, ...cursor.current, ...extra },
+        p_state: { client: client.current, ...cursor.current, ...extra.current, ...flags },
       })
       .then(({ error }) => {
         if (error) console.error(`announce_presence: ${error.message}`);
       });
   }, []);
+
+  const saySoon = useCallback(() => {
+    if (!idRef.current || !peersRef.current.length || pending.current !== null) return;
+    const wait = Math.max(0, CURSOR_PAUSE - (Date.now() - lastSent.current));
+    pending.current = window.setTimeout(() => {
+      pending.current = null;
+      if (peersRef.current.length) say();
+    }, wait);
+  }, [say]);
+  /** Scrolling is only worth a message while somebody follows. */
+  const showLines = useCallback(
+    (file: string, top: number, bottom: number) => {
+      const opened = cursor.current.file !== file;
+      if (!opened && extra.current.top === top && extra.current.bottom === bottom) return;
+      if (opened) cursor.current = { file, line: top, col: 0, toLine: top, toCol: 0 };
+      extra.current = { ...extra.current, top, bottom };
+      // Whoever follows somebody scrolls with them; two people following each other would never rest.
+      if (opened || (!extra.current.follows && peersRef.current.some((peer) => peer.follows === userId)))
+        saySoon();
+    },
+    [saySoon, userId],
+  );
+  const follow = useCallback(
+    (person: string | null) => {
+      const { top, bottom } = extra.current;
+      extra.current = {
+        ...(top !== undefined && bottom !== undefined ? { top, bottom } : {}),
+        ...(person ? { follows: person } : {}),
+      };
+      saySoon();
+    },
+    [saySoon],
+  );
 
   /** Tells the others where this tab's cursor is; at most one message per pause. */
   const announce = useCallback(
@@ -83,14 +119,9 @@ export function useCollab(options: {
       )
         return;
       cursor.current = next;
-      if (!idRef.current || !peersRef.current.length || pending.current !== null) return;
-      const wait = Math.max(0, CURSOR_PAUSE - (Date.now() - lastSent.current));
-      pending.current = window.setTimeout(() => {
-        pending.current = null;
-        if (peersRef.current.length) say();
-      }, wait);
+      saySoon();
     },
-    [say],
+    [saySoon],
   );
 
   const reloadComments = useCallback(async () => {
@@ -126,14 +157,17 @@ export function useCollab(options: {
         void reloadSuggestions();
         return;
       }
+      const before = peersRef.current;
+      const followed = (list: Peer[]) => list.some((peer) => peer.follows === userId);
       const result = updatePeers(peersRef.current, payload, client.current, Date.now());
       if (result.peers !== peersRef.current) {
         peersRef.current = result.peers;
         setPeers(result.peers);
       }
-      if (result.hello) say();
+      // Whoever starts to follow wants to know at once where this person is.
+      if (result.hello || (followed(result.peers) && !followed(before))) say();
     },
-    [reloadComments, reloadSuggestions, say],
+    [reloadComments, reloadSuggestions, say, userId],
   );
 
   // Arriving, staying and leaving.
@@ -244,6 +278,8 @@ export function useCollab(options: {
       suggest(() => withdrawSuggestion(id), t("Vorschlag konnte nicht zurückgezogen werden.")),
     signal,
     announce,
+    showLines,
+    follow,
     comment: (input: Parameters<typeof addComment>[1]) => {
       const id = idRef.current;
       return id
