@@ -4,10 +4,11 @@ export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "svg", "webp"] as const;
 export const CONVERTED_EXTENSIONS = ["bmp", "gif", "avif"] as const;
 export const IMAGE_ACCEPT = [...IMAGE_EXTENSIONS, ...CONVERTED_EXTENSIONS].map((ext) => `.${ext}`).join(",");
 /**
- * One image of a project. The PDF service was tested with 25 MB, and the cloud's file storage
- * (docs/datenbank/0007) refuses more.
+ * One image of a project. The cloud's file storage (docs/datenbank/0017) refuses more, and so does
+ * Supabase's free plan as a whole. What is too much for the PDF service is made smaller for the run
+ * (pdf-images.ts).
  */
-export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
 /**
  * Stands for a large image in a cloud project's row (see cloud-images.ts). It only appears in an

@@ -13,6 +13,8 @@ export const editor: Record<string, string> = {
   "Eine Stelle ersetzt": "Replaced one match",
   "{0} Stellen in einer Datei ersetzt": "Replaced {0} matches in one file",
   "{0} Stellen in {1} Dateien ersetzt": "Replaced {0} matches in {1} files",
+  "Das Projekt ist größer, als der LaTeX-Dienst annimmt. Im PDF haben diese Bilder deshalb weniger Pixel: {0}. Im Projekt bleiben sie unverändert.":
+    "The project is larger than the LaTeX service accepts. These images therefore have fewer pixels in the PDF: {0}. In the project they stay as they are.",
   "Begriff": "Term",
   "Titel": "Title",
   "Einrücken mit": "Indent with",

@@ -1171,7 +1171,7 @@ export const en: Record<string, string> = {
   "Es wurde keine Datei ausgewählt.": "No file was selected.",
   "Der Export ist zu groß (max. 200 MB). Bei einem Archiv von OpenAI bitte entpacken und nur den Ordner „Prism“ als ZIP hochladen.":
     "The export is too large (max. 200 MB). For an archive from OpenAI, please unpack it and upload only the “Prism” folder as a ZIP.",
-  "Der Export ist zu groß (max. 25 MB).": "The export is too large (max. 25 MB).",
+  "Der Export ist zu groß (max. 50 MB).": "The export is too large (max. 50 MB).",
   "Die ZIP-Datei konnte nicht gelesen werden. Bitte den Export erneut herunterladen.":
     "The ZIP file couldn't be read. Please download the export again.",
   "Der Export enthält mehrere Projekte. Bitte eines auswählen.":
