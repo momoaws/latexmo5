@@ -1,11 +1,13 @@
 import { Check, ChevronLeft, ChevronRight, List, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { PlacedThread } from "@/services/comments";
+import { CommentText } from "./MentionField";
 
 /** Walks through the comments of all files, one after the other, without covering the text. */
 export function CommentTour(p: {
   items: PlacedThread[];
   current: string;
+  userId: string;
   canResolve: (item: PlacedThread) => boolean;
   onGo: (item: PlacedThread) => void;
   onResolve: (id: string) => Promise<boolean>;
@@ -58,11 +60,11 @@ export function CommentTour(p: {
         </button>
       </div>
       <p>
-        <strong>{thread.author_name}:</strong> {thread.body}
+        <strong>{thread.author_name}:</strong> <CommentText body={thread.body} userId={p.userId} />
       </p>
       {last && (
         <p className="comment-tour-reply">
-          <strong>{last.author_name}:</strong> {last.body}
+          <strong>{last.author_name}:</strong> <CommentText body={last.body} userId={p.userId} />
         </p>
       )}
     </section>

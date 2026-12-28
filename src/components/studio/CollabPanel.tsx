@@ -36,8 +36,13 @@ import {
   type Thread,
 } from "@/services/comments";
 import type { ProposedDiff } from "@/services/gemini";
+import type { TrackedChange } from "@/services/track-changes";
+import { writeMentions } from "@/services/mentions";
+import { peerColor } from "@/services/presence";
+import type { Person } from "@/services/project-people";
 import type { PlacedSuggestion } from "@/services/suggestions";
 import { ChangesByPerson } from "./ChangesByPerson";
+import { CommentText, MentionField } from "./MentionField";
 import {
   diffLines,
   listVersions,
@@ -71,7 +76,95 @@ export function Change(p: { original: string; replacement: string }) {
   );
 }
 
+export type Tracking = {
+  changes: TrackedChange[];
+  everyone: boolean;
+  /** Null for people who may not change that. */
+  onEveryone: ((on: boolean) => void) | null;
+  onDecide: (changes: TrackedChange[], accept: boolean) => void;
+  name: (userId: string) => string;
+};
+
+/** What people wrote while their changes were tracked. It is already in the text. */
+function Tracked(p: {
+  tracking: Tracking;
+  files: Record<string, string>;
+  canEdit: boolean;
+  onJump: (file: string, line: number) => void;
+}) {
+  const { changes, everyone, onEveryone, onDecide, name } = p.tracking;
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      {onEveryone && (
+        <label className="track-everyone">
+          <input
+            type="checkbox"
+            checked={everyone}
+            onChange={(event) => onEveryone(event.target.checked)}
+          />
+          {t("Änderungen von allen im Projekt verfolgen")}
+        </label>
+      )}
+      {changes.length > 0 && <h3 className="collab-file">{t("Verfolgte Änderungen")}<span>{changes.length}</span></h3>}
+      {p.canEdit && changes.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <button className="secondary-button" onClick={() => onDecide(changes, true)}>
+            <Check size={13} />
+            {t("Alle {0} annehmen", changes.length)}
+          </button>
+          <button
+            className="secondary-button"
+            onBlur={() => setAsking(false)}
+            onClick={() => {
+              if (asking) onDecide(changes, false);
+              setAsking(!asking);
+            }}
+          >
+            <X size={13} />
+            {asking ? t("Wirklich alle ablehnen?") : t("Alle {0} ablehnen", changes.length)}
+          </button>
+        </div>
+      )}
+      {changes.map((change) => {
+        const line = (p.files[change.file] ?? "").slice(0, change.from).split("\n").length;
+        return (
+          <article
+            key={`${change.file}:${change.id}`}
+            className="tracked-change rounded-md border border-border bg-card p-3"
+            style={{ borderLeftColor: peerColor(change.userId) }}
+          >
+            <button
+              className="mb-1 block w-full truncate text-left text-[11px] text-muted-foreground hover:text-foreground"
+              title={t("Zur Stelle springen")}
+              onClick={() => p.onJump(change.file, line)}
+            >
+              <strong className="text-foreground">{name(change.userId)}</strong> ·{" "}
+              {when(new Date(change.time).toISOString())} · {change.file}
+              {t(" · Zeile {0}", line)}
+            </button>
+            <Change original={change.original} replacement={change.replacement} />
+            {p.canEdit && (
+              <div className="mt-2 flex gap-3">
+                <button className="text-button" onClick={() => onDecide([change], true)}>
+                  <Check size={12} />
+                  {t("Annehmen")}
+                </button>
+                <button className="text-button" onClick={() => onDecide([change], false)}>
+                  <X size={12} />
+                  {t("Ablehnen")}
+                </button>
+              </div>
+            )}
+          </article>
+        );
+      })}
+    </>
+  );
+}
+
 function Suggestions(p: {
+  tracking: Tracking;
   suggestions: PlacedSuggestion[];
   files: Record<string, string>;
   userId: string;
@@ -93,12 +186,16 @@ function Suggestions(p: {
       <p className="field-hint">
         {p.canEdit
           ? t(
-              "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen.",
+              "Stell im Editor oben von „Bearbeiten“ auf „Änderungen verfolgen“ um, damit alle sehen, was du änderst. Mit „Vorschlagen“ bleibt es bei dir, bis du es einreichst.",
             )
           : t(
               "Was du im Editor änderst, wird erst mit „einreichen“ für die anderen sichtbar. Wer bearbeiten darf, entscheidet darüber.",
             )}
       </p>
+      <Tracked tracking={p.tracking} files={p.files} canEdit={p.canEdit} onJump={p.onJump} />
+      {p.suggestions.length > 0 && p.tracking.changes.length > 0 && (
+        <h3 className="collab-file">{t("Eingereichte Vorschläge")}<span>{p.suggestions.length}</span></h3>
+      )}
       {p.canEdit && fitting.length > 1 && (
         <button
           className="secondary-button self-start"
@@ -113,8 +210,8 @@ function Suggestions(p: {
           {t("Alle {0} annehmen", fitting.length)}
         </button>
       )}
-      {!p.suggestions.length && (
-        <p className="text-muted-foreground">{t("Keine offenen Vorschläge.")}</p>
+      {!p.suggestions.length && !p.tracking.changes.length && (
+        <p className="text-muted-foreground">{t("Keine offenen Änderungen.")}</p>
       )}
       {p.suggestions.map((item) => {
         const line = item.at
@@ -202,7 +299,13 @@ function Comments(p: {
   suggesting: boolean;
   onSolve?: ((thread: Thread) => Promise<ProposedDiff[] | null>) | undefined;
   onRevert: (diff: ProposedDiff) => boolean;
+  /** Who can be mentioned. */
+  people: Person[];
 }) {
+  const [picked, setPicked] = useState<Person[]>([]);
+  const pick = (person: Person) => setPicked((all) => [...all, person]);
+  /** The text as it is stored, with the mentions in it. */
+  const written = (text: string) => writeMentions(text, p.people, picked);
   const [solving, setSolving] = useState<string | null>(null);
   const [solved, setSolved] = useState<Record<string, ProposedDiff[]>>({});
   const forget = (id: string) =>
@@ -234,7 +337,7 @@ function Comments(p: {
             const draft = p.draft;
             if (!draft) return;
             void run(
-              () => p.onAdd({ body: text, ...draft }),
+              () => p.onAdd({ body: written(text), ...draft }),
               () => {
                 setText("");
                 p.onDraftDone();
@@ -250,13 +353,14 @@ function Comments(p: {
               {p.draft.quote}
             </p>
           )}
-          <textarea
+          <MentionField
             className="field min-h-20 w-full"
-            aria-label={t("Kommentar")}
-            placeholder={t("Kommentar schreiben …")}
+            label={t("Kommentar")}
+            placeholder={t("Kommentar schreiben, mit @ jemanden erwähnen …")}
             value={text}
-            autoFocus
-            onChange={(e) => setText(e.target.value)}
+            people={p.people}
+            onPick={pick}
+            onChange={setText}
           />
           <div className="dialog-actions">
             <button type="button" className="secondary-button" onClick={p.onDraftDone}>
@@ -360,7 +464,9 @@ function Comments(p: {
                     <strong className="text-foreground">{item.author_name}</strong> ·{" "}
                     {when(item.created_at)}
                   </p>
-                  <p className="whitespace-pre-wrap break-words">{item.body}</p>
+                  <p className="whitespace-pre-wrap break-words">
+                    <CommentText body={item.body} userId={p.userId} />
+                  </p>
                 </div>
                 {(p.owner || item.author_id === p.userId) && (
                   <button
@@ -421,7 +527,7 @@ function Comments(p: {
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(
-                    () => p.onAdd({ body: reply, parentId: thread.id }),
+                    () => p.onAdd({ body: written(reply), parentId: thread.id }),
                     () => {
                       setReply("");
                       setReplyTo(null);
@@ -429,13 +535,14 @@ function Comments(p: {
                   );
                 }}
               >
-                <textarea
+                <MentionField
                   className="field min-h-14 w-full"
-                  aria-label={t("Antwort")}
+                  label={t("Antwort")}
                   placeholder={t("Antworten …")}
                   value={reply}
-                  autoFocus
-                  onChange={(e) => setReply(e.target.value)}
+                  people={p.people}
+                  onPick={pick}
+                  onChange={setReply}
                 />
                 <div className="dialog-actions">
                   <button
@@ -769,6 +876,8 @@ export function CollabPanel(p: {
   canRestore: boolean;
   suggesting: boolean;
   suggestions: PlacedSuggestion[];
+  tracking: Tracking;
+  people: Person[];
   onDecide: React.ComponentProps<typeof Suggestions>["onDecide"];
   onWithdraw: (id: string) => Promise<void>;
   onSolve?: React.ComponentProps<typeof Comments>["onSolve"];
@@ -786,6 +895,10 @@ export function CollabPanel(p: {
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-0 bg-background p-0 text-xs sm:max-w-md"
+        onEscapeKeyDown={(event) => {
+          // The first Escape closes the list of names.
+          if (document.activeElement?.getAttribute("aria-expanded") === "true") event.preventDefault();
+        }}
       >
         <SheetHeader className="px-4 pt-4 pb-3 text-left">
           <SheetTitle className="flex items-center gap-2 text-sm">

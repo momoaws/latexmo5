@@ -1,5 +1,6 @@
 import { locateComment, type Thread } from "./comments";
 import type { Message } from "./gemini";
+import { plainMentions } from "./mentions";
 
 /** So much text around the comment goes to the AI; enough for a chapter, small enough to be quick. */
 const EXCERPT = 40_000;
@@ -34,7 +35,7 @@ export function commentRequest(
   const text = files[thread.file] ?? "";
   const line = locateComment(text, thread.line, thread.quote);
   const talk = [thread, ...thread.replies]
-    .map((item) => `${item.author_name}: ${item.body}`)
+    .map((item) => `${item.author_name}: ${plainMentions(item.body)}`)
     .join("\n");
   return {
     files: { [thread.file]: excerptAround(text, line) },
