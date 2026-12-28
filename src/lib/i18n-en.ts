@@ -552,7 +552,6 @@ export const en: Record<string, string> = {
   "KI arbeitet … stoppen": "AI is working … stop",
   "Ordner {0}": "Folder {0}",
   "Suche fehlgeschlagen.": "Search failed.",
-  "AI Studio": "AI Studio",
   Einstellungen: "Settings",
   "Seitenleiste schließen": "Close sidebar",
   Projektname: "Project name",
@@ -1188,8 +1187,8 @@ export const en: Record<string, string> = {
     "LaTeX reported errors, so no PDF was created.",
   "ZIP-Dateien sind auf 25 MB begrenzt.": "ZIP files are limited to 25 MB.",
   "Im ZIP wurden keine LaTeX-Dateien gefunden.": "No LaTeX files were found in the ZIP.",
-  "# LaTeX AI Studio\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n":
-    "# LaTeX AI Studio\n\nPortable LaTeX project. Compile it with a full TeX distribution. The browser preview is a simplified rendering.\n",
+  "# Scriptandria\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n":
+    "# Scriptandria\n\nPortable LaTeX project. Compile it with a full TeX distribution. The browser preview is a simplified rendering.\n",
   "Einige Dateinamen setzt ein Makro zusammen. Deshalb sind alle Projektdateien im Paket, auch vielleicht ungenutzte.":
     "Some file names are built by a macro. That is why the package contains all project files, including ones that may be unused.",
   "Im Projekt fehlt: {0}.": "Missing from the project: {0}.",
@@ -1392,11 +1391,11 @@ export const en: Record<string, string> = {
   "neue Quelle": "new source",
   "neue Quellen": "new sources",
   "{0} aktualisiert": "{0} updated",
-  "Neues Passwort festlegen — LaTeX AI Studio": "Set a new password | LaTeX AI Studio",
-  "Arbeitsbereich | LaTeX AI Studio": "Workspace | LaTeX AI Studio",
+  "Neues Passwort festlegen — Scriptandria": "Set a new password | Scriptandria",
+  "Arbeitsbereich | Scriptandria": "Workspace | Scriptandria",
   "Arbeitsbereich wird vorbereitet …": "Preparing your workspace …",
-  "Prism ist offline – hier weiterschreiben | LaTeX AI Studio":
-    "Prism is offline. Continue writing here | LaTeX AI Studio",
+  "Prism ist offline – hier weiterschreiben | Scriptandria":
+    "Prism is offline. Continue writing here | Scriptandria",
   "Beschreibung der Abbildung": "Description of the figure",
   "Es fehlt: {0}": "Missing: {0}",
   "\\cite und {0} werden gemischt; Belege sehen dadurch je nach Stil unterschiedlich aus.":
@@ -1547,7 +1546,7 @@ export const en: Record<string, string> = {
   "Dein Konto ist gelöscht. Das geöffnete Projekt bleibt in diesem Browser.":
     "Your account has been deleted. The open project stays in this browser.",
   "Bitte melde dich neu an.": "Please sign in again.",
-  "Datenschutzerklärung | LaTeX AI Studio": "Privacy policy | LaTeX AI Studio",
+  "Datenschutzerklärung | Scriptandria": "Privacy policy | Scriptandria",
   "In diesem Browser hast du eingewilligt.": "You have given consent in this browser.",
   "In diesem Browser liegt keine Einwilligung vor.": "No consent has been given in this browser.",
   "Einwilligung zurücknehmen": "Withdraw consent",
@@ -1605,7 +1604,7 @@ export const en: Record<string, string> = {
     "You can object at any time, on grounds relating to your particular situation, to processing that is based on our legitimate interests (Art. 21 GDPR).",
   "Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel an deinem Wohnort (Art. 77 DSGVO).":
     "You can also lodge a complaint with a data protection supervisory authority, for example where you live (Art. 77 GDPR).",
-  "Impressum | LaTeX AI Studio": "Legal notice | LaTeX AI Studio",
+  "Impressum | Scriptandria": "Legal notice | Scriptandria",
   "Angaben gemäß § 5 DDG": "Information according to Section 5 DDG",
   Kontakt: "Contact",
   "Telefon:": "Phone:",

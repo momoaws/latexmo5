@@ -19,12 +19,12 @@ const page = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LaTeX AI Studio</title>
-<meta name="claude:search" content="Testversion des LaTeX AI Studio: ein dunkler, deutschsprachiger LaTeX-Editor im Browser mit Dateiliste, Code-Editor, Live-Vorschau, Vorlagen, Layoutprüfung, ZIP-Import und ZIP-Export. Ähnlich wie Overleaf oder Prism.">
+<title>Scriptandria</title>
+<meta name="claude:search" content="Testversion von Scriptandria: ein dunkler, deutschsprachiger LaTeX-Editor im Browser mit Dateiliste, Code-Editor, Live-Vorschau, Vorlagen, Layoutprüfung, ZIP-Import und ZIP-Export. Ähnlich wie Overleaf oder Prism.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div id="root"><div class="studio-loading-screen">LaTeX AI Studio<span>Arbeitsbereich wird vorbereitet …</span></div></div>
+<div id="root"><div class="studio-loading-screen">scriptandria<span>Arbeitsbereich wird vorbereitet …</span></div></div>
 <script src="app.js"></script>
 </body>
 </html>

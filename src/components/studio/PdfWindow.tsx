@@ -60,7 +60,7 @@ export default function PdfWindow({ id }: { id: string }) {
   if (!state)
     return (
       <div className="studio-loading-screen">
-        LaTeX AI Studio
+        scriptandria
         <span>
           {gone
             ? t("Das Studio ist nicht mehr geöffnet. Du kannst diesen Tab schließen.")

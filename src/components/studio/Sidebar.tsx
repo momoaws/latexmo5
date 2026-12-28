@@ -298,7 +298,7 @@ export function Sidebar(p: {
       <div className="sidebar-brand">
         <StudioLogo />
         <span>
-          LaTeX <strong>{t("AI Studio")}</strong>
+          <strong>scriptandria</strong>
         </span>
         <div className="status-spacer" />
         <button className="icon-button" aria-label={t("Einstellungen")} onClick={p.onSettings}>

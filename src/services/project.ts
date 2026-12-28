@@ -45,7 +45,7 @@ export async function exportProject(
   zip.file(
     "README.md",
     t(
-      "# LaTeX AI Studio\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n",
+      "# Scriptandria\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n",
     ),
   );
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });

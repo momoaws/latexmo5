@@ -2666,7 +2666,7 @@ export default function Workspace() {
         <div className="header-wordmark">
           <Link to={language === "en" ? "/en" : "/"} className="header-home" title={t("Zur Startseite")}>
             <StudioLogo small />
-            <strong>LaTeX AI Studio</strong>
+            <strong>scriptandria</strong>
           </Link>
           <span className="version-label">BETA</span>
         </div>

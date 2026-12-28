@@ -36,7 +36,7 @@ type Copy = {
 
 export const COPY: Record<Language, Copy> = {
   de: {
-    title: "LaTeX-Editor mit KI und Quellenprüfung | LaTeX AI Studio",
+    title: "LaTeX-Editor mit KI und Quellenprüfung | Scriptandria",
     description:
       "Abschlussarbeiten und Paper im Browser schreiben: Vorschau beim Tippen, KI-Änderungen zum Prüfen, neue Quellen werden in Crossref, arXiv und PubMed nachgeschlagen. Ohne Konto.",
     nav: { move: "Umzug", privacy: "Datenschutz", imprint: "Impressum", open: "Studio öffnen" },
@@ -130,7 +130,7 @@ export const COPY: Record<Language, Copy> = {
     end: { title: "Fang mit deinem nächsten Absatz an." },
   },
   en: {
-    title: "LaTeX editor with AI and source checking | LaTeX AI Studio",
+    title: "LaTeX editor with AI and source checking | Scriptandria",
     description:
       "Write theses and papers in the browser: a preview as you type, AI edits you review, and new sources looked up in Crossref, arXiv and PubMed. No account needed.",
     nav: {

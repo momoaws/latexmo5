@@ -1,4 +1,4 @@
-# LaTeX AI Studio
+# Scriptandria
 
 - [x] Build resizable German workspace, editor and academic preview.
 - [x] Add streaming BYOK chat, reviewable changes and privacy settings.

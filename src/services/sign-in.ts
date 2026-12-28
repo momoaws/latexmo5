@@ -181,7 +181,7 @@ export async function startCodeDevice(): Promise<{ id: string; image: string; se
   while (names.has(t("Gerät {0}", number))) number += 1;
   const { data, error } = await supabase.auth.mfa.enroll({
     factorType: "totp",
-    issuer: "LaTeX AI Studio",
+    issuer: "Scriptandria",
     friendlyName: t("Gerät {0}", number),
   });
   if (error) throw new Error(t("Die Einrichtung konnte nicht gestartet werden. Bitte versuche es später erneut."));

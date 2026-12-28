@@ -9,7 +9,7 @@ import { AiError } from "./gemini";
  * "off" until the owner has stored that key, and then the studio does not mention it.
  */
 export const FREE_AI = {
-  label: "LatexStudio",
+  label: "Scriptandria",
   /** Who runs the model; the function's address and model must belong to the same provider. */
   company: "Groq",
   /** Characters of context; the provider allows 8,000 tokens a minute for question and answer. */

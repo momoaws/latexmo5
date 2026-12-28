@@ -16,13 +16,13 @@ const PdfWindow = lazy(() => import("@/components/studio/PdfWindow"));
 export const Route = createFileRoute("/studio")({
   head: () => ({
     meta: [
-      { title: t("Arbeitsbereich | LaTeX AI Studio") },
+      { title: t("Arbeitsbereich | Scriptandria") },
       {
         name: "description",
         content:
           "Ein fokussierter LaTeX-Arbeitsbereich mit KI-Gutachten, Literaturprüfung und einer klaren akademischen Vorschau.",
       },
-      { property: "og:title", content: "LaTeX AI Studio — Gemeinsam weiterdenken" },
+      { property: "og:title", content: "Scriptandria — Gemeinsam weiterdenken" },
       {
         property: "og:description",
         content:
@@ -44,11 +44,11 @@ function Studio() {
   const language = useLanguage();
   // The server names the tab in German.
   useEffect(() => {
-    if (ready) document.title = t("Arbeitsbereich | LaTeX AI Studio");
+    if (ready) document.title = t("Arbeitsbereich | Scriptandria");
   }, [ready, language]);
   const waiting = (
     <div className="studio-loading-screen">
-      LaTeX AI Studio<span>{t("Arbeitsbereich wird vorbereitet …")}</span>
+      scriptandria<span>{t("Arbeitsbereich wird vorbereitet …")}</span>
     </div>
   );
   // The studio opens a second tab for the PDF alone (pdf-window.ts).

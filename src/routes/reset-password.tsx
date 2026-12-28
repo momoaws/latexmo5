@@ -9,10 +9,10 @@ import { needsCode } from "@/services/sign-in";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: t("Neues Passwort festlegen — LaTeX AI Studio") },
-      { name: "description", content: "Lege ein neues Passwort für dein Konto im LaTeX AI Studio fest." },
-      { property: "og:title", content: "Neues Passwort festlegen — LaTeX AI Studio" },
-      { property: "og:description", content: "Lege ein neues Passwort für dein Konto im LaTeX AI Studio fest." },
+      { title: t("Neues Passwort festlegen — Scriptandria") },
+      { name: "description", content: "Lege ein neues Passwort für dein Konto bei Scriptandria fest." },
+      { property: "og:title", content: "Neues Passwort festlegen — Scriptandria" },
+      { property: "og:description", content: "Lege ein neues Passwort für dein Konto bei Scriptandria fest." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
