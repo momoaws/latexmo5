@@ -1763,8 +1763,8 @@ export const en: Record<string, string> = {
     "You can only read or comment on this project.",
   "Wechsle vom Vorschlagen zum Bearbeiten, um abzugleichen.":
     "Switch from Suggest to Edit to sync.",
-  "Deine Projekte mit Bildern und Chatverlauf und deine Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Rechtschreibprüfung, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch alle nur lokal gespeicherten Projekte.":
-    "Your projects with their images and chat history, and your settings, are stored by this browser. The preview, the spell check, the search in your files and the ZIP export run there too. Clearing the browser data also deletes all projects that are only stored locally.",
+  "Deine Projekte mit Bildern und Chatverlauf und deine Einstellungen liegen im Speicher dieses Browsers. Auch die Vorschau, die Prüfung von Rechtschreibung, Grammatik und Stil, die Suche in deinen Dateien und der ZIP-Export laufen dort. Wer die Browserdaten löscht, löscht auch alle nur lokal gespeicherten Projekte.":
+    "Your projects with their images and chat history, and your settings, are stored by this browser. The preview, the check of spelling, grammar and style, the search in your files and the ZIP export run there too. Clearing the browser data also deletes all projects that are only stored locally.",
   "Deine API-Schlüssel, dein Zotero-Schlüssel und deine Zugangsschlüssel für GitHub und GitLab bleiben ebenfalls hier. Sie gehen nur an den Anbieter, zu dem sie gehören, nie an den Server dieser App und nie in die Cloud.":
     "Your API keys, your Zotero key and your access tokens for GitHub and GitLab stay here as well. They only go to the provider they belong to, never to this app's server and never to the cloud.",
   "Die Verbindung ist freiwillig. Dein Browser spricht direkt mit dem Dienst, die Daten laufen nicht über einen Server dieser App.":
@@ -2291,7 +2291,7 @@ export const en: Record<string, string> = {
   "Bilder für KI auswählen": "Choose images for the AI",
   "Bis zu {0} Bilder anhängen: ins Dokument einfügen, in LaTeX umwandeln oder dazu fragen": "Attach up to {0} images: put them into the document, turn them into LaTeX or ask about them",
   "Label oder Quelle umbenennen": "Rename label or source",
-  "Hinweise zum LaTeX-Code zeigen oder schließen": "Show or close the remarks on the LaTeX code",
+  "Hinweise zu Text und LaTeX zeigen oder schließen": "Show or hide the remarks on text and LaTeX",
   "1 Hinweis": "1 remark",
   "{0} Hinweise": "{0} remarks",
   "EPS lässt sich hier nicht anzeigen, und der LaTeX-Dienst wandelt es auch nicht um. Speichere die Abbildung in deinem Zeichenprogramm als PDF und lade sie so hoch.": "EPS can't be shown here, and the LaTeX service doesn't convert it either. Save the figure as a PDF in your drawing program and upload that.",

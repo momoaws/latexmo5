@@ -39,8 +39,8 @@ async function page(request, path) {
   }
 }
 
-/** Spelling dictionaries are large: they are stored once someone uses them, not for every visitor. */
-const onDemand = (path) => /^\/assets\/(dictionary-|hunspell-)/.test(path);
+/** Dictionaries and the English grammar are large: they are stored once someone uses them, not for every visitor. */
+const onDemand = (path) => /^\/assets\/(dictionary-|hunspell-|harper_)/.test(path);
 
 /** Built files carry a hash in their name, so a stored one never goes stale. */
 async function asset(request, path) {

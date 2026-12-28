@@ -94,8 +94,35 @@ function afterArguments(text: string, at: number, groups = Infinity): number {
   }
 }
 
+/** A stretch of print and its place in the source, for checks that need whole sentences (prose.ts). */
+export type SourcePiece = {
+  /** "break" ends a cell or line, "note" opens a footnote that reaches to `to`. */
+  kind: "text" | "break" | "note";
+  value: string;
+  from: number;
+  to: number;
+  paragraph: number;
+  /** Only stands for something: a formula, a citation, a name. */
+  hole?: boolean;
+  language?: SpellLanguage | "other";
+};
+
+/** Commands that print nothing themselves; an unknown one without braces may print a name. */
+const SILENT =
+  /^(centering|raggedright|raggedleft|noindent|indent|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge|bfseries|itshape|slshape|scshape|upshape|mdseries|rmfamily|sffamily|ttfamily|normalfont|em|bf|it|sc|tt|rm|sf|clearpage|cleardoublepage|newpage|pagebreak|linebreak|nolinebreak|nopagebreak|newline|hfill|vfill|hline|toprule|midrule|bottomrule|maketitle|tableofcontents|listoffigures|listoftables|item|protect|relax|xspace|left|right|big|Big|smallskip|medskip|bigskip|appendix|frontmatter|mainmatter|backmatter|onehalfspacing|singlespacing|doublespacing|sloppy|fussy|selectfont|begingroup|endgroup|bgroup|egroup|leavevmode|par|FloatBarrier|glqq|grqq|glq|grq|quad|qquad|enspace|thinspace|space|dots|ldots|textendash|textemdash|LaTeX|TeX)$/;
+/** Commands whose argument is a text of its own, not a part of the sentence around it. */
+const HEADS = /^\\(chapter|part|section|subsection|subsubsection|paragraph|subparagraph|caption)\*?$/;
+/** What a skipped command leaves in print, as far as a sentence needs it. */
+const CITES = /cite|bibentry/i;
+const PRINTS =
+  /ref(range)?$|^(gls|Gls|GLS|ac|Ac|acr|SI|si|qty|unit|num|numrange|qtyrange|SIrange|ce|url|path|ensuremath|mathrm|mathbf|orcid)/;
+
 /** With `every`, words no dictionary could judge are there as well: numbers, names, single letters. */
-export function sourceWords(text: string, every = false): SourceWord[] {
+export function sourceWords(
+  text: string,
+  every = false,
+  onPiece?: (piece: SourcePiece) => void,
+): SourceWord[] {
   const words: SourceWord[] = [];
   const begin = /^[^%\n]*\\begin\s*\{document\}/m.exec(text);
   const bodyAt = /^[^%\n]*\\documentclass/m.test(text) && begin ? begin.index : 0;
@@ -119,6 +146,11 @@ export function sourceWords(text: string, every = false): SourceWord[] {
     /** Languages the source has switched to, with where each ends. */
     const languages: Array<{ language: SpellLanguage | "other"; end: number }> = [];
     let selected: SpellLanguage | "other" | undefined;
+    const emit = (value: string, from: number, to: number, hole = false, kind: SourcePiece["kind"] = "text") => {
+      if (!onPiece) return;
+      const language = languages.filter(({ end }) => from < end).pop()?.language ?? selected;
+      onPiece({ kind, value, from, to, paragraph, ...(hole ? { hole } : {}), ...(language ? { language } : {}) });
+    };
 
     while (i < stop) {
       const char = text[i] ?? "";
@@ -131,6 +163,7 @@ export function sourceWords(text: string, every = false): SourceWord[] {
       }
       if (char === "\n") {
         if (/^\n[ \t]*\n/.test(text.slice(i, i + 80))) paragraph++;
+        else emit(" ", i, i + 1);
         i++;
         continue;
       }
@@ -141,11 +174,15 @@ export function sourceWords(text: string, every = false): SourceWord[] {
           if (mark === "$" && /^\n[ \t]*\n/.test(text.slice(end, end + 80))) break;
           end += text[end] === "\\" ? 2 : 1;
         }
+        emit("X", i, Math.min(end + mark.length, stop), true);
         i = end + mark.length;
         continue;
       }
       if (char === "\\" && !commandLetter(text, i)) {
-        i = command(i);
+        const before = paragraph;
+        const next = command(i);
+        if (onPiece && (paragraph === before || HEADS.test(text.slice(i, next)))) printed(i, next);
+        i = next;
         continue;
       }
       if (LETTER.test(char) || char === "\\") {
@@ -155,11 +192,75 @@ export function sourceWords(text: string, every = false): SourceWord[] {
       if (/\d/.test(char)) {
         // "3D", "2nd", "10px": what hangs on a number is not a word.
         const number = /^[\d.,]*[\p{L}\d]*/u.exec(text.slice(i, i + 80))?.[0] || char;
+        emit(number, i, i + number.length);
         if (every) words.push({ word: number, from: i, to: i + number.length, after: "", paragraph });
         i += number.length;
         continue;
       }
-      i++;
+      i = sign(i);
+    }
+
+    /** Any other character: quotation marks and dashes as LaTeX prints them. */
+    function sign(at: number): number {
+      if (!onPiece) return at + 1;
+      const two = text.slice(at, at + 2);
+      if (char(at) === "{" || char(at) === "}") return at + 1;
+      if (char(at) === "&") {
+        emit("", at, at + 1, false, "break");
+        return at + 1;
+      }
+      if (text.startsWith("---", at)) {
+        emit("—", at, at + 3);
+        return at + 3;
+      }
+      const pairs: Record<string, string> = {
+        "--": "–", "``": "“", "''": "”", ",,": "„", '"`': "„", "\"'": "“", '"=': "-", '"-': "", '""': "", '"|': "",
+      };
+      const value = pairs[two];
+      if (value !== undefined) {
+        if (value) emit(value, at, at + 2);
+        return at + 2;
+      }
+      emit(char(at) === "~" || char(at) === "\t" ? " " : char(at), at, at + 1);
+      return at + 1;
+    }
+    function char(at: number): string {
+      return text[at] ?? "";
+    }
+
+    /** What a command that was just passed over leaves in print. */
+    function printed(from: number, to: number): void {
+      const name = /^\\([a-zA-Z@]+)/.exec(text.slice(from, from + 60))?.[1];
+      if (!name) {
+        const symbol = char(from + 1);
+        if (symbol === "(" || symbol === "[") emit("X", from, to, true);
+        else if (symbol === "\\") emit("", from, to, false, "break");
+        else if (/[%&_#$]/.test(symbol)) emit(symbol, from, to);
+        else if (/[ ,;:\n]/.test(symbol)) emit(" ", from, to);
+        return;
+      }
+      if (/^(footnote|footnotetext|thanks|marginpar|marginnote|sidenote|todo)$/.test(name) || HEADS.test(`\\${name}`)) {
+        const open = text.indexOf("{", name === "todo" ? from : char(to) === "[" ? afterGroup(text, to, "[", "]") : to);
+        // The argument is still ahead, so it can be read as a text of its own.
+        if (open >= 0 && (char(to) === "[" || open - to < 3)) emit("", from, afterGroup(text, open, "{", "}"), false, "note");
+        return;
+      }
+      if (name === "begin") emit("X", from, to, true);
+      else if (/^(dots|ldots|textellipsis)$/.test(name)) emit("…", from, to);
+      else if (/^(quad|qquad|enspace|thinspace|space)$/.test(name)) emit(" ", from, to);
+      else if (name === "glqq") emit("„", from, to);
+      else if (name === "grqq") emit("“", from, to);
+      else if (name === "textendash") emit("–", from, to);
+      else if (/^(newline|par|item|linebreak)$/.test(name)) emit("", from, to, false, "break");
+      else if (/^(LaTeX|TeX|BibTeX)$/.test(name)) emit("LaTeX", from, to, true);
+      else if (/^[a-zA-Z]*cites?[a-zA-Z]*$/.test(name) || CITES.test(name))
+        // \citet and \textcite name the authors, the others stand in brackets.
+        emit(/^(citet|textcite|citeauthor|Citet|Textcite)/.test(name) ? "Autor" : "[1]", from, to, true);
+      else if (/^(verb|lstinline|mintinline)$/.test(name) || (PRINTS.test(name) && !FIRST_SKIPPED.test(name)))
+        emit("X", from, to, true);
+      else if (!SILENT.test(name) && !SKIPPED_COMMANDS.test(name) && !FIRST_SKIPPED.test(name) && char(to) !== "{")
+        emit("X", from, to, true);
+      else if (!SILENT.test(name) && /^\{\}/.test(text.slice(to, to + 2))) emit("X", from, to, true);
     }
 
     function command(at: number): number {
@@ -231,7 +332,10 @@ export function sourceWords(text: string, every = false): SourceWord[] {
 
     function word(at: number): number {
       const address = /^(?:https?:\/\/|www\.)[^\s{}]+|^[\w.+-]+@[\w-]+\.[\w.-]+/.exec(text.slice(at, at + 200));
-      if (address) return at + address[0].length;
+      if (address) {
+        emit("X", at, at + address[0].length, true);
+        return at + address[0].length;
+      }
       let end = at;
       let value = "";
       let digits = false;
@@ -278,6 +382,7 @@ export function sourceWords(text: string, every = false): SourceWord[] {
         break;
       }
       if (end === at) return at + 1;
+      emit(value.normalize("NFC"), at, end);
       const before = text[at - 1];
       const following = text[end];
       // "\textbf{W}ort" and "\gls{KI}basiert" show only a part of the word here.
