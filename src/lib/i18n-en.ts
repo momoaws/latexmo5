@@ -1,4 +1,5 @@
 import { handin } from "./i18n-en-handin";
+import { checks } from "./i18n-en-checks";
 import { claims } from "./i18n-en-claims";
 import { science } from "./i18n-en-science";
 
@@ -11,6 +12,7 @@ export const en: Record<string, string> = {
   ...science,
   ...handin,
   ...claims,
+  ...checks,
   Design: "Theme",
   Anmelden: "Sign in",
   Konto: "Account",
@@ -1746,7 +1748,6 @@ export const en: Record<string, string> = {
   "Lizenzen der Wörterbücher": "Dictionary licences",
   "Vorschläge für {0}": "Suggestions for {0}",
   "Vorschläge werden gesucht …": "Looking for suggestions …",
-  "Zum eigenen Wörterbuch hinzufügen": "Add to your dictionary",
   "Kein Vorschlag gefunden": "No suggestion found",
   "Die Rechtschreibprüfung ist abgebrochen.": "The spell check stopped.",
   "{0} Sie stehen oben im Vorschlag.": "{0} They are in the suggestion above.",

@@ -76,6 +76,7 @@ import { people, peerInitials, type Peer } from "@/services/presence";
 import { PdfConsentDialog } from "./PdfDialogs";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
 import { LayoutMenu, type LayoutView } from "./LayoutMenu";
+import { CheckRulesDialog } from "./CheckRulesDialog";
 import { WordCountDialog } from "./WordCountDialog";
 import { usePdfWindow } from "./pdf-window";
 import { changeSettings, useEditorSettings } from "./editor-settings";
@@ -2098,6 +2099,7 @@ export default function Workspace() {
       onAiSettings={() => setDialog("settings")}
       onCite={citeSource}
       onPatch={patchFile}
+      onFiles={(change) => updateFiles(change(working()))}
       onFile={onFile}
       imageUrl={(name) =>
         isPrintOnlyFigure(name) ? figure(name, shown[name])?.url : imageUrl(name, shown[name])
@@ -2576,6 +2578,7 @@ export default function Workspace() {
     { group: t("Projekt"), label: t("Wörter zählen"), run: () => setDialog("words") },
     { group: t("Projekt"), label: t("Dokument prüfen"), run: () => tool("check") },
     { group: t("Projekt"), label: t("Abgabe-Check"), run: () => tool("handin") },
+    { group: t("Projekt"), label: t("Prüfregeln"), run: () => tool("rules") },
     { group: t("Projekt"), label: t("Belege prüfen"), run: () => tool("claims") },
     { group: t("Projekt"), label: t("Stände vergleichen"), run: () => tool("compare") },
     { group: t("Projekt"), label: t("Browser-Vorschau drucken"), run: () => window.print() },
@@ -2880,7 +2883,7 @@ export default function Workspace() {
       </>
       )}
       <StudioDialogs
-        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" || dialog === "rename" ? null : dialog}
+        dialog={dialog === "sketch" || dialog === "git" || dialog === "words" || dialog === "rename" || dialog === "rules" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
         document={compiled}
@@ -2998,6 +3001,13 @@ export default function Workspace() {
         }}
       />
       <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />
+      <CheckRulesDialog
+        open={dialog === "rules"}
+        onClose={() => setDialog(null)}
+        files={shown}
+        readOnly={locked}
+        onFiles={(change) => updateFiles(change(working()))}
+      />
       <PdfConsentDialog
         open={pdf.asking}
         onClose={pdf.decline}

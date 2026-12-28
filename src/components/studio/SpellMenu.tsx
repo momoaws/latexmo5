@@ -2,7 +2,7 @@ import { t, useLanguage } from "@/lib/i18n";
 import { useSettled } from "@/hooks/use-settled";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
-import { ArrowDown, BookA, Check, ChevronDown, X } from "lucide-react";
+import { ArrowDown, BookA, Check, ChevronDown, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -24,6 +24,7 @@ import {
   type SpellChoice,
 } from "@/services/spell";
 import { documentLanguage, type SpellLanguage } from "@/services/spell-text";
+import { WORDS_FILE, addProjectWords, projectWords, removeProjectWord } from "@/services/project-words";
 import { nextMisspelling, setSpellConfig } from "./spell-marks";
 
 const LABEL: Record<SpellLanguage, string> = { de: "Deutsch", en: "Englisch" };
@@ -34,9 +35,13 @@ export function useSpellCheck(
   file: string,
   files: Record<string, string>,
   readOnly: boolean,
+  /** Changes the project; false when that is not allowed. */
+  onFiles: (change: (files: Record<string, string>) => Record<string, string>) => boolean,
 ) {
   const [choice, setChoice] = useState<SpellChoice>(loadSpellChoice);
   const [own, setOwn] = useState(loadOwnWords);
+  const list = files[WORDS_FILE] ?? "";
+  const shared = useMemo(() => projectWords({ [WORDS_FILE]: list }), [list]);
   const [count, setCount] = useState(0);
   const [failed, setFailed] = useState(false);
   const active = file.endsWith(".tex") && !readOnly;
@@ -52,12 +57,17 @@ export function useSpellCheck(
     if (!view || !active) return;
     setFailed(false);
     view.dispatch({
-      effects: setSpellConfig.of(language ? { language, mixed: choice === "auto", own } : null),
+      effects: setSpellConfig.of(language ? { language, mixed: choice === "auto", own: [...own, ...shared] } : null),
     });
-  }, [view, active, language, choice, own]);
+  }, [view, active, language, choice, own, shared]);
 
-  const learn = useRef<(word: string) => void>(() => undefined);
-  learn.current = (word) => {
+  const learn = useRef<(word: string, everybody: boolean) => void>(() => undefined);
+  learn.current = (word, everybody) => {
+    if (everybody) {
+      if (onFiles((current) => addProjectWords(current, [word])))
+        toast.success(t("„{0}“ steht jetzt im Wörterbuch des Projekts", word));
+      return;
+    }
     const next = [...new Set([...loadOwnWords(), word])].sort((a, b) => a.localeCompare(b, "de"));
     saveOwnWords(next);
     setOwn(next);
@@ -66,7 +76,7 @@ export function useSpellCheck(
   const handlers = useMemo(
     () => ({
       onCount: setCount,
-      onLearn: (word: string) => learn.current(word),
+      onLearn: (word: string, everybody: boolean) => learn.current(word, everybody),
       onFail: () => setFailed(true),
     }),
     [],
@@ -85,6 +95,18 @@ export function useSpellCheck(
     count,
     failed,
     own,
+    shared,
+    unshare: (word: string) => void onFiles((current) => removeProjectWord(current, word)),
+    /** Gives the person's own words to everybody in the project. */
+    share: () => {
+      const missing = own.filter((word) => !shared.includes(word));
+      if (onFiles((current) => addProjectWords(current, missing)))
+        toast.success(
+          missing.length === 1
+            ? t("1 Wort steht jetzt im Wörterbuch des Projekts")
+            : t("{0} Wörter stehen jetzt im Wörterbuch des Projekts", missing.length),
+        );
+    },
     forget: (word: string) => {
       const next = loadOwnWords().filter((item) => item !== word);
       saveOwnWords(next);
@@ -100,7 +122,7 @@ export function SpellMenu({
   spell: ReturnType<typeof useSpellCheck>;
   view: EditorView | null;
 }) {
-  const { choice, language, count, failed, detected, own } = spell;
+  const { choice, language, count, failed, detected, own, shared } = spell;
   const goNext = useRef(false);
   const summary = failed
     ? t("Rechtschreibung nicht verfügbar")
@@ -153,34 +175,44 @@ export function SpellMenu({
             {option.label}
           </DropdownMenuItem>
         ))}
-        {own.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{t("Eigenes Wörterbuch ({0})", own.length)}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
-                <DropdownMenuLabel className="text-xs">{t("Anklicken entfernt ein Wort")}</DropdownMenuLabel>
-                {own.map((word) => (
-                  <DropdownMenuItem
-                    key={word}
-                    aria-label={t("{0} entfernen", word)}
-                    onSelect={(event) => {
-                      event.preventDefault();
-                      spell.forget(word);
-                    }}
-                  >
-                    <X />
-                    {word}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </>
+        {(own.length > 0 || shared.length > 0) && <DropdownMenuSeparator />}
+        <WordList label={t("Wörterbuch des Projekts ({0})", shared.length)} words={shared} onRemove={spell.unshare} />
+        <WordList label={t("Eigenes Wörterbuch ({0})", own.length)} words={own} onRemove={spell.forget} />
+        {own.some((word) => !shared.includes(word)) && (
+          <DropdownMenuItem onSelect={spell.share}>
+            <Users />{t("Eigene Wörter ins Projekt übernehmen")}
+          </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <p className="spell-note">{t("Geprüft wird in deinem Browser. Dein Text wird dafür nicht verschickt.")}{" "}<a href="/lizenzen.txt" target="_blank" rel="noreferrer">{t("Lizenzen der Wörterbücher")}</a>
         </p>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The words of one dictionary; a click takes one out. */
+function WordList(p: { label: string; words: string[]; onRemove: (word: string) => void }) {
+  if (!p.words.length) return null;
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>{p.label}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+        <DropdownMenuLabel className="text-xs">{t("Anklicken entfernt ein Wort")}</DropdownMenuLabel>
+        {p.words.map((word) => (
+          <DropdownMenuItem
+            key={word}
+            aria-label={t("{0} entfernen", word)}
+            onSelect={(event) => {
+              event.preventDefault();
+              p.onRemove(word);
+            }}
+          >
+            <X />
+            {word}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
