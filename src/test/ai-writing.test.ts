@@ -270,6 +270,9 @@ describe("answers", () => {
     expect(parsed.sources).toEqual([claim({ key: "a", title: "T", year: "2020" })]);
     expect(parsed.text).toBe("Fertig.");
     expect(parsed.incomplete).toBe(true);
+    expect(
+      parseAssistant('Eins.\n\n```diff-json\n{"file":"main.tex","original":"a","replacement":"b"}\n```\n\n```diff-json\n{"file":"main.tex","original":"c","replacement":"d"}\n```\n\nZwei.').text,
+    ).toBe("Eins.\n\nZwei.");
     expect(parseAssistant('Ok ```suggestions-json\n["Weiter?"]\n```')).toMatchObject({
       suggestions: ["Weiter?"],
       incomplete: false,

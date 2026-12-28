@@ -1895,6 +1895,9 @@ export const en: Record<string, string> = {
   "Tabelle, Grafik oder Formel": "Table, figure or formula",
   "Prüfen und Rückmeldung geben": "Review and give feedback",
   "Text überarbeiten": "Revise text",
+  "Rechtschreibung und Grammatik": "Spelling and grammar",
+  "Berichtige nur echte Fehler: Rechtschreibung, Grammatik, Zeichensetzung. Jedes richtige Wort bleibt stehen, auch wenn ein anderes schöner klänge; ein ungewöhnliches Wort lässt du stehen und nennst es nur; nichts umformulieren, nichts ergänzen, keine Aussage ändern. Lies jeden berichtigten Satz noch einmal ganz. Gibt es keinen Fehler, sage das. Fällt dir am Stil etwas auf, nenne es höchstens in einem Satz, ohne es zu ändern.":
+    "Correct real mistakes only: spelling, grammar, punctuation. Every correct word stays, even if another one would sound nicer; leave an unusual word in place and only mention it; rephrase nothing, add nothing, change no statement. Read every corrected sentence once more in full. If there is no mistake, say so. If you notice something about the style, mention it in one sentence at most, without changing it.",
   "Neuen Text schreiben": "Write new text",
   "Frage beantworten": "Answer a question",
   "Erschließe aus Nachricht, Verlauf und Stelle, was am wahrscheinlichsten gemeint ist, und tu genau das. Nenne deine Annahme in einem Satz, wenn sie nicht offensichtlich ist.":
