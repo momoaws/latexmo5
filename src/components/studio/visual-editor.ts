@@ -1,4 +1,5 @@
 import { deleteCharBackward, deleteCharForward } from "@codemirror/commands";
+import { codeFolding, foldEffect, foldedRanges, unfoldEffect } from "@codemirror/language";
 import {
   EditorSelection,
   EditorState,
@@ -17,6 +18,8 @@ import {
   frontMatter,
   orphans,
   parseVisual,
+  sectionsOf,
+  theoremNames,
   type VisualDocument,
   type VisualNode,
 } from "@/services/visual-parse";
@@ -52,14 +55,17 @@ class Stand extends WidgetType {
     private readonly inside: number | null = 1,
     private readonly onClick?: () => void,
     private readonly height = -1,
+    /** Indents a block like the lines around it. */
+    private readonly style = "",
   ) {
     super();
   }
   override eq(other: Stand): boolean {
-    return other.key === this.key && other.tag === this.tag;
+    return other.key === this.key && other.tag === this.tag && other.style === this.style;
   }
   override toDOM(view: EditorView): HTMLElement {
     const dom: HTMLElement = document.createElement(this.tag);
+    if (this.style) dom.style.cssText = this.style;
     this.draw(dom);
     dom.addEventListener("mousedown", (event) => {
       if (event.button !== 0) return;
@@ -77,6 +83,55 @@ class Stand extends WidgetType {
   override ignoreEvent(): boolean {
     return true;
   }
+}
+
+/** The arrow beside a heading that folds its section away. */
+class Fold extends WidgetType {
+  constructor(private readonly folded: boolean) {
+    super();
+  }
+  override eq(other: Fold): boolean {
+    return other.folded === this.folded;
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const dom = document.createElement("button");
+    dom.type = "button";
+    dom.tabIndex = -1;
+    dom.className = this.folded ? "cm-ve-fold folded" : "cm-ve-fold";
+    dom.title = this.folded ? t("Abschnitt ausklappen") : t("Abschnitt einklappen");
+    dom.setAttribute("aria-label", dom.title);
+    dom.setAttribute("aria-expanded", String(!this.folded));
+    dom.addEventListener("mousedown", (event) => event.preventDefault());
+    dom.addEventListener("click", () => toggleSection(view, view.posAtDOM(dom)));
+    return dom;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function foldsOf(state: EditorState): Array<{ from: number; to: number }> {
+  const found: Array<{ from: number; to: number }> = [];
+  foldedRanges(state).between(0, state.doc.length, (from, to) => void found.push({ from, to }));
+  return found;
+}
+
+const foldKey = (folds: Array<{ from: number; to: number }>) => folds.map(({ from, to }) => `${from}-${to}`).join(",");
+
+/** Folds the section of the heading at this place, or opens it again. */
+export function toggleSection(view: EditorView, at: number): void {
+  const { state } = view;
+  const text = state.doc.toString();
+  const section = sectionsOf(parseVisual(text), text).find((item) => item.at === at);
+  if (!section) return;
+  const { from, to } = section;
+  const folded = foldsOf(state).find((fold) => fold.from === from);
+  const inside = state.selection.ranges.some((range) => range.to > from && range.from <= to);
+  view.dispatch({
+    effects: folded ? unfoldEffect.of(folded) : foldEffect.of({ from, to }),
+    // A cursor inside would open the section again with its next step.
+    ...(inside && !folded ? { selection: { anchor: from } } : {}),
+  });
 }
 
 const HIDE = Decoration.replace({});
@@ -110,11 +165,24 @@ const THEOREMS: Record<string, string> = {
 };
 /** Environments whose name says nothing the layout does not already show. */
 const SILENT_ENV =
-  /^(itemize|enumerate|description|figure|table|center|flushleft|flushright|quote|quotation|minipage|wrapfigure|subfigure|titlepage|document)\*?$/;
-const BOXED = /^(figure|table|wrapfigure|abstract|quote|quotation|titlepage|center)\*?$/;
+  /^(itemize|enumerate|description|figure|table|center|flushleft|flushright|quote|quotation|minipage|wrapfigure|wraptable|subfigure|subtable|SCfigure|SCtable|sidewaysfigure|sidewaystable|threeparttable|titlepage|document|multicols|columns|column|spacing|landscape|adjustbox|resizebox|scalebox|rotatebox|centerline|small|footnotesize)\*?$/;
+const BOXED =
+  /^(figure|table|wrapfigure|wraptable|SCfigure|SCtable|sidewaysfigure|sidewaystable|abstract|quote|quotation|titlepage|center|flushright)\*?$/;
+const LIST = /^(itemize|enumerate|description)$/;
+/** How far the text of an environment is set in, in em. */
+const INDENTS: Record<string, number> = {
+  itemize: 1.7,
+  enumerate: 1.7,
+  description: 1.7,
+  abstract: 1.4,
+  quote: 1.4,
+  quotation: 1.4,
+};
+/** An environment with a name of its own gets a line at its side, so nested ones can be told apart. */
+const BAR = 1.1;
 const RAW = /^(verbatim|Verbatim|lstlisting|minted|tikzpicture|comment|filecontents|algorithmic|axis)\*?$/;
 
-type Built = { decorations: DecorationSet; atomic: DecorationSet; key: string };
+type Built = { decorations: DecorationSet; atomic: DecorationSet; key: string; folds: string };
 type Visual = { document: VisualDocument; built: Built; frozen: readonly number[] | null };
 
 function chip(node: Extract<VisualNode, { kind: "chip" }>, sources: VisualSources): Stand {
@@ -160,33 +228,54 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
       ? null
       : { from: first.from, to: last.to };
   };
+  const folds = foldsOf(state);
+  const folded = (from: number, to: number) => folds.some((fold) => from >= fold.from && to <= fold.to);
   const lineClass = new Map<number, Set<string>>();
-  const depths = new Map<number, number>();
+  /** How far each line is set in, and where the lines of its environments stand. */
+  const insets = new Map<number, { indent: number; bars: number[] }>();
+  const inset = (line: number): string => {
+    const found = insets.get(line);
+    if (!found?.indent) return "";
+    const { indent, bars } = found;
+    const lines = bars.map(() => "linear-gradient(var(--border), var(--border))").join(", ");
+    const places = bars.map((at) => `${Number(at.toFixed(2))}em 0`).join(", ");
+    return `padding-left: ${Number((indent + 1).toFixed(2))}em${bars.length ? `; background-image: ${lines}; background-position: ${places}; background-size: 2px 100%; background-repeat: no-repeat` : ""}`;
+  };
   const raw = new Set<number>();
-  for (const env of document.environments) {
+  // From the outside in, so every environment starts where the one around it has set it.
+  for (const env of [...document.environments].sort((a, b) => a.from - b.from)) {
+    const name = env.name.replace("*", "");
     const first = doc.lineAt(env.from).number;
     const last = doc.lineAt(env.to).number;
-    const list = /^(itemize|enumerate|description)$/.test(env.name);
-    const boxed = BOXED.test(env.name) || THEOREMS[env.name];
-    if (!list && !boxed && !RAW.test(env.name)) continue;
+    const plain = RAW.test(env.name);
+    const indent = INDENTS[name] ?? (plain || SILENT_ENV.test(env.name) ? 0 : BAR);
     for (let line = first; line <= last; line++) {
-      if (list) depths.set(line, (depths.get(line) ?? 0) + 1);
-      else {
-        const classes = lineClass.get(line) ?? new Set();
-        classes.add(RAW.test(env.name) ? "cm-ve-raw" : `cm-ve-box cm-ve-${env.name.replace("*", "")}`);
-        lineClass.set(line, classes);
-        if (RAW.test(env.name)) raw.add(line);
+      if (indent) {
+        const found = insets.get(line) ?? { indent: 0, bars: [] };
+        if (!INDENTS[name]) found.bars.push(found.indent + 0.6);
+        found.indent += indent;
+        insets.set(line, found);
       }
+      if (!plain && !BOXED.test(env.name)) continue;
+      lineClass.set(line, (lineClass.get(line) ?? new Set()).add(plain ? "cm-ve-raw" : `cm-ve-box cm-ve-${name}`));
+      if (plain) raw.add(line);
     }
   }
   const preamble = sources.preamble();
   let palette: ReturnType<typeof readPalette> | null = null;
   const covered: Array<{ from: number; to: number }> = [];
   let end = 0;
+  const own = theoremNames(preamble);
+  const text = doc.toString();
+  for (const section of sectionsOf(document, text)) {
+    const closed = folds.some((fold) => fold.from === section.from);
+    if (!folded(section.at, section.at))
+      shown.push(Decoration.widget({ widget: new Fold(closed), side: -1 }).range(section.at));
+  }
 
   document.nodes.forEach((node, index) => {
     // Inside something that is replaced as a whole nothing else is drawn.
-    if (node.from < end) return;
+    if (node.from < end || (folds.length && folded(node.from, node.to))) return;
     const source = doc.sliceString(node.from, node.to);
     if (node.kind === "format") {
       const heading = HEADING_COMMANDS.test(node.command);
@@ -242,7 +331,8 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
         return;
       }
       if (node.open && !SILENT_ENV.test(node.env)) {
-        const name = THEOREMS[node.env] ? t(THEOREMS[node.env] ?? "") : node.env;
+        const known = own.get(node.env) ?? own.get(node.env.replace("*", ""));
+        const name = known ?? (THEOREMS[node.env] ? t(THEOREMS[node.env] ?? "") : node.env === "tcolorbox" ? t("Kasten") : node.env === "frame" ? t("Folie") : node.env);
         const title = node.title ? ` (${node.title})` : "";
         replace(
           node.from,
@@ -279,6 +369,7 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
     end = node.to;
     const [from, to] = whole ? [whole.from, whole.to] : [node.from, node.to];
     const offset = node.from - from;
+    const around = whole ? inset(doc.lineAt(from).number) : "";
     if (node.kind === "char")
       replace(
         node.from,
@@ -324,6 +415,7 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
           start + (block ? offset : 0),
           undefined,
           block ? 60 : -1,
+          block ? around : "",
         ),
         block,
         // The arrow keys lead into a formula.
@@ -356,11 +448,12 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
           offset + source.length - 1,
           undefined,
           whole ? 200 : -1,
+          around,
         ),
         whole !== null,
       );
     } else if (node.kind === "table") {
-      const widget = tableWidget(source, preamble);
+      const widget = tableWidget(source, preamble, whole && offset === 0 ? around : "");
       // The table's own place has to be the widget's start, so blanks before it stay outside.
       if (widget && whole && offset) replace(from, node.from);
       if (widget) replace(node.from, node.to, widget, whole !== null && offset === 0);
@@ -389,7 +482,7 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
       );
     else if (node.kind === "title") {
       const matter = frontMatter(sources.main());
-      const own = /\\title\s*(?:\[[^\]]*\]\s*)?\{/.exec(doc.sliceString(0, node.from));
+      const field = /\\title\s*(?:\[[^\]]*\]\s*)?\{/.exec(doc.sliceString(0, node.from));
       replace(
         from,
         to,
@@ -407,7 +500,7 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
             if (!dom.childElementCount) dom.textContent = t("Titel des Dokuments");
           },
           whole ? "div" : "span",
-          own ? own.index + own[0].length - from : 1,
+          field ? field.index + field[0].length - from : 1,
           undefined,
           whole ? 100 : -1,
         ),
@@ -434,15 +527,16 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
     }
   });
 
-  const numbers = new Set([...lineClass.keys(), ...depths.keys()]);
-  for (const number of numbers) {
+  for (const number of new Set([...lineClass.keys(), ...insets.keys()])) {
     if (number > doc.lines) continue;
-    const depth = depths.get(number);
+    const line = doc.line(number);
+    if (folds.length && folded(line.from, line.to)) continue;
+    const style = inset(number);
     shown.push(
       Decoration.line({
         class: [...(lineClass.get(number) ?? [])].join(" "),
-        ...(depth ? { attributes: { style: `padding-left: ${depth * 1.7 + 1}em` } } : {}),
-      }).range(doc.line(number).from),
+        ...(style ? { attributes: { style } } : {}),
+      }).range(line.from),
     );
   }
   // Source code is indented for its author; on a written page the blanks would only look odd.
@@ -450,12 +544,14 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
     if (raw.has(number)) continue;
     const line = doc.line(number);
     const blank = /^[ \t]+(?=\S)/.exec(line.text)?.[0].length ?? 0;
-    if (blank && !covered.some((node) => node.from < line.to && node.to > line.from)) replace(line.from, line.from + blank);
+    if (!blank || (folds.length && folded(line.from, line.to))) continue;
+    if (!covered.some((node) => node.from < line.to && node.to > line.from)) replace(line.from, line.from + blank);
   }
   return {
     decorations: Decoration.set(shown, true),
     atomic: Decoration.set(atomic, true),
     key: revealed.join(","),
+    folds: foldKey(folds),
   };
 }
 
@@ -485,6 +581,9 @@ export function visualEditor(sources: VisualSources): Extension {
         const built = build(state, value.document, frozen ?? pointsOf(state), sources);
         return { ...value, built };
       }
+      // Finding a word or stepping into a folded section opens it without any effect of its own.
+      if (foldKey(foldsOf(state)) !== value.built.folds)
+        return { ...value, frozen, built: build(state, value.document, frozen ?? pointsOf(state), sources) };
       if (!transaction.selection && frozen === value.frozen) return value;
       if (frozen) return frozen === value.frozen ? value : { ...value, frozen };
       const built = build(state, value.document, pointsOf(state), sources);
@@ -549,10 +648,10 @@ export function visualEditor(sources: VisualSources): Extension {
     const at = state.selection.main.head;
     const { environments, nodes } = state.field(field).document;
     const list = environments
-      .filter((env) => /^(itemize|enumerate|description)$/.test(env.name) && env.from < at && env.to > at)
+      .filter((env) => LIST.test(env.name) && env.from < at && env.to > at)
       .at(-1);
     const inner = environments
-      .filter((env) => /^(itemize|enumerate|description)$/.test(env.name) && env.from < at && env.to > at)
+      .filter((env) => LIST.test(env.name) && env.from < at && env.to > at)
       .reduce((best, env) => (!best || env.to - env.from < best.to - best.from ? env : best), list);
     if (!inner) return null;
     const items = nodes.filter((node) => node.kind === "item" && node.from > inner.from && node.to < inner.to);
@@ -654,7 +753,7 @@ export function visualEditor(sources: VisualSources): Extension {
     const outer = state
       .field(field)
       .document.environments.some(
-        (env) => /^(itemize|enumerate|description)$/.test(env.name) && env.from < found.list.from && env.to > found.list.to,
+        (env) => LIST.test(env.name) && env.from < found.list.from && env.to > found.list.to,
       );
     if (!outer || edge.text.trim() !== `\\end{${found.list.name}}` || start.text.trim() !== `\\begin{${found.list.name}}`)
       return true;
@@ -677,6 +776,7 @@ export function visualEditor(sources: VisualSources): Extension {
   };
 
   return [
+    codeFolding(),
     field,
     EditorState.transactionFilter.of((transaction) => {
       const { startState } = transaction;

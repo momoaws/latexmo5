@@ -516,20 +516,24 @@ export class TableWidget extends WidgetType {
     readonly source: string,
     readonly table: Table,
     readonly preamble: string,
+    /** Indents the table like the lines around it. */
+    readonly style: string,
   ) {
     super();
   }
   override eq(other: TableWidget): boolean {
-    return other.source === this.source && other.preamble === this.preamble;
+    return other.source === this.source && other.preamble === this.preamble && other.style === this.style;
   }
   override toDOM(view: EditorView): HTMLElement {
     const dom = document.createElement("div");
     dom.className = "cm-ve-table";
+    dom.style.cssText = this.style;
     views.set(dom, new TableView(dom, view, this.source, this.table, this.preamble));
     return dom;
   }
   override updateDOM(dom: HTMLElement): boolean {
     const shown = views.get(dom);
+    if (shown) dom.style.cssText = this.style;
     shown?.update(this.source, this.table, this.preamble);
     return shown !== undefined;
   }
@@ -546,7 +550,7 @@ export class TableWidget extends WidgetType {
 }
 
 /** The widget for a table's source, or null when it cannot be edited cell by cell. */
-export function tableWidget(source: string, preamble: string): TableWidget | null {
+export function tableWidget(source: string, preamble: string, style = ""): TableWidget | null {
   const table = parseTable(source);
-  return table && new TableWidget(source, table, preamble);
+  return table && new TableWidget(source, table, preamble, style);
 }
