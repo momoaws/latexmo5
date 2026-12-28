@@ -40,7 +40,7 @@ async function page(request, path) {
 }
 
 /** Dictionaries and the English grammar are large: they are stored once someone uses them, not for every visitor. */
-const onDemand = (path) => /^\/assets\/(dictionary-|hunspell-|harper_)/.test(path);
+const onDemand = (path) => /^\/assets\/(dictionary-|hunspell-|harper_|mathlive)/.test(path);
 
 /** Built files carry a hash in their name, so a stored one never goes stale. */
 async function asset(request, path) {
