@@ -39,13 +39,38 @@ export const HEADING_COMMANDS =
 const FORMATS =
   /^(textbf|textit|emph|underline|uline|texttt|textsc|textsf|textsl|textsuperscript|textsubscript|sout|st|hl|footnote|caption|url)$/;
 const CHIPS = /^(label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|input|include|subfile)$/;
+/** Commands without a visible trace that stand alone; a brace behind them opens ordinary text. */
 const QUIET =
-  /^(centering|noindent|raggedright|raggedleft|bibliographystyle|setcounter|addcontentsline|vspace|hspace|pagestyle|thispagestyle|pagenumbering|selectlanguage|small|footnotesize|normalsize|protect|frontmatter|mainmatter|backmatter)$/;
+  /^(centering|noindent|raggedright|raggedleft|tiny|scriptsize|footnotesize|small|normalsize|protect|frontmatter|mainmatter|backmatter|smallskip|medskip|bigskip|hfill|vfill|columnbreak|par)$/;
+/** The same with arguments, which disappear as well. */
+const SETTINGS =
+  /^(bibliographystyle|setcounter|addcontentsline|vspace|hspace|pagestyle|thispagestyle|pagenumbering|selectlanguage|setlength|addtolength|renewcommand|captionsetup)$/;
+/** Boxes around something larger, with the number of groups before the one that is shown. */
+const WRAPPERS: Record<string, number> = { resizebox: 2, scalebox: 1, adjustbox: 1, rotatebox: 1, centerline: 0 };
+/** Arguments of an environment: "o" in square brackets, "m" in braces, "t" in braces and its title. */
+const ENV_ARGUMENTS: Record<string, string> = {
+  wrapfigure: "omom",
+  wraptable: "omom",
+  subfigure: "ooom",
+  subtable: "ooom",
+  minipage: "ooom",
+  multicols: "mo",
+  tcolorbox: "om",
+  frame: "ot",
+  column: "om",
+  adjustbox: "m",
+  spacing: "m",
+  SCfigure: "oo",
+  SCtable: "oo",
+};
 const PLACES =
   /^(tableofcontents|listoffigures|listoftables|bibliography|printbibliography|newpage|clearpage|cleardoublepage|pagebreak|appendix)$/;
 const MATH =
   /^(equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|math|IEEEeqnarray)\*?$/;
 const RAW = /^(verbatim|Verbatim|lstlisting|minted|tikzpicture|comment|filecontents|algorithmic|axis)\*?$/;
+/** Environments whose square brackets hold settings instead of a title. */
+const UNTITLED =
+  /^(figure|table|wrapfigure|wraptable|subfigure|subtable|SCfigure|SCtable|sidewaysfigure|sidewaystable|itemize|enumerate|description|minipage|multicols|frame|columns|column|threeparttable)\*?$/;
 const LIST = /^(itemize|enumerate|description)$/;
 const CHARACTERS: Array<[RegExp, (match: RegExpExecArray) => string]> = [
   [/^\\([%&#$_{}])/, (match) => match[1] ?? ""],
@@ -87,9 +112,18 @@ export function parseVisual(text: string): VisualDocument {
   /** Ends of formats whose inside is still being read, so that their contents are read as well. */
   const german = /\\usepackage\s*\[[^\]]*german/.test(text.slice(0, start));
 
+  /** Where an environment ends; one of the same name inside it has an end of its own. */
   const closing = (env: string, from: number): number => {
-    const at = text.indexOf(`\\end{${env}}`, from);
-    return at < 0 || at > stop ? -1 : at + env.length + 6;
+    const first = `\\begin{${env}}`;
+    const last = `\\end{${env}}`;
+    // What stands in a listing is text, even when it looks like the beginning of another one.
+    let inside = RAW.test(env) ? -1 : text.indexOf(first, from);
+    let at = text.indexOf(last, from);
+    while (inside >= 0 && at >= 0 && inside < at) {
+      inside = text.indexOf(first, inside + first.length);
+      at = text.indexOf(last, at + last.length);
+    }
+    return at < 0 || at > stop ? -1 : at + last.length;
   };
   const math = (from: number, to: number, display: boolean) => {
     // A formula never spans an empty line; then a dollar sign is missing somewhere.
@@ -176,14 +210,14 @@ export function parseVisual(text: string): VisualDocument {
       }
       let to = group.end;
       let title = "";
-      const option = readOptional(text, to);
-      if (option) {
-        to = option.end;
-        if (!/^(figure|table|wrapfigure|itemize|enumerate|minipage)\*?$/.test(env)) title = option.content;
-      }
-      if (env === "minipage" || env === "multicols" || env === "tcolorbox") {
-        const width = readGroup(text, to);
-        if (width) to = width.end;
+      for (const kind of ENV_ARGUMENTS[env.replace("*", "")] ?? "o") {
+        const argument = kind === "o" ? readOptional(text, to) : readGroup(text, to);
+        if (!argument) continue;
+        to = argument.end;
+        if (kind === "t") title = argument.content;
+        else if (kind === "o" && env === "tcolorbox")
+          title = /(?:^|,)\s*title\s*=\s*(\{[^{}]*\}|[^,]*)/.exec(argument.content)?.[1]?.replace(/^\{|\}$/g, "") ?? "";
+        else if (kind === "o" && !UNTITLED.test(env)) title = argument.content;
       }
       if (LIST.test(env)) lists.push({ ordered: env === "enumerate", count: 0 });
       open.push({ name: env, from: i, to, title });
@@ -298,11 +332,41 @@ export function parseVisual(text: string): VisualDocument {
       i = after;
       continue;
     }
-    if (PLACES.test(name) || QUIET.test(name)) {
+    const wrapper = WRAPPERS[name];
+    if (wrapper !== undefined) {
+      let at = after;
+      for (let count = 0; count < wrapper; count++) {
+        at = readOptional(text, at)?.end ?? at;
+        at = readGroup(text, at)?.end ?? -1;
+        if (at < 0) break;
+        at = readOptional(text, at)?.end ?? at;
+      }
+      const group = at < 0 ? null : readGroup(text, at);
+      if (!group || group.end > stop) {
+        i = after;
+        continue;
+      }
+      // The percent sign that keeps the line break out of the box belongs to the box.
+      const rest = /^%[ \t]*(?=\n)/.exec(text.slice(group.start, group.start + 20))?.[0].length ?? 0;
+      const first = { from: i, to: group.start + rest };
+      const last = { from: group.end - 1, to: group.end };
+      nodes.push({ kind: "edge", env: name, open: true, title: "", ...first, pair: last });
+      nodes.push({ kind: "edge", env: name, open: false, title: "", ...last, pair: first });
+      i = first.to;
+      continue;
+    }
+    if (QUIET.test(name)) {
+      nodes.push({ kind: "hidden", from: i, to: after });
+      i = after;
+      continue;
+    }
+    if (PLACES.test(name) || SETTINGS.test(name)) {
       let to = after;
-      for (let option = readOptional(text, to); option; option = readOptional(text, to)) to = option.end;
-      for (let group = readGroup(text, to); group && !/^(small|footnotesize|normalsize|centering)$/.test(name); group = readGroup(text, to))
-        to = group.end;
+      for (;;) {
+        const argument = readOptional(text, to) ?? readGroup(text, to);
+        if (!argument) break;
+        to = argument.end;
+      }
       nodes.push(PLACES.test(name) ? { kind: "place", command: name, from: i, to } : { kind: "hidden", from: i, to });
       i = to;
       continue;
@@ -363,4 +427,46 @@ export function definitionsOf(files: Record<string, string>): string {
       parts.push(text);
   }
   return parts.join("\n");
+}
+
+const RANKS = ["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+
+/** What belongs to each heading and can be folded away: from the end of its line to the next heading of its rank. */
+export function sectionsOf(document: VisualDocument, text: string): Array<Span & { at: number }> {
+  const headings = document.nodes.flatMap((node) =>
+    node.kind === "format" && HEADING_COMMANDS.test(node.command)
+      ? [{ at: node.from, end: node.to, rank: RANKS.indexOf(node.command) }]
+      : [],
+  );
+  const last = document.nodes.at(-1);
+  const stop = last?.kind === "hidden" && text.startsWith("\\end{document}", last.from) ? last.from : text.length;
+  /** Headings whose end has not come yet, the highest first. */
+  const waiting: Array<{ at: number; from: number; rank: number }> = [];
+  const found: Array<Span & { at: number }> = [];
+  const close = (rank: number, before: number) => {
+    for (let top = waiting.at(-1); top && top.rank >= rank; top = waiting.at(-1)) {
+      waiting.pop();
+      const to = top.from + text.slice(top.from, before).trimEnd().length;
+      if (to > top.from) found.push({ at: top.at, from: top.from, to });
+    }
+  };
+  for (const { at, end, rank } of headings) {
+    close(rank, text.lastIndexOf("\n", at) + 1);
+    const line = text.indexOf("\n", end);
+    waiting.push({ at, from: line < 0 ? text.length : line, rank });
+  }
+  close(0, stop);
+  return found.sort((a, b) => a.at - b.at);
+}
+
+const NEW_THEOREM = /\\newtheorem\*?\s*\{([^{}]+)\}\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g;
+let theorems: { preamble: string; names: Map<string, string> } | null = null;
+/** What the document calls its own theorem environments: "satz" is "Satz". */
+export function theoremNames(preamble: string): ReadonlyMap<string, string> {
+  if (theorems?.preamble !== preamble)
+    theorems = {
+      preamble,
+      names: new Map([...preamble.matchAll(NEW_THEOREM)].map((match) => [match[1] ?? "", match[2] ?? ""])),
+    };
+  return theorems.names;
 }

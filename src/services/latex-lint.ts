@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { lineRules, rulesOff } from "./check-rules";
 import { findMainFile } from "./migrate";
 import { usesIn } from "./rename-symbol";
 import { documentLanguage } from "./spell-text";
@@ -6,6 +7,8 @@ import { onlyCommands } from "./tex-refs";
 
 /** A remark on the source while it is written. LaTeX itself is only asked for the real PDF. */
 export type LintIssue = {
+  /** The rule behind it (check-rules.ts), by which it can be switched off. */
+  rule: string;
   from: number;
   to: number;
   severity: "error" | "warning" | "info";
@@ -86,6 +89,30 @@ function strayCharacters(code: string, text: string): Array<{ index: number; sig
     : found.filter(({ sign }) => sign !== "&");
 }
 
+/** Whether a place lies in a line of a table, where columns are lined up as the author likes. */
+function inTable(code: string, at: number): boolean {
+  const end = code.indexOf("\n", at);
+  return /(?<!\\)&|\\\\/.test(code.slice(code.lastIndexOf("\n", at) + 1, end < 0 ? code.length : end));
+}
+
+const DISPLAY =
+  /\\begin\s*\{((?:equation|align|alignat|flalign|gather|multline|eqnarray|math|displaymath)\*?)\}[\s\S]*?\\end\s*\{\1\}/g;
+
+/** Every formula with its place; words, names and keys inside are blanked out. */
+function formulas(code: string): Array<[number, string]> {
+  const begin = /\\documentclass/.test(code) ? code.search(/\\begin\s*\{document\}/) : 0;
+  const head = begin < 0 ? code.length : begin;
+  const body = code
+    .slice(head)
+    .replace(/\\(?:verb|lstinline)\*?([^a-zA-Z\s{*]).*?\1/g, hide)
+    .replace(/\\begin\s*\{(tikzpicture|pgfpicture|circuitikz|forest|algorithm\w*|comment)\*?\}[\s\S]*?\\end\s*\{\1\*?\}/g, hide);
+  const inner = (part: string) =>
+    part
+      .replace(/\\(?:text\w*|math(?:rm|sf|tt|bf|it)|operatorname\*?|mbox|label|tag|intertext|ref|eqref|cite\w*|begin|end|unit|si|SI|qty|num|ce|color|textcolor)\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, hide)
+      .replace(/[_^]\s*\{[^{}]*\}/g, hide);
+  return [...body.matchAll(DISPLAY), ...body.matchAll(MATH)].map((match) => [head + match.index, inner(match[0])]);
+}
+
 /** Checks one .tex file; `files` holds the project with the text as it stands in the editor. */
 export function lintLatex(file: string, files: Record<string, string>): LintIssue[] {
   const source = files[file] ?? "";
@@ -117,6 +144,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     const to = from + match[0].length;
     const insert = quoted(source.slice(from + 1, to - 1));
     issues.push({
+      rule: "quotes",
       from,
       to,
       severity: "warning",
@@ -136,6 +164,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     // Columns of a table are often lined up with spaces, and code that was left out is no gap.
     if (/(?<!\\)&|\\\\/.test(line) || source.slice(from, to).trim()) continue;
     issues.push({
+      rule: "spaces",
       from,
       to,
       severity: "info",
@@ -145,6 +174,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
   }
   for (const match of text.matchAll(/(?<=[\p{L}\s])(?<!\.)\.\.\.(?!\.)/gu))
     issues.push({
+      rule: "dots",
       from: match.index,
       to: match.index + 3,
       severity: "info",
@@ -155,6 +185,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     const from = match.index + match[0].length - 1;
     if (text[from] === HIDDEN) continue;
     issues.push({
+      rule: "tie",
       from,
       to: from + 1,
       severity: "info",
@@ -167,6 +198,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     const before = match.index - (/[ ~]/.test(source[match.index - 1] ?? "") ? 2 : 1);
     if (!/\d/.test(text[before] ?? "") || code[match.index] !== " ") continue;
     issues.push({
+      rule: "percent",
       from: match.index,
       to: match.index + 1,
       severity: "warning",
@@ -187,12 +219,110 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     };
     // A ^ may be meant as a power, so what to do with it is left to the author.
     issues.push({
+      rule: "stray",
       from: index,
       to: index + 1,
       severity: "error",
       message: messages[sign] ?? "",
       ...(sign === "^" ? {} : { fix: { label: t("Durch {0} ersetzen", `\\${sign}`), insert: `\\${sign}` } }),
     });
+  }
+
+  // Punctuation and dashes ----------------------------------------------------------------------
+  // French sets a space before ; : ! ? on purpose.
+  for (const match of text.matchAll(/(?<=[\p{L}\p{N})\]}])[ \t]+(?=[,;:!?](?:\s|$)|\.(?:\s|$))/gmu)) {
+    if (spoken === "other" && !/[,.]/.test(text[match.index + match[0].length] ?? "")) continue;
+    // Code that was left out is no gap.
+    if (source.slice(match.index, match.index + match[0].length).trim()) continue;
+    if (inTable(code, match.index)) continue;
+    issues.push({
+      rule: "punctuation-space",
+      from: match.index,
+      to: match.index + match[0].length,
+      severity: "info",
+      message: t("Vor einem Satzzeichen steht kein Leerzeichen."),
+      fix: { label: t("Leerzeichen entfernen"), insert: "" },
+    });
+  }
+  for (const match of text.matchAll(/(?<=[\p{L})] )-(?= [\p{L}(])/gu)) {
+    if (inTable(code, match.index)) continue;
+    issues.push({
+      rule: "dash",
+      from: match.index,
+      to: match.index + 1,
+      severity: "info",
+      message: t("Ein Gedankenstrich ist länger als ein Bindestrich. LaTeX setzt ihn mit --."),
+      fix: { label: t("Durch {0} ersetzen", "--"), insert: "--" },
+    });
+  }
+  // A range, not a date, a telephone number or part of a name.
+  for (const match of text.matchAll(/(?<![\p{L}\p{N}.,/:+-])([1-9]\d{0,3})-(\d{1,4})(?![\p{L}\p{N}/:-]|[.,]\d)/gu)) {
+    if (Number(match[1]) >= Number(match[2])) continue;
+    const from = match.index + (match[1]?.length ?? 0);
+    issues.push({
+      rule: "dash",
+      from,
+      to: from + 1,
+      severity: "info",
+      message: t("Zwischen zwei Zahlen steht ein Bis-Strich. LaTeX setzt ihn mit --."),
+      fix: { label: t("Durch {0} ersetzen", "--"), insert: "--" },
+    });
+  }
+  for (const match of code.matchAll(/(?<=[\p{L}\p{N}.,;:!?)])[ \t]+(?=\\footnote(?:mark)?\s*[[{])/gu))
+    if (text[match.index] !== HIDDEN)
+      issues.push({
+        rule: "footnote-space",
+        from: match.index,
+        to: match.index + match[0].length,
+        severity: "info",
+        message: t("Die Fußnotenziffer steht sonst mit Abstand vom Wort."),
+        fix: { label: t("Leerzeichen entfernen"), insert: "" },
+      });
+  for (const match of text.matchAll(/(?<!\\)\\(LaTeXe?|TeX|XeLaTeX|LuaLaTeX|BibTeX|today)(?= +[\p{L}\p{N}(])/gu))
+    issues.push({
+      rule: "command-space",
+      from: match.index,
+      to: match.index + match[0].length,
+      severity: "info",
+      message: t("LaTeX verschluckt das Leerzeichen nach {0}.", match[0]),
+      fix: { label: t("Mit {} abschließen"), insert: `${match[0]}{}` },
+    });
+  if (spoken === "de")
+    for (const match of text.matchAll(/(?<![\p{L}\p{N}.])(z|u|d|i|o|s|v)\.([ ]?)(B|a|h|d|Ä|R|ä|o|u|ü|v|T)\.(?!\p{L}{2})/gu)) {
+      const [whole, first = "", gap, second = ""] = match;
+      if (!/^(z\.B|u\.a|u\.U|d\.h|i\.d|i\.A|o\.ä|o\.Ä|s\.o|s\.u|u\.v|z\.T|i\.R)$/.test(`${first}.${second}`)) continue;
+      issues.push({
+        rule: "abbreviation",
+        from: match.index,
+        to: match.index + whole.length,
+        severity: "info",
+        message: gap
+          ? t("Hier kann die Zeile mitten in der Abkürzung umbrechen.")
+          : t("In Abkürzungen steht nach dem ersten Punkt ein schmaler Abstand."),
+        fix: { label: t("Schmalen Abstand setzen"), insert: `${first}.\\,${second}.` },
+      });
+    }
+
+  // Formulas ------------------------------------------------------------------------------------
+  for (const [start, formula] of formulas(code)) {
+    for (const match of formula.matchAll(/(?<![\\a-zA-Z])(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|log|ln|exp|max|min|lim|sup|inf|det|dim|ker|gcd)(?![a-zA-Z])/g))
+      issues.push({
+        rule: "math-function",
+        from: start + match.index,
+        to: start + match.index + match[0].length,
+        severity: "info",
+        message: t("Ohne \\ setzt LaTeX „{0}“ als Produkt einzelner Buchstaben.", match[0]),
+        fix: { label: t("Durch {0} ersetzen", `\\${match[0]}`), insert: `\\${match[0]}` },
+      });
+    for (const match of formula.matchAll(/(?<=\d[ ]?)x(?=[ ]?\d)/g))
+      issues.push({
+        rule: "math-times",
+        from: start + match.index,
+        to: start + match.index + 1,
+        severity: "info",
+        message: t("Das Malzeichen heißt \\times, ein x ist eine Variable."),
+        fix: { label: t("Durch {0} ersetzen", "\\times"), insert: formula[match.index + 1] === " " ? "\\times" : "\\times " },
+      });
   }
 
   // Figures and tables --------------------------------------------------------------------------
@@ -205,6 +335,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     const label = /\\label\s*\{[^}]*\}/.exec(content);
     if (!label)
       issues.push({
+        rule: "float-label",
         from: match.index,
         to: match.index + head,
         severity: "info",
@@ -215,6 +346,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
     else if (captions.length === 1 && label.index < caption.index) {
       const from = match.index + head + label.index;
       issues.push({
+        rule: "label-order",
         from,
         to: from + label[0].length,
         severity: "warning",
@@ -236,6 +368,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
       const other = places.find((name) => name !== file);
       if (other || seen.has(use.name))
         issues.push({
+          rule: "label-double",
           from: use.from,
           to: use.to,
           severity: "error",
@@ -246,13 +379,18 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
       seen.add(use.name);
     } else if (!places.length && !elsewhere && REFERENCE.test(use.command ?? ""))
       issues.push({
+        rule: "label-missing",
         from: use.from,
         to: use.to,
         severity: "warning",
         message: t("Das Label „{0}“ gibt es im Projekt nicht.", use.name),
       });
   }
-  return issues.sort((a, b) => a.from - b.from);
+  const off = rulesOff(main);
+  const quiet = lineRules(source);
+  return issues
+    .filter((issue) => !off.has(issue.rule) && !quiet(issue.rule, issue.from, issue.to))
+    .sort((a, b) => a.from - b.from);
 }
 
 const instead = (better = ""): string =>

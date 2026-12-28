@@ -1,4 +1,5 @@
 import { handin } from "./i18n-en-handin";
+import { checks } from "./i18n-en-checks";
 import { claims } from "./i18n-en-claims";
 import { science } from "./i18n-en-science";
 
@@ -11,6 +12,7 @@ export const en: Record<string, string> = {
   ...science,
   ...handin,
   ...claims,
+  ...checks,
   Design: "Theme",
   Anmelden: "Sign in",
   Konto: "Account",
@@ -1746,7 +1748,6 @@ export const en: Record<string, string> = {
   "Lizenzen der Wörterbücher": "Dictionary licences",
   "Vorschläge für {0}": "Suggestions for {0}",
   "Vorschläge werden gesucht …": "Looking for suggestions …",
-  "Zum eigenen Wörterbuch hinzufügen": "Add to your dictionary",
   "Kein Vorschlag gefunden": "No suggestion found",
   "Die Rechtschreibprüfung ist abgebrochen.": "The spell check stopped.",
   "{0} Sie stehen oben im Vorschlag.": "{0} They are in the suggestion above.",
@@ -2498,4 +2499,8 @@ export const en: Record<string, string> = {
     "The LaTeX service does not have the TeX Live version you asked for. Please choose another one in the PDF settings.",
   "Eigener Server. Projekte liegen dort nur im Arbeitsspeicher und werden nach jedem PDF gelöscht. Zwischendateien, in denen auch Text steht, bleiben etwa 30 Minuten im Arbeitsspeicher, damit das nächste PDF schneller fertig ist.":
     "Our own server. Projects are kept there in memory only and deleted after each PDF. Intermediate files, which also contain text, stay in memory for about 30 minutes so that the next PDF is ready sooner.",
+  "Abschnitt einklappen": "Fold section",
+  "Abschnitt ausklappen": "Unfold section",
+  "Kasten": "Box",
+  "Folie": "Slide",
 };

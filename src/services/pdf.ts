@@ -9,6 +9,7 @@ import {
 } from "./compile-settings";
 import { findMainFile } from "./migrate";
 import { readBundle, readKnitr, syncToSource, type Knitr } from "./own-pdf";
+import { WORDS_FILE } from "./project-words";
 import { sourcePdfs } from "./source-pdfs";
 import { parseSyncTex, type SyncMap } from "./synctex";
 
@@ -116,7 +117,7 @@ function textOf(files: Record<string, string>): Resource[] {
   const main = findMainFile(files);
   if (!files[main]?.trim()) throw new PdfError(t("Der frühere Stand hat keine LaTeX-Hauptdatei."));
   return Object.entries(files)
-    .filter(([path]) => !isImageFile(path))
+    .filter(([path]) => !isImageFile(path) && path !== WORDS_FILE)
     .map(([path, content]) => (path === main ? { main: true, content } : { path, content }));
 }
 
@@ -141,7 +142,7 @@ export function buildPdfRequest(
   // Papers somebody reads for the work are not part of it.
   const papers = new Set(sourcePdfs(files));
   for (const [path, value] of Object.entries(files)) {
-    if (path === main || papers.has(path)) continue;
+    if (path === main || papers.has(path) || path === WORDS_FILE) continue;
     if (isImageFile(path)) {
       if (isImageDataUrl(value)) resources.push({ path, file: dataUrlBase64(value) });
     } else resources.push({ path, content: value });
