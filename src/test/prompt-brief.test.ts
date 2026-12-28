@@ -63,7 +63,10 @@ describe("prompt brief", () => {
     expect(brief.lines.join("\n")).toContain(
       "Zeile 6, Abschnitt „Einleitung“, Absatz ab „Lernen braucht Zeit.",
     );
-    expect(brief.lines.join("\n")).toContain("auf Deutsch");
+    expect(brief.lines.join("\n")).toContain("bleibt in der Sprache");
+    expect(brief.lines.join("\n")).not.toContain("auf Deutsch");
+    const written = briefFor({ text: "schreib ein Fazit", files, active: "main.tex", line: 6 });
+    expect(written.lines.join("\n")).toContain("auf Deutsch");
     const without = briefFor({ text: "mach das besser", files, active: "main.tex" });
     expect(without.lines.join("\n")).not.toContain("Lernen");
     expect(
@@ -98,6 +101,14 @@ describe("prompt brief", () => {
     expect(inlineTask("prüfe das", files)).toBe(
       "prüfe das\nText für das Dokument auf Deutsch, sofern nicht anders verlangt.",
     );
+  });
+
+  it("keeps the language of the marked passage, not that of the document", () => {
+    const english = "The results are clear and they support the hypothesis.";
+    const task = inlineTask("akademischer", files, english);
+    expect(task).toContain("write the result in English");
+    expect(task).not.toContain("auf Deutsch");
+    expect(inlineTask("übersetze ins Deutsche", files, english)).not.toContain("in English");
   });
 
   it("has an English label for every kind", () => {

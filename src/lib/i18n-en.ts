@@ -1927,6 +1927,8 @@ export const en: Record<string, string> = {
     "Text for the document in English, unless asked otherwise.",
   "Text für das Dokument auf Deutsch, sofern nicht anders verlangt.":
     "Text for the document in German, unless asked otherwise.",
+  "Geänderter Text bleibt in der Sprache, in der er jetzt dasteht, sofern nicht anders verlangt.":
+    "Changed text stays in the language it is written in now, unless asked otherwise.",
   "Text für das Dokument in der Sprache, in der es geschrieben ist, sofern nicht anders verlangt.":
     "Text for the document in the language it is written in, unless asked otherwise.",
   "Abschnitt „{0}“":

@@ -13,6 +13,7 @@ import {
   cleanEdit,
   cleanLatex,
   inlinePrompt,
+  keepLanguage,
   plainQuery,
   type InlineAction,
 } from "@/services/inline-actions";
@@ -312,7 +313,9 @@ export function InlineAssist(p: {
       }
       const extra =
         range.text.trim() && text.trim() ? t(" Zusätzlicher Wunsch: {0}", text.trim()) : "";
-      void run(action.task + extra, action.kind === "build", natural);
+      const rule =
+        range.text.trim() && !action.translates ? ` ${keepLanguage(range.text)}` : "";
+      void run(action.task + rule + extra, action.kind === "build", natural);
       return;
     }
     const passage = range.text.trim() || text.trim();
@@ -424,6 +427,7 @@ export function InlineAssist(p: {
                     inlineTask(
                       range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
                       p.files,
+                      range.text,
                     ),
                     !range.text.trim(),
                   );

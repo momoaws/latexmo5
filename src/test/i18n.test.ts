@@ -194,9 +194,10 @@ describe("language of the AI", () => {
 
   it("shows and sends its hints in English, and keeps the document's language", () => {
     setLanguage("en");
-    const hints = (files: Record<string, string>) =>
-      briefFor({ text: "kürze das", files, active: "main.tex", line: 1 }).lines.join("\n");
+    const hints = (files: Record<string, string>, text = "schreib ein Fazit") =>
+      briefFor({ text, files, active: "main.tex", line: 1 }).lines.join("\n");
     expect(hints(german)).toContain("Text for the document in German");
+    expect(hints(german, "kürze das")).toContain("Changed text stays in the language");
     expect(hints(german)).toContain("main.tex, line 1");
     expect(hints(german)).not.toMatch(/\b(?:der|die|und|nicht|Zeile)\b/);
     expect(hints({ "main.tex": "" })).toContain("Text for the document in English");

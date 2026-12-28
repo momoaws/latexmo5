@@ -3,7 +3,7 @@ import path from "node:path";
 import { createHunspellFromFiles } from "hunspell-wasm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { EXTRA_WORDS, isCorrect, suggestionsFor, type Dictionary } from "@/services/spell-rules";
-import { documentLanguage, sourceWords, type SpellLanguage } from "@/services/spell-text";
+import { documentLanguage, passageLanguage, sourceWords, type SpellLanguage } from "@/services/spell-text";
 import { findMisspellings, type SpellEngine } from "@/services/spell";
 import { TEMPLATES } from "@/services/templates";
 import { starterFiles, starterFilesEn } from "@/services/starter";
@@ -140,5 +140,20 @@ This thesis examines how language models change the way students write thier pap
       const found = await find(main, language);
       expect(found.filter((word) => word !== "Ruprecht-Karls-Universität"), name).toEqual([]);
     }
+  });
+});
+
+describe("language of a passage", () => {
+  it.each([
+    ["The model is trained on data from two hospitals \\cite{mueller2020}.", "en"],
+    ["Das Modell wird mit Daten aus zwei Kliniken trainiert.", "de"],
+    ["\\textbf{Results} of the study are shown in \\ref{fig:der-die-das}.", "en"],
+    ["Les résultats de la recherche sont présentés dans le tableau.", undefined],
+    ["Los resultados de la investigación se muestran en la tabla.", undefined],
+    ["De resultaten van het onderzoek zijn in de tabel weergegeven.", undefined],
+    ["Deep Learning", undefined],
+    ["", undefined],
+  ])("%s", (text, language) => {
+    expect(passageLanguage(text)).toBe(language);
   });
 });
