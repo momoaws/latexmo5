@@ -3,6 +3,8 @@ import { isImageFile } from "./assets";
 export type SearchHit = {
   file: string;
   line: number;
+  /** Where the match starts in the file. */
+  index: number;
   /** The found line, shortened around the match. */
   before: string;
   match: string;
@@ -86,6 +88,7 @@ export function searchFiles(
       result.hits.push({
         file,
         line,
+        index,
         before: lead.length > LEAD ? `…${lead.slice(-LEAD)}` : lead,
         match: text.slice(index, stop),
         after: tail.length > TAIL ? `${tail.slice(0, TAIL)}…` : tail,
@@ -94,4 +97,54 @@ export function searchFiles(
     if (found) result.files++;
   }
   return result;
+}
+
+/** In an expression, $1 and $<name> stand for its groups, $& for the match and $$ for a dollar. */
+function expand(replacement: string, match: RegExpMatchArray): string {
+  return replacement.replace(/\$(?:([$&])|(\d)|<([^>]+)>)/g, (whole, sign, digit, name) => {
+    if (sign) return sign === "$" ? "$" : match[0];
+    if (digit) return Number(digit) > 0 && Number(digit) < match.length ? (match[Number(digit)] ?? "") : whole;
+    return match.groups && name in match.groups ? (match.groups[name] ?? "") : whole;
+  });
+}
+
+/** Which matches are meant: all of them, those of one file, or the one at one place. */
+export type ReplaceScope = { file?: string; index?: number };
+
+/** Replaces what `searchFiles` finds with the same words and options. Pictures stay untouched. */
+export function replaceInFiles(
+  files: Record<string, string>,
+  query: string,
+  replacement: string,
+  options: SearchOptions = PLAIN_SEARCH,
+  scope: ReplaceScope = {},
+): { files: Record<string, string>; count: number; changed: number } {
+  const next = { ...files };
+  let count = 0;
+  let changed = 0;
+  let pattern: RegExp | null = null;
+  try {
+    pattern = patternOf(query, options);
+  } catch {
+    /* An invalid expression finds nothing. */
+  }
+  if (!pattern) return { files: next, count, changed };
+  for (const [file, text] of Object.entries(files)) {
+    if (isImageFile(file) || (scope.file !== undefined && scope.file !== file)) continue;
+    let result = "";
+    let end = 0;
+    let found = 0;
+    for (const match of text.matchAll(pattern)) {
+      if (!match[0] || (scope.index !== undefined && scope.index !== match.index)) continue;
+      result +=
+        text.slice(end, match.index) + (options.regex ? expand(replacement, match) : replacement);
+      end = match.index + match[0].length;
+      found++;
+    }
+    if (!found) continue;
+    count += found;
+    changed++;
+    next[file] = result + text.slice(end);
+  }
+  return { files: next, count, changed };
 }

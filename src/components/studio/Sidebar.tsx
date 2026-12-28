@@ -22,6 +22,8 @@ import {
   MessageSquare,
   PanelLeftClose,
   Plus,
+  Replace,
+  ReplaceAll,
   Search,
   Settings2,
   ArrowUpRight,
@@ -39,7 +41,12 @@ import {
   type LiteratureSource,
 } from "@/services/citations";
 import type { Message } from "@/services/gemini";
-import { PLAIN_SEARCH, searchFiles } from "@/services/search";
+import {
+  PLAIN_SEARCH,
+  searchFiles,
+  type ReplaceScope,
+  type SearchOptions,
+} from "@/services/search";
 import { readableError } from "@/lib/readable-error";
 import { StudioLogo } from "@/components/StudioLogo";
 import { DRAGGED_FILE } from "./editor-settings";
@@ -60,6 +67,10 @@ export function Sidebar(p: {
   context: Set<string>;
   onFile: (name: string) => void;
   outline: OutlineItem[];
+  /** Replaces matches of the search in all files; undefined while nothing may be changed. */
+  onReplace:
+    | ((query: string, replacement: string, options: SearchOptions, scope: ReplaceScope) => void)
+    | undefined;
   onJump: (place: { file: string; line: number }) => void;
   onSettings: () => void;
   onCollapse: () => void;
@@ -106,6 +117,13 @@ export function Sidebar(p: {
     () => searchFiles(p.files, searched, 200, searchOptions),
     [p.files, searched, searchOptions],
   );
+  const [replacing, setReplacing] = useState(false);
+  const [replacement, setReplacement] = useState("");
+  // What is replaced is what the list shows, never what is still being searched for.
+  const canReplace = Boolean(p.onReplace) && searched === filter && found.total > 0;
+  const replace = (scope: ReplaceScope) => {
+    if (canReplace) p.onReplace?.(filter, replacement, searchOptions, scope);
+  };
   const searchSwitch = (name: keyof typeof PLAIN_SEARCH, sign: string, label: string) => (
     <button
       className="search-switch"
@@ -401,6 +419,15 @@ export function Sidebar(p: {
       <div className={p.tab === "Dateien" ? "workspace-tree" : "workspace-tree shared"}>
         {searchOpen && (
           <div className="search-switches" role="group" aria-label={t("Suchoptionen")}>
+            {p.onReplace && (
+              <button
+                className="search-switch replace-switch"
+                aria-expanded={replacing}
+                onClick={() => setReplacing(!replacing)}
+              >
+                {t("Ersetzen")}
+              </button>
+            )}
             {searchSwitch("matchCase", "Aa", t("Groß- und Kleinschreibung beachten"))}
             {searchSwitch("wholeWord", "W", t("Nur ganze Wörter"))}
             {searchSwitch("regex", ".*", t("Regulärer Ausdruck"))}
@@ -421,6 +448,21 @@ export function Sidebar(p: {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
+        )}
+        {searchOpen && replacing && (
+          <div className="replace-row">
+            <input
+              className="field file-search"
+              aria-label={t("In allen Dateien ersetzen durch")}
+              placeholder={t("Ersetzen durch …")}
+              title={searchOptions.regex ? t("$1 steht für die erste Klammer des Ausdrucks") : undefined}
+              value={replacement}
+              onChange={(e) => setReplacement(e.target.value)}
+            />
+            <button className="replace-all" disabled={!canReplace} onClick={() => replace({})}>
+              {t("Alle ersetzen")}
+            </button>
+          </div>
         )}
         {fileTree}
         {searched.trim().length > (searchOptions.regex ? 0 : 1) && (
@@ -444,9 +486,21 @@ export function Sidebar(p: {
               <Fragment key={index}>
                 {found.hits[index - 1]?.file !== hit.file && (
                   <p className="search-file" title={hit.file}>
-                    {hit.file}
+                    <span>{hit.file}</span>
+                    {replacing && (
+                      <button
+                        className="icon-button"
+                        disabled={!canReplace}
+                        aria-label={t("In {0} alle ersetzen", hit.file)}
+                        title={t("In {0} alle ersetzen", hit.file)}
+                        onClick={() => replace({ file: hit.file })}
+                      >
+                        <ReplaceAll size={13} />
+                      </button>
+                    )}
                   </p>
                 )}
+                <div className="search-line">
                 <button className="search-hit" onClick={() => p.onJump(hit)}>
                   <span>{hit.line}</span>
                   <code>
@@ -455,6 +509,18 @@ export function Sidebar(p: {
                     {hit.after}
                   </code>
                 </button>
+                {replacing && (
+                  <button
+                    className="icon-button"
+                    disabled={!canReplace}
+                    aria-label={t("Treffer in Zeile {0} ersetzen", hit.line)}
+                    title={t("Diesen Treffer ersetzen")}
+                    onClick={() => replace({ file: hit.file, index: hit.index })}
+                  >
+                    <Replace size={13} />
+                  </button>
+                )}
+                </div>
               </Fragment>
             ))}
           </div>

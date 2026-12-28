@@ -3,3 +3,163 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Replacing in all files, below the search of the file list. */
+.replace-switch {
+  margin-right: auto;
+  padding: 0 7px;
+  font-family: inherit;
+}
+.replace-switch[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.replace-row {
+  display: flex;
+  gap: 6px;
+  margin: -4px 12px 12px;
+}
+.replace-row .file-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.replace-all {
+  flex-shrink: 0;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 10px;
+}
+.replace-all:disabled {
+  opacity: 0.5;
+}
+.search-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.search-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-line {
+  display: flex;
+  align-items: center;
+}
+.search-line .search-hit {
+  flex: 1;
+  min-width: 0;
+}
+.search-line .icon-button {
+  flex-shrink: 0;
+}
+
+/* The open files above the editor, and two of them side by side. */
+.editor-area {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.editor-halves {
+  flex: 1;
+  min-height: 0;
+}
+.editor-half {
+  height: 100%;
+  min-width: 0;
+}
+.editor-half[data-split] {
+  container: half / inline-size;
+}
+.file-tabs {
+  flex-shrink: 0;
+  display: flex;
+  height: 31px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--secondary);
+}
+.open-tab {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  border-right: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.open-tab:hover,
+.open-tab[data-shown] {
+  background: var(--background);
+}
+.open-tab[data-active] {
+  color: var(--foreground);
+  box-shadow: inset 0 -2px var(--foreground);
+}
+.open-tab-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  max-width: 220px;
+  padding: 0 4px 0 12px;
+  overflow: hidden;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.open-tab-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  border-radius: 4px;
+  opacity: 0.6;
+}
+.open-tab-close:hover {
+  background: var(--accent);
+  opacity: 1;
+}
+.editor-half[data-active] .file-tab {
+  border-color: var(--foreground);
+}
+.focus-mode .split-resizer {
+  display: flex !important;
+}
+.editor-half .pane-toolbar {
+  min-width: 0;
+}
+/* Half an editor is narrow: the tools stay in one line and scroll sideways, as on a phone. */
+@container half (max-width: 520px) {
+  .pane-toolbar {
+    padding: 0 6px 0 10px;
+  }
+  .pane-toolbar .file-tab {
+    flex: 1 1 auto;
+    max-width: max-content;
+  }
+  .pane-toolbar .toolbar-divider,
+  .pane-toolbar .roomy-only,
+  .sync-button span,
+  .editor-status > span:not(.status-spacer) {
+    display: none;
+  }
+  .pane-toolbar .toolbar-right {
+    flex-shrink: 0;
+  }
+  .format-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .format-toolbar > * {
+    flex-shrink: 0;
+  }
+  .editor-status {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}

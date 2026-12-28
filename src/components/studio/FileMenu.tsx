@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Copy, Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Columns2, Copy, Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,11 +16,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { isImageFile } from "@/services/assets";
 import { t } from "@/lib/i18n";
 
 export type FileActions = {
   /** False when the name was refused; the visitor has been told why. */
   rename: (from: string, to: string) => boolean;
+  /** Opens it in the other half of the editor; undefined where there is no room for two. */
+  beside?: ((name: string) => void) | undefined;
   duplicate: (name: string) => void;
   download: (name: string) => void;
   remove: (name: string) => void;
@@ -57,6 +60,12 @@ export function FileMenu(p: { name: string; actions: FileActions; onRename: () =
             p.onRename();
           }}
         >
+          {actions.beside && !isImageFile(name) && (
+            <DropdownMenuItem onSelect={() => actions.beside?.(name)}>
+              <Columns2 />
+              {t("Daneben öffnen")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => (renaming.current = true)}>
             <Pencil />
             {t("Umbenennen oder verschieben")}
