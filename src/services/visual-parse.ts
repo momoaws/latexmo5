@@ -1,4 +1,5 @@
 import { readGroup, readOptional, skipSpace } from "./compiler";
+import { readFigureGroup, type Group } from "./latex-figure";
 import { TABLE_ENVS } from "./latex-table";
 
 type Span = { from: number; to: number };
@@ -21,6 +22,8 @@ export type VisualNode = Span &
     | { kind: "chip"; command: string; text: string }
     | { kind: "image"; path: string; options: string }
     | { kind: "table" }
+    /** Several pictures side by side. */
+    | { kind: "pictures"; group: Group }
     /** \begin or \end of an environment; `pair` is the other end. */
     | { kind: "edge"; env: string; open: boolean; title: string; pair: Span }
     | { kind: "item"; depth: number; ordered: boolean; label: string }
@@ -380,7 +383,18 @@ export function parseVisual(text: string): VisualDocument {
     } else i = after;
   }
   if (stop < text.length) nodes.push({ kind: "hidden", from: stop, to: text.length });
-  return { nodes: nodes.sort((a, b) => a.from - b.from || b.to - a.to), environments };
+  let shown = nodes;
+  let around = environments;
+  for (const env of environments) {
+    if (!/^(figure|SCfigure|sidewaysfigure)\*?$/.test(env.name)) continue;
+    const group = readFigureGroup(text, env.from + env.name.length + 8, env.to - env.name.length - 6);
+    if (!group) continue;
+    const { from, to } = group;
+    const outside = (span: Span) => span.from < from || span.to > to;
+    shown = [...shown.filter(outside), { kind: "pictures", group, from, to }];
+    around = around.filter(outside);
+  }
+  return { nodes: shown.sort((a, b) => a.from - b.from || b.to - a.to), environments: around };
 }
 
 /** What \title, \author and \date say. */

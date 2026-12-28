@@ -374,6 +374,7 @@ export function EditorPane(p: EditorProps) {
               const name = resolveFile(files, path, FIGURE_EXTENSIONS, ["", ...folders, folderOf(file)]);
               return name ? imageUrl(name) : undefined;
             },
+            pictures: () => Object.keys(latest.current.files).filter(isImageFile),
             cite: (key) =>
               latest.current.citeOptions.find((option) => option.key === key)?.detail ?? "",
             onOpenFile: (path) => {
