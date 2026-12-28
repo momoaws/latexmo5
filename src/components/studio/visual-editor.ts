@@ -59,7 +59,7 @@ class Stand extends WidgetType {
     private readonly tag: "span" | "div" = "span",
     /** Where a click puts the cursor, counted from the start; null leaves it alone. */
     private readonly inside: number | null = 1,
-    private readonly onClick?: () => void,
+    private readonly onClick?: (view: EditorView, dom: HTMLElement) => void,
     private readonly height = -1,
     /** Indents a block like the lines around it. */
     private readonly style = "",
@@ -76,7 +76,7 @@ class Stand extends WidgetType {
     dom.addEventListener("mousedown", (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
-      if (this.onClick) return this.onClick();
+      if (this.onClick) return this.onClick(view, dom);
       if (this.inside === null) return;
       view.dispatch({ selection: { anchor: view.posAtDOM(dom) + this.inside }, scrollIntoView: true });
       view.focus();
@@ -119,10 +119,10 @@ const sized = (dom: HTMLElement, share: number | null) => {
 function pickOn(dom: HTMLElement, view: EditorView): void {
   dom.addEventListener("mousedown", (event) => {
     if (event.button !== 0 || !(event.target instanceof Element)) return;
-    const target = event.target.closest<HTMLElement>("[data-image]");
+    const target = event.target.closest<HTMLElement>("[data-place]");
     if (!target) return;
     event.preventDefault();
-    const at = view.posAtDOM(dom) + Number(target.dataset["image"]);
+    const at = view.posAtDOM(dom) + Number(target.dataset["place"]);
     // Who may not change anything sees the source, as everywhere.
     if (view.state.readOnly) view.dispatch({ selection: { anchor: at + 1 } });
     else view.dispatch({ effects: pick.of({ kind: "image", at, focus: event.target.closest(".caption") !== null }) });
@@ -156,7 +156,7 @@ class ImageWidget extends WidgetType {
     dom.className = `cm-ve-image ${this.align}`;
     dom.style.cssText = this.style;
     dom.dataset["widget"] = this.block ? "block" : "inline";
-    frame.dataset["image"] = String(this.offset);
+    frame.dataset["place"] = String(this.offset);
     frame.title = t("Klicken, um Größe und Anordnung zu ändern");
     drawPicture(frame, this.picture);
     sized(frame, this.picture.share);
@@ -213,7 +213,7 @@ class PicturesWidget extends WidgetType {
       ...parts.flatMap((part, index) => {
         const item = window.document.createElement("div");
         item.className = "cm-ve-part";
-        item.dataset["image"] = String(part.image.from - from + this.offset);
+        item.dataset["place"] = String(part.image.from - from + this.offset);
         item.title = t("Klicken, um Größe und Anordnung zu ändern");
         const own = imageShare(part.image.options);
         sized(item, part.width ? shareOf(text(part.width)) : own);
@@ -593,9 +593,11 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
         block ? from : node.from,
         block ? to : node.to,
         new Stand(
-          `math:${source}:${preamble.length}`,
+          `math:${block ? offset : 0}:${source}:${preamble.length}`,
           (dom) => {
             dom.className = node.display ? "cm-ve-math display" : "cm-ve-math";
+            dom.dataset["widget"] = "math";
+            dom.dataset["place"] = String(block ? offset : 0);
             dom.title = t("Klicken, um die Formel zu ändern");
             if (drawFormula(dom, formula, preamble)) return;
             dom.classList.add("broken");
@@ -603,7 +605,11 @@ function build(state: EditorState, document: VisualDocument, points: readonly nu
           },
           block ? "div" : "span",
           start + (block ? offset : 0),
-          undefined,
+          (view, dom) => {
+            const at = view.posAtDOM(dom) + (block ? offset : 0);
+            if (view.state.readOnly) view.dispatch({ selection: { anchor: at + start } });
+            else view.dispatch({ effects: pick.of({ kind: "math", at, other: true }) });
+          },
           block ? 60 : -1,
           block ? around : "",
         ),
@@ -959,6 +965,7 @@ export function visualEditor(sources: VisualSources): Extension {
     visualPanel({
       read: (state) => state.field(field).document,
       pictures: sources.pictures,
+      preamble: sources.preamble,
       packages: (view, latex) => sources.packages(view, latex),
     }),
     EditorState.transactionFilter.of((transaction) => {

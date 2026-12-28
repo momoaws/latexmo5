@@ -6035,6 +6035,70 @@ span.cm-ve-image {
   cursor: default;
   opacity: 0.35;
 }
+.formula-panel {
+  width: min(520px, calc(100vw - 40px));
+}
+.formula-panel .field {
+  min-height: 62px;
+}
+.formula-panel .field > span {
+  display: block;
+  padding: 20px 10px;
+  color: var(--muted-foreground);
+}
+.formula-panel math-field {
+  display: block;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 22px;
+  --caret-color: var(--foreground);
+  --selection-background-color: var(--selection);
+  --selection-color: var(--foreground);
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: var(--muted-foreground);
+}
+.formula-panel math-field:focus-within {
+  border-color: var(--ring);
+}
+.formula-panel math-field::part(menu-toggle) {
+  display: none;
+}
+/* With a keyboard at hand the one on the screen is not needed. */
+@media (hover: hover) {
+  .formula-panel math-field::part(virtual-keyboard-toggle) {
+    display: none;
+  }
+}
+.formula-panel textarea {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: inherit;
+  font-family: var(--font-code);
+  font-size: 13px;
+}
+.formula-panel textarea[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+.formula-panel p {
+  margin: 6px 2px 0;
+  color: var(--muted-foreground);
+}
+.formula-panel .field + .row,
+.formula-panel textarea + .row,
+.formula-panel p + .row {
+  margin-top: 6px;
+}
 .cm-ve-panel .flip {
   transform: scaleX(-1);
 }

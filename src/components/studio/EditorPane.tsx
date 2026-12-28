@@ -71,8 +71,10 @@ import { EditorSettingsMenu } from "./EditorSettingsMenu";
 import { DRAGGED_FILE, EDITOR_FONTS, LINE_HEIGHTS, changeSettings, useEditorSettings } from "./editor-settings";
 import { STUDIO_THEME, loadFont, loadTheme } from "./editor-themes";
 import { FigureMenu } from "./FigureMenu";
+import { insertIntoFormula } from "./FormulaPanel";
+import { openFormula } from "./visual-panel";
 import { refreshVisual, startOfText, visualEditor } from "./visual-editor";
-import { definitionsOf } from "@/services/visual-parse";
+import { definitionsOf, parseVisual } from "@/services/visual-parse";
 import { FIGURE_EXTENSIONS, TEX_EXTENSIONS, folderOf, graphicsFolders, resolveFile } from "@/services/tex-refs";
 import { imageSignature, isImageFile } from "@/services/assets";
 import { rulesOff, setRulesOff } from "@/services/check-rules";
@@ -592,6 +594,10 @@ export function EditorPane(p: EditorProps) {
       wrap(v, place, `\\${command}{`, "}");
       startCompletion(v);
     });
+  /** On the written page a new formula is filled in drawn, not in its source. */
+  const showFormula = (v: View) => {
+    if (visual) openFormula(v, parseVisual(v.state.doc.toString()));
+  };
   type Button = { label: string; hint?: string; icon: React.ReactNode; run: () => void; gap?: boolean };
   const button = (item: Button) => (
     <span key={item.label} className={item.gap ? "format-item gap" : "format-item"}>
@@ -813,14 +819,18 @@ export function EditorPane(p: EditorProps) {
         {button({
           label: t("Mathe"),
           icon: <Sigma size={13} />,
-          run: edit((v) => wrap(v, place, "$", "$", "x")),
+          run: edit((v) => {
+            wrap(v, place, "$", "$", "x");
+            showFormula(v);
+          }),
         })}
         {button({
           label: t("Gleichung"),
           icon: <SquareFunction size={13} />,
-          run: edit((v) =>
-            insertBlock(v, place, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b"),
-          ),
+          run: edit((v) => {
+            insertBlock(v, place, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b");
+            showFormula(v);
+          }),
         })}
         {button({
           label: t("Symbole"),
@@ -968,7 +978,9 @@ export function EditorPane(p: EditorProps) {
       {symbols && (
         <SymbolPalette
           disabled={p.readOnly}
-          onSymbol={(command, pack) => edit((v) => insertSymbol(v, place, command, pack))()}
+          onSymbol={(command, pack) => edit((v) => {
+              if (!insertIntoFormula(command)) insertSymbol(v, place, command, pack);
+            })()}
           onClose={() => setSymbols(false)}
         />
       )}
