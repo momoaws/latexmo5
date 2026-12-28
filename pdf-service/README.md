@@ -68,6 +68,8 @@ Each takes about 5 GB and a long download, and stays as it is from then on. They
 - EPS figures: `AGENTS.md` and the studio say they do not work. On this server they do.
 - `CONSENT_KEY` in `pdf.ts` gets a new name: visitors agreed to the old service, not to this one.
 - `artifact/blocked.ts`: the new address.
+- `REQUEST_LIMIT` in `src/services/pdf-images.ts`, if that file is there: it makes large pictures
+  smaller for the outside service. It can rise to just under this server's `UPLOAD_LIMIT_MB` (50).
 
 ## What protects the server
 
