@@ -2483,4 +2483,8 @@ export const en: Record<string, string> = {
   "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt": "When signing in with GitHub is offered and you use it",
   "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von Google deine E-Mail-Adresse, deinen Namen und dein Profilbild. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From Google we receive your email address, your name and your profile picture. No projects",
   "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From GitHub we receive your email address, your name and your profile picture, but no access to your repositories. No projects",
+  "Abschnitt einklappen": "Fold section",
+  "Abschnitt ausklappen": "Unfold section",
+  "Kasten": "Box",
+  "Folie": "Slide",
 };
