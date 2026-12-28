@@ -28,7 +28,7 @@ export function usePeople(options: { projectId: string | null; seen: Person[]; s
   const names = useMemo(() => namesOf(members ?? [], seen, authors), [members, seen, authors]);
   const people = useMemo<Person[]>(
     // Without the list from the database everybody counts whose name is known here.
-    () => (members ?? [...names].map(([id, name]) => ({ id, name }))),
+    () => members ?? [...names].map(([id, name]) => ({ id, name })),
     [members, names],
   );
   return {

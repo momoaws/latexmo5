@@ -38,7 +38,11 @@ const exchange = (...people: Person[]) => {
 const text = ({ live }: Person) => live.files()[FILE];
 const changes = (who: Person) => {
   who.recorder.flush();
-  return trackedChanges(who.live, FILE).map(({ userId, original, replacement }) => [userId, original, replacement]);
+  return trackedChanges(who.live, FILE).map(({ userId, original, replacement }) => [
+    userId,
+    original,
+    replacement,
+  ]);
 };
 const decide = (who: Person, accept: boolean) => {
   who.recorder.flush();
@@ -61,7 +65,10 @@ describe("track changes", () => {
     expect(text(anna)).toBe("Der Kater schläft tief.");
     expect(changes(anna)).toEqual([["anna", "Hund", "Kater"]]);
     type(anna, 17, 5, "");
-    expect(changes(anna)).toEqual([["anna", "Hund", "Kater"], ["anna", " tief", ""]]);
+    expect(changes(anna)).toEqual([
+      ["anna", "Hund", "Kater"],
+      ["anna", " tief", ""],
+    ]);
   });
 
   it("keeps letters typed and removed one by one as one change", () => {
@@ -192,7 +199,10 @@ describe("track changes", () => {
     anna.live.setFiles({ "neu.tex": `% neu\n${old}` });
     moveTracked(anna.live, "neu.tex", old, before);
     const after = trackedChanges(anna.live, "neu.tex");
-    expect(after.map(({ original, replacement }) => [original, replacement])).toEqual([["zwei", "2"], ["vier", ""]]);
+    expect(after.map(({ original, replacement }) => [original, replacement])).toEqual([
+      ["zwei", "2"],
+      ["vier", ""],
+    ]);
     decideTracked(anna.live, "neu.tex", after, false);
     expect(anna.live.files()).toEqual({ "neu.tex": "% neu\neins zwei drei vier" });
   });
@@ -206,7 +216,11 @@ describe("track changes", () => {
     type(anna, 2, 0, "Y");
     exchange(anna, ben);
     expect(text(ben)).toBe("aXYb");
-    expect(changes(ben).map((change) => change[2]).join("")).toContain("Y");
+    expect(
+      changes(ben)
+        .map((change) => change[2])
+        .join(""),
+    ).toContain("Y");
     expect(changes(anna)).toEqual(changes(ben));
   });
 

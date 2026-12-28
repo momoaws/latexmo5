@@ -34,7 +34,11 @@ export function MentionsMenu(p: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="mentions-menu">
         {p.list.map((item) => (
-          <DropdownMenuItem key={item.id} data-unread={p.unread.has(item.id)} onSelect={() => p.onOpen(item)}>
+          <DropdownMenuItem
+            key={item.id}
+            data-unread={p.unread.has(item.id)}
+            onSelect={() => p.onOpen(item)}
+          >
             <div>
               <p>
                 <strong>{item.author}</strong> · {p.title(item.projectId)} · {when(item.createdAt)}
@@ -46,7 +50,9 @@ export function MentionsMenu(p: {
         {count > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={p.onReadAll}>{t("Alle als gelesen markieren")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={p.onReadAll}>
+              {t("Alle als gelesen markieren")}
+            </DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>

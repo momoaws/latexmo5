@@ -26,7 +26,12 @@ describe("mentions", () => {
     const body = writeMentions("@Anna Müller und @Ben, bitte lesen", people);
     expect(body).toBe(`@[Anna Müller](${id(2)}) und @[Ben](${id(3)}), bitte lesen`);
     expect(plainMentions(body)).toBe("@Anna Müller und @Ben, bitte lesen");
-    expect(mentionParts(body).map((part) => part.userId)).toEqual([id(2), undefined, id(3), undefined]);
+    expect(mentionParts(body).map((part) => part.userId)).toEqual([
+      id(2),
+      undefined,
+      id(3),
+      undefined,
+    ]);
   });
 
   it("leaves addresses, longer words and unclear names alone", () => {
@@ -70,6 +75,8 @@ describe("members of a project", () => {
     await expect(listPeople("p")).rejects.toThrow("down");
     answer.value = { data: [{ id: id(1), name: "Anna", role: "owner" }], error: null };
     expect(await listPeople("p")).toEqual([{ id: id(1), name: "Anna" }]);
-    expect(namesOf([{ id: id(1), name: "Neu" }], [{ id: id(1), name: "Alt" }]).get(id(1))).toBe("Neu");
+    expect(namesOf([{ id: id(1), name: "Neu" }], [{ id: id(1), name: "Alt" }]).get(id(1))).toBe(
+      "Neu",
+    );
   });
 });

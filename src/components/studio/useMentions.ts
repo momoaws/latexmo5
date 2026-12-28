@@ -23,7 +23,8 @@ export function useMentions(userId: string | null, onNew: (mention: Mention) => 
       known.current = new Set(next.map((item) => item.id));
       setList(next);
       // What was already there when the studio opened is counted, not announced.
-      const fresh = before && next.find((item) => !before.has(item.id) && !seenMentions().has(item.id));
+      const fresh =
+        before && next.find((item) => !before.has(item.id) && !seenMentions().has(item.id));
       if (fresh) tell.current(fresh);
     } catch (error) {
       // The next look asks again.
@@ -49,7 +50,10 @@ export function useMentions(userId: string | null, onNew: (mention: Mention) => 
 
   return {
     list,
-    unread: useMemo(() => new Set(list.filter((item) => !seen.has(item.id)).map((item) => item.id)), [list, seen]),
+    unread: useMemo(
+      () => new Set(list.filter((item) => !seen.has(item.id)).map((item) => item.id)),
+      [list, seen],
+    ),
     reload,
     read: useCallback((ids: string[]) => setSeen(markSeen(ids)), []),
   };

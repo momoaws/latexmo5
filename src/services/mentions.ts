@@ -28,7 +28,12 @@ export const plainMentions = (body: string) =>
     .join("");
 
 /** How a name is written behind the @; brackets would end it too early. */
-export const mentionName = (name: string) => name.replace(/[[\]()\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+export const mentionName = (name: string) =>
+  name
+    .replace(/[[\]()\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**

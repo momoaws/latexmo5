@@ -24,7 +24,8 @@ export function MentionField(p: {
   const found = open ? matchPeople(p.people, open.query).slice(0, MOST) : [];
   const shown = found.length > 0;
   const look = (box: HTMLTextAreaElement) => {
-    const next = box.selectionStart === box.selectionEnd ? mentionQuery(box.value, box.selectionStart) : null;
+    const next =
+      box.selectionStart === box.selectionEnd ? mentionQuery(box.value, box.selectionStart) : null;
     if (next?.query !== open?.query) setAt(0);
     setOpen(next);
   };
@@ -84,7 +85,11 @@ export function MentionField(p: {
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(person)}
             >
-              <span className="peer-dot" style={{ backgroundColor: peerColor(person.id) }} aria-hidden="true">
+              <span
+                className="peer-dot"
+                style={{ backgroundColor: peerColor(person.id) }}
+                aria-hidden="true"
+              >
                 {peerInitials(person.name)}
               </span>
               {person.name}

@@ -60,7 +60,9 @@ function build(changes: TrackedChange[]): DecorationSet {
     const color = peerColor(change.userId);
     // Yjs keeps what was typed over a selection in front of it; people read it the other way round.
     const replaced =
-      change.parts.length === 2 && change.parts[0]?.kind === "ins" && change.parts[1]?.kind === "del";
+      change.parts.length === 2 &&
+      change.parts[0]?.kind === "ins" &&
+      change.parts[1]?.kind === "del";
     for (const part of change.parts)
       if (part.kind === "ins")
         ranges.push(
@@ -158,7 +160,8 @@ export function trackMarks(options: TrackOptions): Extension {
         else if (effect.is(setChanges) && next) {
           const { change } = next;
           const now = effect.value.find(({ id }) => id === change.id);
-          if (!now || now.original !== change.original || now.replacement !== change.replacement) next = null;
+          if (!now || now.original !== change.original || now.replacement !== change.replacement)
+            next = null;
           else if (now.from !== next.tooltip.pos) next = show(now);
         }
       }
@@ -171,9 +174,12 @@ export function trackMarks(options: TrackOptions): Extension {
     opened,
     EditorView.domEventHandlers({
       click(event, view) {
-        const mark = event.target instanceof Element && event.target.closest<HTMLElement>("[data-track]");
-        const change = mark && view.state.field(field).changes.find(({ id }) => id === mark.dataset["track"]);
-        if (change && view.state.selection.main.empty) view.dispatch({ effects: openChange.of(change) });
+        const mark =
+          event.target instanceof Element && event.target.closest<HTMLElement>("[data-track]");
+        const change =
+          mark && view.state.field(field).changes.find(({ id }) => id === mark.dataset["track"]);
+        if (change && view.state.selection.main.empty)
+          view.dispatch({ effects: openChange.of(change) });
         return false;
       },
     }),
@@ -217,7 +223,8 @@ export function stepChange(view: EditorView, by: 1 | -1): boolean {
   const next =
     by > 0
       ? (changes.find((change) => change.from > head) ?? changes[0])
-      : ([...changes].reverse().find((change) => change.from < head) ?? changes[changes.length - 1]);
+      : ([...changes].reverse().find((change) => change.from < head) ??
+        changes[changes.length - 1]);
   if (!next) return false;
   view.dispatch({
     selection: { anchor: next.from },

@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { AcceptedFrom, DECISION, TRACK, hunks, type LiveDoc } from "./live-doc";
+import { WORDS_FILE } from "./project-words";
 
 /**
  * Tracked changes: what a person writes goes into the shared text at once, and the document notes
@@ -75,7 +76,10 @@ class Index {
       // The same order in every browser, whatever order the notes arrived in.
       list.sort(
         (a, b) =>
-          a.from - b.from || a.note.t - b.note.t || a.note.u.localeCompare(b.note.u, "en") || b.to - a.to,
+          a.from - b.from ||
+          a.note.t - b.note.t ||
+          a.note.u.localeCompare(b.note.u, "en") ||
+          b.to - a.to,
       );
       let end = 0;
       const clean: Span[] = [];
@@ -91,7 +95,11 @@ class Index {
   }
 
   /** Cuts a run of characters where a note begins or ends; `span` is null in between. */
-  split(client: number, clock: number, length: number): Array<{ from: number; to: number; span: Span | null }> {
+  split(
+    client: number,
+    clock: number,
+    length: number,
+  ): Array<{ from: number; to: number; span: Span | null }> {
     if (!this.sorted) this.sort();
     const list = this.clients.get(client) ?? [];
     const end = clock + length;
@@ -123,7 +131,8 @@ function indexOf(list: Iterable<Note>): { ins: Index; del: Index } {
   for (const note of list) {
     if (typeof note !== "object" || note === null) continue;
     for (const [client, clock, length] of note.i ?? []) ins.add(client, clock, length, note);
-    for (const [client, clock, text] of note.d ?? []) del.add(client, clock, text.length, note, text);
+    for (const [client, clock, text] of note.d ?? [])
+      del.add(client, clock, text.length, note, text);
   }
   return { ins, del };
 }
@@ -171,7 +180,12 @@ export function trackedChanges(live: LiveDoc, file: string): TrackedChange[] {
     if (item.deleted) {
       for (const { from, to, span } of del.split(client, clock, item.length))
         if (span)
-          add("del", span, [client, from, to - from], span.text.slice(from - span.from, to - span.from));
+          add(
+            "del",
+            span,
+            [client, from, to - from],
+            span.text.slice(from - span.from, to - span.from),
+          );
     } else if (item.countable) {
       const text = isString(item) ? textOf(item) : "";
       for (const { from, to, span } of ins.split(client, clock, item.length)) {
@@ -220,7 +234,7 @@ function forgetPlaces(text: Y.Text) {
 
 function deleteById(transaction: Y.Transaction, [client, clock, length]: Range): void {
   const end = clock + length;
-  for (let at = clock; at < end; ) {
+  for (let at = clock; at < end;) {
     const item = Y.getItemCleanStart(transaction, Y.createID(client, at));
     if (!(item instanceof Y.Item)) return;
     if (at + item.length > end)
@@ -231,7 +245,13 @@ function deleteById(transaction: Y.Transaction, [client, clock, length]: Range):
 }
 
 /** Puts text exactly where deleted characters stood, also between other deleted ones. */
-function insertBehind(transaction: Y.Transaction, text: Y.Text, client: number, clock: number, value: string) {
+function insertBehind(
+  transaction: Y.Transaction,
+  text: Y.Text,
+  client: number,
+  clock: number,
+  value: string,
+) {
   const { store, clientID } = transaction.doc;
   const left = Y.getItemCleanEnd(transaction, store, Y.createID(client, clock));
   if (!(left instanceof Y.Item)) return;
@@ -253,7 +273,12 @@ function insertBehind(transaction: Y.Transaction, text: Y.Text, client: number, 
  * characters that were shown; what was written since stays open. Returns false when others had
  * already decided about all of it.
  */
-export function decideTracked(live: LiveDoc, file: string, list: TrackedChange[], accept: boolean): boolean {
+export function decideTracked(
+  live: LiveDoc,
+  file: string,
+  list: TrackedChange[],
+  accept: boolean,
+): boolean {
   const map = notes(live, file);
   const text = live.text(file);
   const wanted = new Index();
@@ -268,10 +293,15 @@ export function decideTracked(live: LiveDoc, file: string, list: TrackedChange[]
       const { client, clock } = item.id;
       for (const part of wanted.split(client, clock, item.length)) {
         if (!part.span) continue;
-        for (const { from, to, span } of (item.deleted ? del : ins).split(client, part.from, part.to - part.from)) {
+        for (const { from, to, span } of (item.deleted ? del : ins).split(
+          client,
+          part.from,
+          part.to - part.from,
+        )) {
           if (!span) continue;
           found = true;
-          if (item.deleted) restore.push([client, from, span.text.slice(from - span.from, to - span.from)]);
+          if (item.deleted)
+            restore.push([client, from, span.text.slice(from - span.from, to - span.from)]);
           else remove.push([client, from, to - from]);
         }
       }
@@ -287,7 +317,11 @@ export function decideTracked(live: LiveDoc, file: string, list: TrackedChange[]
   return found;
 }
 
-function addRange(list: Range[], [client, clock, length]: Range, gap?: { from: number; to: number }): void {
+function addRange(
+  list: Range[],
+  [client, clock, length]: Range,
+  gap?: { from: number; to: number },
+): void {
   const last = list[list.length - 1];
   const end = last && last[0] === client ? last[1] + last[2] : -1;
   // Between two bursts of typing lies nothing but the note about the first one.
@@ -357,14 +391,18 @@ export class TrackRecorder {
     const { origin, doc } = transaction;
     if (!transaction.local || origin === TRACK) return;
     const undo = origin instanceof Y.UndoManager ? origin : null;
-    const on = isTracking(this.live, this.userId) && !(origin instanceof AcceptedFrom) && origin !== DECISION;
+    const on =
+      isTracking(this.live, this.userId) &&
+      !(origin instanceof AcceptedFrom) &&
+      origin !== DECISION;
     if (!on && !undo) return;
     const names = transaction.changed.get(this.live.doc.getMap("names") as never);
     const me = doc.clientID;
     const start = transaction.beforeState.get(me) ?? 0;
     for (const type of transaction.changed.keys()) {
       const file = this.live.nameOf(type);
-      if (file === undefined) continue;
+      // The project's dictionary is a tool of the studio, not text somebody has to agree with.
+      if (file === undefined || file === WORDS_FILE) continue;
       // A file that was just added or removed is not a change of its text.
       if (names?.has(file)) {
         this.pending.delete(file);
@@ -405,7 +443,8 @@ export class TrackRecorder {
         if (note.u === this.userId) addRange(added.i, range);
         else
           doc.transact(
-            () => notes(this.live, file).set(crypto.randomUUID(), { u: note.u, t: note.t, i: [range] }),
+            () =>
+              notes(this.live, file).set(crypto.randomUUID(), { u: note.u, t: note.t, i: [range] }),
             TRACK,
           );
       }
@@ -429,7 +468,12 @@ export class TrackRecorder {
             if (client === me && clock >= start) return;
             const text = textOf(item);
             for (const part of ins.split(client, clock, item.length))
-              if (!part.span) addDeleted(added.d, [client, part.from, text.slice(part.from - clock, part.to - clock)]);
+              if (!part.span)
+                addDeleted(added.d, [
+                  client,
+                  part.from,
+                  text.slice(part.from - clock, part.to - clock),
+                ]);
           });
       }
       if (!added.i.length && !added.d.length) continue;
@@ -483,7 +527,12 @@ export class TrackRecorder {
  * Open changes follow their file to its new name. The renamed file is a new text for Yjs, so they
  * are noted again there; `before` is what the changes looked like under the old name.
  */
-export function moveTracked(live: LiveDoc, to: string, oldText: string, before: TrackedChange[]): void {
+export function moveTracked(
+  live: LiveDoc,
+  to: string,
+  oldText: string,
+  before: TrackedChange[],
+): void {
   const newText = live.files()[to];
   if (newText === undefined || !before.length) return;
   const changes = hunks(oldText, newText);
@@ -494,7 +543,12 @@ export function moveTracked(live: LiveDoc, to: string, oldText: string, before: 
   const text = live.text(to);
   const { doc } = live;
   doc.transact(() => {
-    const found = before.map(({ userId, time }) => ({ userId, time, i: [] as Range[], d: [] as Deleted[] }));
+    const found = before.map(({ userId, time }) => ({
+      userId,
+      time,
+      i: [] as Range[],
+      d: [] as Deleted[],
+    }));
     let index = 0;
     for (let item = text._start; item; item = item.right) {
       if (item.deleted || !item.countable) continue;
@@ -521,6 +575,7 @@ export function moveTracked(live: LiveDoc, to: string, oldText: string, before: 
         found[at]?.d.push([doc.clientID, clock, part.text]);
       }
     for (const { userId, time, i, d } of found)
-      if (i.length || d.length) notes(live, to).set(crypto.randomUUID(), noteOf(userId, time, i, d));
+      if (i.length || d.length)
+        notes(live, to).set(crypto.randomUUID(), noteOf(userId, time, i, d));
   }, TRACK);
 }

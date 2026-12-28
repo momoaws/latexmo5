@@ -16,7 +16,11 @@ const PAUSE = 300;
 const NONE: TrackedChange[] = [];
 
 /** Notes this person's changes while tracking is on, and lists the open ones of the whole project. */
-export function useTracking(options: { doc: LiveDoc | null; userId: string | null; canEdit: boolean }) {
+export function useTracking(options: {
+  doc: LiveDoc | null;
+  userId: string | null;
+  canEdit: boolean;
+}) {
   const { doc, userId, canEdit } = options;
   const [on, setOn] = useState(false);
   const [everyone, setEveryone] = useState(false);
@@ -86,7 +90,13 @@ export function useTracking(options: { doc: LiveDoc | null; userId: string | nul
         recorder.current?.flush();
         let done = false;
         for (const file of new Set(list.map((change) => change.file)))
-          done = decideTracked(doc, file, list.filter((change) => change.file === file), accept) || done;
+          done =
+            decideTracked(
+              doc,
+              file,
+              list.filter((change) => change.file === file),
+              accept,
+            ) || done;
         return done;
       },
       [doc],
