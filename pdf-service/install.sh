@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Sets up the PDF service on a fresh Ubuntu 26.04 server, or brings an existing one up to date.
+# Sets up the PDF service on a fresh Ubuntu 24.04 or 26.04 server, or brings an existing one up to date.
 #
 #   sudo ./install.sh pdf.example.org
 #
 # The name must already lead to this server. Settings can be given as variables:
 #   ORIGINS       addresses of the studio, separated by spaces
 #   TEX_PACKAGES  other TeX Live packages than the complete selection below
+#   TEX_YEARS     further TeX Live versions for projects that must stay as they are, such as
+#                 "2026 2024". Each takes about 5 GB of disk and a long download.
 #   COMPILERS     programs to test at the end, when TEX_PACKAGES leaves some out
 set -euo pipefail
 
@@ -35,7 +37,8 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 # shellcheck disable=SC2086 # the list is meant to be split
 apt-get install -yq --no-install-recommends \
-  python3 bubblewrap util-linux caddy ufw unattended-upgrades fontconfig curl $packages
+  python3 python3-seccomp bubblewrap util-linux caddy ufw unattended-upgrades fontconfig \
+  curl perl gpg python3-pygments latexdiff inkscape r-cran-knitr $packages
 
 echo "== Security updates on their own, with a restart at 4 at night when one is needed"
 cat > /etc/apt/apt.conf.d/52latex-pdf <<'EOF'
@@ -46,8 +49,12 @@ Unattended-Upgrade::Automatic-Reboot-Time "04:00";
 EOF
 
 echo "== Firewall: only SSH and the web"
-while read -r port; do ufw allow "$port/tcp" >/dev/null; done \
-  < <(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | grep . || echo 22)
+# Every port SSH is set to, and those of the sessions open right now: nobody gets locked out.
+ssh_ports() {
+  sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' || true
+  ss -tnpH state established 2>/dev/null | awk '/"sshd/ { sub(/.*:/, "", $3); print $3 }' || true
+}
+for port in $(ssh_ports | sort -u | grep . || echo 22); do ufw allow "$port/tcp" >/dev/null; done
 ufw allow 80/tcp >/dev/null
 ufw allow 443 >/dev/null
 ufw --force enable >/dev/null
@@ -65,14 +72,52 @@ install -m 644 server.py /opt/latex-pdf/server.py
 install -m 644 latex-pdf.service /etc/systemd/system/latex-pdf.service
 printf 'ORIGINS="%s"\nFONT_CACHE=%s\n' "$origins" "$fonts" > /etc/latex-pdf.env
 
+for year in ${TEX_YEARS:-}; do
+  [[ $year =~ ^20[0-9][0-9]$ ]] || { echo "TEX_YEARS: $year is not a year" >&2; exit 1; }
+  tree=/opt/texlive/$year
+  [[ -e $tree/.complete ]] && continue
+  echo "== TeX Live $year (this can take an hour)"
+  # Finished years lie in the archive; the current one is on the normal servers.
+  source=https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/$year/tlnet-final
+  curl -fsI "$source/install-tl-unx.tar.gz" >/dev/null || source=https://mirror.ctan.org/systems/texlive/tlnet
+  setup=$(mktemp -d)
+  curl -fsSL "$source/install-tl-unx.tar.gz" | tar xz -C "$setup" --strip-components=1 --no-same-owner
+  if ! grep -q "version $year" "$setup/release-texlive.txt"; then
+    echo "TeX Live $year is not available." >&2
+    exit 1
+  fi
+  cat > "$setup/profile" <<EOF
+selected_scheme ${TEX_SCHEME:-scheme-full}
+TEXDIR $tree
+TEXMFLOCAL $tree/texmf-local
+TEXMFSYSCONFIG $tree/texmf-config
+TEXMFSYSVAR $tree/texmf-var
+instopt_adjustpath 0
+tlpdbopt_autobackup 0
+tlpdbopt_install_docfiles 0
+tlpdbopt_install_srcfiles 0
+EOF
+  rm -rf "$tree"
+  perl "$setup/install-tl" --no-interaction --profile="$setup/profile" --repository="$source"
+  touch "$tree/.complete"
+  rm -rf "$setup"
+done
+
 echo "== Preparing the fonts for LuaLaTeX"
 fc-cache -s
 rm -rf "$fonts"
-install -d -m 755 -o latex-pdf "$fonts"
-if command -v luaotfload-tool >/dev/null; then
-  runuser -u latex-pdf -- env HOME="$fonts" TEXMFCACHE="$fonts" TEXMFVAR="$fonts" \
-    luaotfload-tool --update --quiet
-fi
+for tree in system /opt/texlive/20[0-9][0-9]; do
+  path=/usr/bin:/bin
+  [[ $tree == system ]] || path=$tree/bin/$(uname -m)-linux:$path
+  target=$fonts/${tree##*/}
+  [[ $tree == system || -e $tree/.complete ]] || continue
+  install -d -m 755 "$fonts"
+  install -d -m 755 -o latex-pdf "$target"
+  if PATH=$path command -v luaotfload-tool >/dev/null; then
+    runuser -u latex-pdf -- env PATH="$path" HOME="$target" TEXMFCACHE="$target" \
+      TEXMFVAR="$target" luaotfload-tool --update --quiet
+  fi
+done
 chown -R root:root "$fonts"
 chmod -R a+rX "$fonts"
 
@@ -84,7 +129,7 @@ $host {
 	}
 	reverse_proxy 127.0.0.1:8090 {
 		transport http {
-			response_header_timeout 5m
+			response_header_timeout 6m
 		}
 	}
 }

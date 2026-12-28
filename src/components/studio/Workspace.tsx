@@ -80,8 +80,8 @@ import { WordCountDialog } from "./WordCountDialog";
 import { usePdfWindow } from "./pdf-window";
 import { changeSettings, useEditorSettings } from "./editor-settings";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
-import { hasPdfConsent } from "@/services/pdf";
-import { loadCompileOptions, saveCompileOptions } from "@/services/compile-settings";
+import { PDF_SERVICE, compilePdf as typesetPdf, hasPdfConsent } from "@/services/pdf";
+import { NORMAL_RUN, loadCompileOptions, saveCompileOptions } from "@/services/compile-settings";
 import {
   forgetLink,
   openLink,
@@ -942,10 +942,21 @@ export default function Workspace() {
     return () => window.removeEventListener("keydown", keydown);
   }, [recompile, refreshDraft, home, editorSettings.keys]);
 
-  const savePdf = async (data: Uint8Array<ArrayBuffer>) => {
+  const savePdf = async (data: Uint8Array<ArrayBuffer>, kind = "") => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
-    await deliverFile(new Blob([data], { type: "application/pdf" }), `${name}.pdf`);
+    const file = kind ? `${name} ${kind}.pdf` : `${name}.pdf`;
+    await deliverFile(new Blob([data], { type: "application/pdf" }), file);
   };
+
+  /** What has changed between two states, as a PDF by latexdiff. */
+  const saveDifferences = (before: Record<string, string>, after: Record<string, string>) =>
+    new Promise<void>((resolve, reject) => {
+      pdf.withConsent(() => {
+        typesetPdf(after, undefined, { ...NORMAL_RUN, before })
+          .then((built) => savePdf(built.data, t("Vergleich")))
+          .then(resolve, reject);
+      }, resolve);
+    });
 
   /** Saves the PDF on show, or typesets the project first when there is none or the text changed. */
   const downloadPdf = () => {
@@ -2226,6 +2237,7 @@ export default function Workspace() {
         onFiles: (next) => void commit(next),
         busy: pdf.busy,
         onStop: pdf.stop,
+        onFresh: pdf.fresh,
       }}
       talk={talk}
       onTalk={setTalk}
@@ -3134,6 +3146,7 @@ export default function Workspace() {
           files={shown}
           projectId={cloud.projectId}
           version={compare.version}
+          {...(PDF_SERVICE.own ? { onPdf: saveDifferences } : {})}
           onClose={() => setCompare(null)}
         />
       )}

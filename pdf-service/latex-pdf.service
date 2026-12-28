@@ -6,7 +6,7 @@ After=network.target
 User=latex-pdf
 Group=latex-pdf
 EnvironmentFile=/etc/latex-pdf.env
-Environment=JOBS_DIR=/run/latex-pdf-jobs PYTHONDONTWRITEBYTECODE=1
+Environment=JOBS_DIR=/run/latex-pdf-jobs PYTHONDONTWRITEBYTECODE=1 CGROUPS=yes
 ExecStart=/usr/bin/python3 -I /opt/latex-pdf/server.py
 Restart=always
 RestartSec=2
@@ -14,8 +14,10 @@ RestartSec=2
 # Projects live in memory only and vanish with the service at the latest.
 TemporaryFileSystem=/run/latex-pdf-jobs:size=1G,nr_inodes=100k,mode=1777
 
-# A document that needs too much memory is ended; the service itself goes on.
-MemoryMax=3G
+# The service gives each document a control group of its own, with limits on memory and
+# processes. One that needs too much is ended; the service and the other documents go on.
+Delegate=memory pids
+MemoryMax=3300M
 MemorySwapMax=0
 OOMPolicy=continue
 OOMScoreAdjust=200

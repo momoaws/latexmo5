@@ -13,6 +13,7 @@ export const COMPILERS: Record<PdfCompiler, string> = {
 };
 
 const PROGRAM = /^[ \t]*%[ \t]*!T[Ee]X[ \t]+(?:TS-)?program[ \t]*=[ \t]*([\w-]+)[ \t]*$/im;
+const TEXLIVE = /^[ \t]*%[ \t]*!T[Ee]X[ \t]+texlive[ \t]*=[ \t]*(20\d\d)[ \t]*$/im;
 const ROOT = /^[ \t]*%[ \t]*!T[Ee]X[ \t]+root[ \t]*=[ \t]*(.+?)[ \t]*$/im;
 /** Such comments only count at the top of a file. */
 const headOf = (text: string) => text.slice(0, 2000).split("\n", 12).join("\n");
@@ -40,6 +41,13 @@ function withComment(source: string, pattern: RegExp, line: string | null): stri
 export const setCompiler = (source: string, compiler: PdfCompiler | null): string =>
   withComment(source, PROGRAM, compiler && `% !TEX program = ${compiler}`);
 
+/** The TeX Live version the document wants, so that it looks the same years later. */
+export const chosenTexLive = (source: string): string | null =>
+  TEXLIVE.exec(headOf(source))?.[1] ?? null;
+
+export const setTexLive = (source: string, year: string | null): string =>
+  withComment(source, TEXLIVE, year && `% !TEX texlive = ${year}`);
+
 const namesItself = (name: string, text: string) => {
   const root = ROOT.exec(headOf(text))?.[1];
   return root !== undefined && normalizePath(folderOf(name) + root) === name;
@@ -47,15 +55,27 @@ const namesItself = (name: string, text: string) => {
 
 /** The file that says of itself that it is the main one; undefined leaves the choice to the app. */
 export function chosenMain(files: Record<string, string>): string | undefined {
-  return Object.keys(files).find((name) => /\.tex$/i.test(name) && namesItself(name, files[name] ?? ""));
+  return Object.keys(files).find(
+    (name) => /\.tex$/i.test(name) && namesItself(name, files[name] ?? ""),
+  );
 }
 
 /** Makes a file the main one, or gives the choice back to the app (null). */
-export function setMain(files: Record<string, string>, main: string | null): Record<string, string> {
+export function setMain(
+  files: Record<string, string>,
+  main: string | null,
+): Record<string, string> {
   return Object.fromEntries(
     Object.entries(files).map(([name, text]) => {
-      if (name === main) return [name, withComment(text, ROOT, `% !TEX root = ${name.slice(folderOf(name).length)}`)];
-      return [name, /\.tex$/i.test(name) && namesItself(name, text) ? withComment(text, ROOT, null) : text];
+      if (name === main)
+        return [
+          name,
+          withComment(text, ROOT, `% !TEX root = ${name.slice(folderOf(name).length)}`),
+        ];
+      return [
+        name,
+        /\.tex$/i.test(name) && namesItself(name, text) ? withComment(text, ROOT, null) : text,
+      ];
     }),
   );
 }

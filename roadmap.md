@@ -77,7 +77,7 @@
 - [x] Offline: App startet ohne Verbindung, große Bilder bleiben lokal erhalten, Änderungen ohne Verbindung werden später zusammengeführt statt überschrieben, die Cloud wird von selbst erneut versucht.
 - [x] Suche im Text aller Dateien (Strg+Umschalt+F).
 - [x] Seite „Wohin gehen meine Daten?“ unter /datenschutz.
-- [x] Eigener LaTeX-Dienst vorbereitet und getestet (`pdf-service/`), für einen OVHcloud VPS-1.
+- [x] Eigener LaTeX-Dienst vorbereitet und getestet (`pdf-service/`), für Ubuntu 24.04 und 26.04. Geplant: Essential 4 bei Prepaid-Hoster, Adresse pdf.scriptandria.com.
 - [ ] Server kaufen, Dienst installieren, Studio umstellen (Schritte in `pdf-service/README.md`).
 - [ ] EU-Compiler: sobald er belegt ist, `PDF_SERVICE.location` auf "eu" setzen; Seite und Einwilligung werben dann damit.
 - [ ] Rechtliche Datenschutzerklärung und Impressum (brauchen Angaben des Betreibers).
@@ -156,7 +156,8 @@
 - [x] Projektliste mit Schlagwörtern, Archiv, Papierkorb und Sortierung.
 - [x] Farbschemata und Schriften im Editor, Dateien und Bilder hineinziehen.
 - [x] Kompilieren und Herunterladen zeigen immer das echte PDF; der Entwurf nennt sich vereinfachte Vorschau.
-- [ ] TeX-Live-Version von Hand wählen (braucht den eigenen PDF-Dienst).
+- [x] Für den eigenen PDF-Dienst fertig, im Studio unsichtbar bis `PDF_SERVICE.own` gilt: TeX-Live-Version je Projekt, Zwischendateien, bis 4 Minuten Laufzeit, Shell-Escape-Pakete in der Sandbox (minted, svg, TikZ externalize, knitr), Vergleichs-PDF mit latexdiff.
+- [ ] Weitere TeX-Live-Versionen (`TEX_YEARS`) auf dem echten Server installieren.
 - [x] Schlagwörter, Archiv und Papierkorb auf allen Geräten (Datenbank `0011`).
 - [x] Team-Chat in Cloud-Projekten, live, mit Formeln und Links.
 - [x] Freigabe per Link (lesen, kommentieren, bearbeiten), abschaltbar; Projekt an eine eingeladene Person übergeben (Datenbank `0011`).

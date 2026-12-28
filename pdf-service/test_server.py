@@ -1,8 +1,11 @@
-"""Run with: python3 -m unittest -v test_server (needs TeX Live and bubblewrap, not root rights)."""
+"""Run with: python3 -m unittest -v test_server (needs what install.sh installs, not root rights)."""
 
 import base64
+import gzip
 import json
 import os
+import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -57,7 +60,9 @@ class Service(unittest.TestCase):
         )
         try:
             with urllib.request.urlopen(request, timeout=120) as answer:
-                return answer.status, answer.read()
+                body = answer.read()
+                bundle = "json" in answer.headers["Content-Type"]
+                return answer.status, json.loads(body) if bundle else body
         except urllib.error.HTTPError as answer:
             return answer.code, json.loads(answer.read())
 
@@ -116,18 +121,174 @@ class Service(unittest.TestCase):
             )
             self.assertNotIn("OPENED", self.log(document(code), compiler="lualatex"))
 
-    def test_document_cannot_start_programs_or_use_the_network(self):
-        log = self.log(document("\\immediate\\write18{touch started}\\IfFileExists{started}{\\typeout{RAN}}{}"))
-        self.assertNotIn("RAN", log)
-        # Even a program that did start would find no network.
-        probe = "import socket;socket.create_connection(('1.1.1.1',53),3)"
-        import subprocess
-
-        with tempfile.TemporaryDirectory() as folder:
-            run = subprocess.run(
-                server.sandbox(folder, ["python3", "-c", probe]), capture_output=True, text=True
+    def inside(self, *command, **more):
+        """Runs a program of our own in the sandbox."""
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as rules:
+            rules.write(server.FILTER)
+            rules.seek(0)
+            return subprocess.run(
+                server.sandbox(folder, list(command), rules.fileno(), **more),
+                capture_output=True,
+                text=True,
+                pass_fds=[rules.fileno()],
             )
-        self.assertIn("unreachable", run.stderr)
+
+    def test_programs_a_document_starts_stay_in_the_sandbox(self):
+        code = "\\immediate\\write18{ls -a / /home /opt /root /tmp /run > seen.txt 2>&1}"
+        status, _ = self.send(document(code + "\\input{|\"echo ran\"}"))
+        self.assertEqual(status, 200)
+        seen = self.inside("ls", "/").stdout.split()
+        self.assertEqual(
+            [name for name in seen if name not in ("bin", "lib", "lib64", "sbin", "usr", "tmp", "dev")],
+            ["etc", "fonts", "proc", "var", "work"],
+        )
+        self.assertNotIn(str(os.getpid()), self.inside("ls", "/proc").stdout.split())
+        self.assertIn("Read-only", self.inside("touch", "/usr/x").stderr)
+
+        def python(code):
+            return self.inside("python3", "-c", code).stderr
+
+        self.assertIn("unreachable", python("import socket;socket.create_connection(('1.1.1.1',53),3)"))
+        # Doors to the system kernel that have often been used for break-outs.
+        self.assertIn("not permitted", python("import os;os.unshare(os.CLONE_NEWUSER)"))
+        self.assertIn("not permitted", python("import socket;socket.socket(16,3,0)"))
+        self.assertIn("not permitted", python("import socket;socket.socket(38,5,0)"))
+        call = "import ctypes,os;c=ctypes.CDLL(None,use_errno=True);r=c.syscall(%d,0,0,0,0,0);e=ctypes.get_errno();raise SystemExit(os.strerror(e))"
+        for number in (321, 298, 425, 250, 101, 165, 323):
+            with self.subTest(system_call=number):
+                self.assertIn("not permitted", python(call % number))
+
+    def test_packages_that_start_programs(self):
+        drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="9"/></svg>'
+        cases = {
+            "minted": document(
+                "\n\\begin{minted}{python}\nprint(1)\n\\end{minted}\n", "\\usepackage{minted}"
+            ),
+            "svg": document("\\includesvg{a}", "\\usepackage{svg}"),
+            "externalize": document(
+                "\\begin{tikzpicture}\\draw (0,0)--(1,1);\\end{tikzpicture}",
+                "\\usepackage{tikz}\\usetikzlibrary{external}\\tikzexternalize",
+            ),
+        }
+        for name, main in cases.items():
+            with self.subTest(name):
+                status, answer = self.send(
+                    main, files=[{"path": "a.svg", "content": drawing}], options={"result": "bundle"}
+                )
+                self.assertEqual(status, 200)
+                self.assertNotRegex(answer["log"], r"(?m)^! ")
+
+    def test_knitr(self):
+        main = "\\documentclass{article}\n\\begin{document}\n<<a, echo=FALSE>>=\nx <- 6 * 7\nplot(1:3)\n@\nThe answer is \\Sexpr{x}.\n\nLast words\n\\end{document}\n"
+        status, answer = self.send(main, options={"result": "bundle"})
+        self.assertEqual(status, 200)
+        tex, lines = answer["knitr"]["tex"].split("\n"), answer["knitr"]["lines"]
+        self.assertIn("The answer is 42.", tex)
+        source = main.split("\n")
+        for words in ("The answer", "Last words", "\\end{document}"):
+            made = next(i for i, line in enumerate(tex) if words in line)
+            self.assertIn(words, source[lines[made] - 1])
+        broken = main.replace("6 * 7", "nothing_there")
+        log = self.log(broken)
+        self.assertTrue(log.startswith("! knitr: Error"), log)
+        self.assertIn("object 'x' not found", log)
+
+    def test_bundle_has_record_and_log(self):
+        status, answer = self.send(document("Text"), options={"result": "bundle"})
+        self.assertEqual(status, 200)
+        self.assertTrue(base64.b64decode(answer["pdf"]).startswith(b"%PDF-"))
+        self.assertIn(b"__main_document__.tex", gzip.decompress(base64.b64decode(answer["synctex"])))
+        self.assertIn("Output written", answer["log"])
+
+    def test_second_run_uses_what_the_first_made(self):
+        server.cache.kept.clear()
+        main = document(
+            "\\tableofcontents\\section{A}\\cite{a} \\printbibliography",
+            "\\usepackage[backend=biber]{biblatex}\\addbibresource{r.bib}",
+        )
+        book = "@book{a,title={%s},author={A, B},year={2020}}"
+        options = {"cache": "a" * 32, "result": "bundle"}
+
+        def timed(text, title, **more):
+            started = time.monotonic()
+            status, answer = self.send(
+                text, files=[{"path": "r.bib", "content": book % title}], options={**options, **more}
+            )
+            self.assertEqual(status, 200)
+            return time.monotonic() - started, answer
+
+        first, _ = timed(main, "Old")
+        again, same = timed(main, "Old")
+        self.assertLess(again, first * 0.7)
+        self.assertTrue(same["synctex"])
+        _, changed = timed(main.replace("{A}", "{A}\\newpage"), "New")
+        self.assertIn(b"New", next(iter(server.cache.kept.values()))[2]["__main_document__.bbl"])
+        self.assertIn("2 pages", changed["log"])
+        self.assertNotIn("a" * 32, server.cache.kept)
+        # Another secret and another way to typeset find nothing.
+        self.assertEqual(len(server.cache.kept), 1)
+        timed(main, "Old", cache="b" * 32)
+        self.assertEqual(len(server.cache.kept), 2)
+        # A run with an error leaves nothing behind.
+        self.send(document("\\nosuchcommand"), options=options)
+        self.assertEqual(len(server.cache.kept), 1)
+
+    def test_cache_forgets(self):
+        cache = server.Cache()
+        cache.keep("a", {"x": b"1"})
+        cache.keep("big", {"x": bytes(server.CACHE_PROJECT + 1)})
+        self.assertEqual(list(cache.kept), ["a"])
+        cache.kept["a"] = (time.monotonic() - server.CACHE_SECONDS - 1, 1, {})
+        self.assertEqual(cache.take("a"), {})
+        for n in range(20):
+            cache.keep(str(n), {"x": bytes(server.CACHE_PROJECT - 1000)})
+        self.assertLessEqual(sum(e[1] for e in cache.kept.values()), server.CACHE_LIMIT)
+        self.assertIn("19", cache.kept)
+
+    def test_links_never_reach_the_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.symlink("/etc/passwd", f"{folder}/a.aux")
+            os.symlink("/etc", f"{folder}/_minted")
+            os.mkfifo(f"{folder}/b.toc")
+            Path(folder, "c.aux").write_text("x")
+            task = server.Task("pdflatex", {})
+            self.assertEqual(server.collect(folder, task), {"c.aux": b"x"})
+
+    def test_latexdiff(self):
+        before = [
+            {"main": True, "content": document("\\input{one}")},
+            {"path": "one.tex", "content": "The cat sleeps today."},
+        ]
+        status, answer = self.send(
+            document("\\input{one}"),
+            files=[{"path": "one.tex", "content": "The dog sleeps today."}],
+            options={"before": before, "result": "bundle"},
+        )
+        self.assertEqual(status, 200)
+        self.assertNotRegex(answer["log"], r"(?m)^! ")
+        with tempfile.NamedTemporaryFile(suffix=".pdf") as file:
+            file.write(base64.b64decode(answer["pdf"]))
+            file.flush()
+            text = subprocess.run(["pdftotext", file.name, "-"], capture_output=True, text=True).stdout
+        self.assertRegex(text, r"The cat[\s:]*dog sleeps today")
+        # Two states with R code are both worked out first.
+        chunk = "\\documentclass{article}\n\\begin{document}\n<<>>=\nx <- %d\n@\nIt is \\Sexpr{x}.\n\\end{document}"
+        options = {"before": [{"main": True, "content": chunk % 1}], "result": "bundle"}
+        self.assertEqual(self.send(chunk % 2, options=options)[0], 200)
+
+    def test_texlive_versions(self):
+        with urllib.request.urlopen(f"{self.address}/info") as answer:
+            info = json.loads(answer.read())
+        self.assertIn(info["default"], info["texlive"])
+        for year in info["texlive"]:
+            for compiler in server.COMPILERS:
+                with self.subTest(year=year, compiler=compiler):
+                    options = {"texlive": year, "result": "bundle"}
+                    status, answer = self.send(document("Text"), compiler, options=options)
+                    self.assertEqual(status, 200)
+                    self.assertIn(f"TeX Live {year}", re.sub(r"\n", "", answer["log"]))
+        for year in ("1999", "../..", ["2024"]):
+            self.assertEqual(self.send("x", options={"texlive": year})[0], 400)
 
     def test_result_that_is_a_link_is_not_followed(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -162,6 +323,8 @@ class Service(unittest.TestCase):
         self.assertEqual(self.send("x", files=clash)[1]["error"], "invalid_path")
         self.assertEqual(self.send("x", compiler="bash")[1]["error"], "invalid_request")
         self.assertEqual(self.send("x", files=[{"path": "a", "file": "%"}])[1]["error"], "invalid_request")
+        self.assertEqual(self.send("x", files=[{"path": "__before__/a", "content": ""}])[0], 400)
+        self.assertEqual(self.send("x", options={"cache": "short"})[1]["error"], "invalid_request")
         self.assertEqual(self.send("x", origin="https://other.example")[0], 403)
 
     def test_limits_per_visitor(self):

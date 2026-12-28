@@ -2054,7 +2054,7 @@ export const en: Record<string, string> = {
   "LaTeX stoppen": "Stop LaTeX",
   "Compiler": "Compiler",
   "Hauptdatei": "Main file",
-  "Beides steht als Kommentar oben in der Hauptdatei und gilt für alle im Projekt.": "Both are kept as a comment at the top of the main file and apply to everyone in the project.",
+  "Diese Angaben stehen als Kommentar oben in der Hauptdatei und gelten für alle im Projekt.": "These choices are kept as comments at the top of the main file and apply to everyone in the project.",
   "Entwurf: Rahmen statt Bilder, dafür schneller": "Draft: frames instead of images, but faster",
   "Beim ersten Fehler anhalten": "Stop at the first error",
   "Das Design des Editors konnte nicht geladen werden.": "The editor theme could not be loaded.",
@@ -2487,4 +2487,15 @@ export const en: Record<string, string> = {
   "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt": "When signing in with GitHub is offered and you use it",
   "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von Google deine E-Mail-Adresse, deinen Namen und dein Profilbild. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From Google we receive your email address, your name and your profile picture. No projects",
   "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte": "That you sign in to this app, your IP address and details of your browser. From GitHub we receive your email address, your name and your profile picture, but no access to your repositories. No projects",
+  "Der frühere Stand hat keine LaTeX-Hauptdatei.": "The earlier state has no main LaTeX file.",
+  "Mit fester TeX-Live-Version sieht die Arbeit auch in Jahren noch gleich aus.":
+    "With a fixed TeX Live version, the work will still look the same years from now.",
+  "Ohne Zwischendateien neu erstellen": "Recompile from scratch",
+  "Mit LaTeX gesetztes PDF": "PDF typeset with LaTeX",
+  "TeX Live": "TeX Live",
+  "Vergleich": "Comparison",
+  "Der LaTeX-Dienst hat die gewünschte TeX-Live-Version nicht. Bitte wähle in den Einstellungen für das PDF eine andere.":
+    "The LaTeX service does not have the TeX Live version you asked for. Please choose another one in the PDF settings.",
+  "Eigener Server. Projekte liegen dort nur im Arbeitsspeicher und werden nach jedem PDF gelöscht. Zwischendateien, in denen auch Text steht, bleiben etwa 30 Minuten im Arbeitsspeicher, damit das nächste PDF schneller fertig ist.":
+    "Our own server. Projects are kept there in memory only and deleted after each PDF. Intermediate files, which also contain text, stay in memory for about 30 minutes so that the next PDF is ready sooner.",
 };
