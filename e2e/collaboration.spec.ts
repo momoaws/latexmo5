@@ -410,3 +410,36 @@ test("eine große Abbildung kommt beim anderen Konto unverändert an", async ({ 
   const own = await api(ben.token, "/storage/v1/object/list/project-images", { prefix: project });
   expect(own.data).toHaveLength(1);
 });
+
+test("zwei Dateien nebeneinander: beide Hälften schreiben ins gemeinsame Dokument", async ({
+  person,
+}) => {
+  const { anna, ben } = await together(
+    person,
+    {
+      "main.tex": paper("Gemeinsam", "Hier steht das Kapitel."),
+      "references.bib": "@book{eins, title={Eins}}\n",
+    },
+    "Darf bearbeiten",
+  );
+  await anna.page.getByRole("button", { name: "Zwei Dateien nebeneinander" }).click();
+  const [left, right] = [0, 1].map((n) => anna.page.locator(".editor-half").nth(n));
+  await expect(right!.locator(".cm-content")).toContainText("@book{eins");
+  // One right after the other: neither half may put back an older text of the other.
+  await right!.locator(".cm-line").first().click({ position: { x: 2, y: 8 } });
+  await anna.page.keyboard.press("Home");
+  await anna.page.keyboard.type("% Annas Quellen ");
+  await cursorAfter(anna.page, "das Kapitel.");
+  await cursorAfter(ben.page, "Hier");
+  await Promise.all([
+    anna.page.keyboard.type(" Anna links.", { delay: 20 }),
+    ben.page.keyboard.type(" (Ben)", { delay: 20 }),
+  ]);
+  await sameText([anna.page, ben.page], ["Hier (Ben) steht das Kapitel. Anna links."]);
+  await openFile(ben.page, "references.bib");
+  await expect(editor(ben.page)).toContainText("% Annas Quellen @book{eins");
+  await cursorAfter(ben.page, "title={Eins");
+  await ben.page.keyboard.type(" und mehr");
+  await expect(right!.locator(".cm-content")).toContainText("title={Eins und mehr}");
+  await expect(left!.locator(".cm-content")).toContainText("Anna links.");
+});

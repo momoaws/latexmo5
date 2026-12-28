@@ -38,4 +38,13 @@ export const editor: Record<string, string> = {
   "Das Label „{0}“ gibt es im Projekt nicht.": "The project has no label “{0}”.",
   "„{0}“ wird hier festgelegt.": "“{0}” is defined here.",
   "Du bist noch nirgendwohin gesprungen.": "You have not jumped anywhere yet.",
+  "Geöffnete Dateien": "Open files",
+  "Tab schließen": "Close tab",
+  "Andere Tabs schließen": "Close other tabs",
+  "{0} schließen": "Close {0}",
+  "Zwei Dateien nebeneinander": "Two files side by side",
+  "Nur eine Datei zeigen": "Show only one file",
+  "Diese Hälfte schließen": "Close this half",
+  "Daneben öffnen": "Open to the side",
+  "Das Projekt hat nur eine Textdatei.": "The project has only one text file.",
 };

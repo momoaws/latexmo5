@@ -31,6 +31,22 @@ import { ProjectHome } from "./ProjectHome";
 import { Sidebar } from "./Sidebar";
 import type { ProjectEntry } from "./ProjectMenu";
 import type { FileActions } from "./FileMenu";
+import { FileTabs } from "./FileTabs";
+import {
+  NO_TABS,
+  closeHalf,
+  closeOtherTabs,
+  closeTab,
+  deskOf,
+  loadTabs,
+  openBeside,
+  openTab,
+  partnerFile,
+  renameTab,
+  saveTabs,
+  type Desk,
+  type OpenTabs,
+} from "@/services/open-tabs";
 import { StudioLogo } from "@/components/StudioLogo";
 import { ChatPane } from "./ChatPane";
 import { StudioDialogs } from "./StudioDialogs";
@@ -314,6 +330,9 @@ export default function Workspace() {
   );
   const [restoring, setRestoring] = useState(() => !handedOver && assetsElsewhere());
   const [active, setActive] = useState(saved?.active ?? "main.tex");
+  const [openTabs, setOpenTabs] = useState<OpenTabs>(() =>
+    handedOver ? NO_TABS : loadTabs(loadCloudLink()?.projectId ?? saved?.localId ?? ""),
+  );
   const [title, setTitle] = useState(saved?.title ?? t(DEFAULT_TITLE));
   /** Which entry of the local project list is open (see useLocalProjects). */
   const [localId, setLocalId] = useState<string | null>(saved?.localId ?? null);
@@ -400,7 +419,12 @@ export default function Workspace() {
   const [searchRequest, setSearchRequest] = useState(0);
   const [literatureQuery, setLiteratureQuery] = useState("");
   const [compact, setCompact] = useState(false);
+  /** The editor being worked in; with two files side by side the other one is only in `views`. */
   const editor = useRef<EditorView | null>(null);
+  const editorFile = useRef("");
+  const views = useRef(new Map<string, EditorView>());
+  /** Where the cursor stood in files that are not on show at the moment. */
+  const places = useRef(new Map<string, { anchor: number; head: number }>());
   const abort = useRef<AbortController | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const pendingJump = useRef<Place | null>(null);
@@ -710,6 +734,29 @@ export default function Workspace() {
   useEffect(() => {
     if (live.state !== "live") detachLive();
   }, [live.state, detachLive]);
+  // Two files side by side: the editor being worked in is the one of the active file.
+  const activeView = views.current.get(active);
+  if (activeView?.dom.isConnected) {
+    editor.current = activeView;
+    editorFile.current = active;
+  }
+  const desk = deskOf(openTabs, files, active);
+  // Every project has its own tabs. A local project that moves to the account keeps them.
+  const tabsKey = cloudId ?? localId ?? "";
+  const tabsOf = useRef(opened.current);
+  useEffect(() => {
+    if (tabsOf.current === opened.current) return;
+    tabsOf.current = opened.current;
+    places.current.clear();
+    setOpenTabs(tabsKey ? loadTabs(tabsKey) : NO_TABS);
+    // `opened` is a ref, so every render has to look; it changes once per project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => saveTabs(tabsKey, openTabs), [tabsKey, openTabs]);
+  // However a file came to be open, it stays as a tab when another one is opened.
+  useEffect(() => {
+    setOpenTabs((open) => (open.tabs.includes(active) ? open : { ...open, tabs: [...open.tabs, active] }));
+  }, [active, openTabs]);
   // A file someone else deleted cannot stay open.
   useEffect(() => {
     if (files[active] === undefined) setActive(findMainFile(files));
@@ -808,7 +855,6 @@ export default function Workspace() {
   const [tour, setTour] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState<CommentDraft | null>(null);
   const openComments = collab.comments.filter((item) => !item.parent_id && !item.resolved_at);
-  const activeText = shown[active] ?? "";
   const editorDoc = draftDoc ?? live.doc;
   const suggestions = useMemo(
     () => (live.doc ? placeSuggestions(live.doc, collab.suggestions) : []),
@@ -816,10 +862,9 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [live.doc, collab.suggestions, files],
   );
-  const marks = useMemo<RemoteMarks>(
-    () => ({
+  const marksOf = (file: string): RemoteMarks => ({
       cursors: collab.peers
-        .filter((peer) => peer.file === active)
+        .filter((peer) => peer.file === file)
         .map((peer) => ({
           id: peer.client,
           name: peer.name,
@@ -828,19 +873,26 @@ export default function Workspace() {
           col: peer.col,
           toLine: peer.toLine,
           toCol: peer.toCol,
-          ...exact(editorDoc, active, peer),
+          ...exact(editorDoc, file, peer),
         })),
       suggestions: (draftDoc ? placeSuggestions(draftDoc, collab.suggestions) : suggestions).flatMap(
         (item) =>
-          item.at && item.file === active
+          item.at && item.file === file
             ? [{ id: item.id, ...item.at, replacement: item.replacement, name: item.author_name }]
             : [],
       ),
       commentLines: collab.comments
-        .filter((item) => !item.parent_id && !item.resolved_at && item.file === active)
-        .map((item) => locateComment(activeText, item.line, item.quote)),
-    }),
-    [collab.peers, collab.comments, collab.suggestions, suggestions, active, activeText, editorDoc, draftDoc],
+        .filter((item) => !item.parent_id && !item.resolved_at && item.file === file)
+        .map((item) => locateComment(shown[file] ?? "", item.line, item.quote)),
+    });
+  const besideFile = compact ? null : desk.beside;
+  const markSources = [collab.peers, collab.comments, collab.suggestions, suggestions, editorDoc, draftDoc];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const marks = useMemo(() => marksOf(active), [...markSources, active, shown[active]]);
+  const besideMarks = useMemo(
+    () => (besideFile ? marksOf(besideFile) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [...markSources, besideFile, besideFile && shown[besideFile]],
   );
 
   useEffect(() => {
@@ -1030,17 +1082,19 @@ export default function Workspace() {
   const editorVisible = !home && (!compact || view === "Editor & KI");
 
   /**
-   * Puts a text set by the app into the open editor at once. Left to the next render, a keystroke
+   * Puts texts set by the app into the open editors at once. Left to the next render, a keystroke
    * in between would write the editor's old text back over the change.
    */
-  const fillEditor = (text: string | undefined) => {
-    const view = editor.current;
-    if (text === undefined || !view?.dom.isConnected || editorFile.current !== active) return;
-    const changes = textHunks(view.state.doc.toString(), normalizeText(text));
-    if (changes.length)
-      view.dispatch({
-        changes: changes.map(({ from, to, replacement }) => ({ from, to, insert: replacement })),
-      });
+  const fillEditors = (texts: Record<string, string>) => {
+    for (const [file, view] of views.current) {
+      const text = texts[file];
+      if (text === undefined || !view.dom.isConnected) continue;
+      const changes = textHunks(view.state.doc.toString(), normalizeText(text));
+      if (changes.length)
+        view.dispatch({
+          changes: changes.map(({ from, to, replacement }) => ({ from, to, insert: replacement })),
+        });
+    }
   };
 
   /** Every change that does not come from typing goes through here. False when it is not allowed. */
@@ -1079,10 +1133,19 @@ export default function Workspace() {
       }
       filesRef.current = next;
       setFiles(next);
-      fillEditor(text[active]);
+      fillEditors(text);
     }
     setDirty(true);
     return true;
+  };
+
+  const arrange = (next: Desk) => {
+    setOpenTabs({ tabs: next.tabs, beside: next.beside, right: next.right });
+    if (next.active === active) return;
+    setActive(next.active);
+    const view = views.current.get(next.active);
+    const range = view?.dom.isConnected ? view.state.selection.main : null;
+    setSelected(view && range ? view.state.sliceDoc(range.from, range.to) : "");
   };
 
   // Following somebody: their file and their part of the text stay on this screen.
@@ -1119,7 +1182,7 @@ export default function Workspace() {
   useEffect(() => {
     if (!leader || shownRef.current[leader.file] === undefined || isImageFile(leader.file)) return;
     if (leader.file !== active) {
-      setActive(leader.file);
+      arrange(openTab(desk, leader.file));
       return;
     }
     const view = editor.current;
@@ -1141,16 +1204,35 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, leader?.client, leader?.file, leader?.top, leader?.bottom, leader?.toLine, active, editorCount, editorSettings.visual]);
 
+  /** The other half was clicked or reached with the keyboard: from now on everything goes there. */
+  const workIn = (name: string) => {
+    if (name === active) return;
+    stopFollowing();
+    arrange(openTab(desk, name));
+    setContext((names) => (names.includes(name) ? names : [...names, name]));
+  };
+  const showBeside = (name: string) => {
+    onFile(name);
+    if (compact) return;
+    if (layoutView === "pdf") setLayoutView("split");
+    arrange(openBeside(desk, name));
+  };
+  const splitEditor = () => {
+    if (desk.beside) return arrange(closeHalf(desk, desk.beside));
+    const partner = partnerFile(desk, files);
+    if (partner) showBeside(partner);
+    else toast.info(t("Das Projekt hat nur eine Textdatei."));
+  };
+
   const onFile = (name: string) => {
     stopFollowing();
-    setActive(name);
+    arrange(openTab(desk, name));
     setContext([
       name,
       ...(name !== "references.bib" && files["references.bib"] !== undefined
         ? ["references.bib"]
         : []),
     ]);
-    setSelected("");
     setMobileTab("Editor & KI");
   };
 
@@ -1175,9 +1257,11 @@ export default function Workspace() {
   const jumpTo = (location: Place) => {
     if (files[location.file] === undefined || isImageFile(location.file)) return;
     stopFollowing();
-    if (active === location.file && editorVisible && editor.current)
-      reveal(editor.current, location);
-    else {
+    const view = views.current.get(location.file);
+    if (editorVisible && view?.dom.isConnected) {
+      workIn(location.file);
+      reveal(view, location);
+    } else {
       pendingJump.current = location;
       onFile(location.file);
     }
@@ -1225,8 +1309,8 @@ export default function Workspace() {
     if (!changed) return;
     setChanged(null);
     if (shownRef.current[changed.file] === undefined || editor.current?.hasFocus) return;
-    const view = editor.current;
-    if (active === changed.file && view?.dom.isConnected) {
+    const view = views.current.get(changed.file);
+    if (view?.dom.isConnected) {
       const { doc } = view.state;
       const at = doc.line(Math.max(1, Math.min(changed.line, doc.lines))).from;
       view.dispatch({
@@ -1249,24 +1333,32 @@ export default function Workspace() {
     return t("{0}: {1}, Zeile {2}", hunks.length === 1 ? t("1 Änderung eingesetzt") : t("{0} Änderungen eingesetzt", hunks.length), first.file, line);
   };
 
-  const editorFile = useRef("");
-  const onView = (view: EditorView) => {
-    const previous = editorFile.current === active ? editor.current?.state.selection.main : null;
-    editor.current = view;
-    editorFile.current = active;
+  const onView = (file: string, view: EditorView) => {
+    for (const [name, old] of views.current)
+      if (!old.dom.isConnected) {
+        const { anchor, head } = old.state.selection.main;
+        places.current.set(name, { anchor, head });
+        views.current.delete(name);
+      }
+    views.current.set(file, view);
+    if (file === active) {
+      editor.current = view;
+      editorFile.current = file;
+    }
     if (followingRef.current) setEditorCount((count) => count + 1);
-    // The same file in a new editor (project connected, mode switched): stay at the same place.
-    if (previous?.head && !pendingJump.current) {
+    const jump = pendingJump.current?.file === file ? pendingJump.current : null;
+    // Back at a file, or the same one in a new editor (project connected): stay at the same place.
+    const previous = places.current.get(file);
+    if (previous?.head && !jump) {
       const at = (position: number) => Math.min(position, view.state.doc.length);
       view.dispatch({
         selection: { anchor: at(previous.anchor), head: at(previous.head) },
         effects: EditorView.scrollIntoView(at(previous.head), { y: "center" }),
       });
     }
-    if (pendingJump.current) {
-      const location = pendingJump.current;
+    if (jump) {
       pendingJump.current = null;
-      reveal(view, location);
+      reveal(view, jump);
     }
   };
 
@@ -1303,6 +1395,7 @@ export default function Workspace() {
       if (name === from) return true;
       if (!updateFiles(moveSource(next, from, name))) return false;
       if (live.doc) moveTracked(live.doc, name, before, noted);
+      setOpenTabs((open) => renameTab(open, from, name));
       if (active === from) setActive(name);
       const renamed = (list: string[]) => list.map((file) => (file === from ? name : file));
       setContext(renamed);
@@ -1346,6 +1439,7 @@ export default function Workspace() {
 
   /** What can be done with one file of the open project. */
   const fileActions: FileActions = {
+    beside: compact ? undefined : showBeside,
     rename: (from, typed) => {
       const projectId = cloud.projectId;
       if (!projectId || !collab.suggestions.some((item) => item.file === from))
@@ -1887,10 +1981,9 @@ export default function Workspace() {
   const fixRef = useRef(fixProblems);
   fixRef.current = fixProblems;
   const pdfProblems = pdf.report?.problems;
-  const errorMarks = useMemo<ErrorMark[]>(
-    () =>
+  const errorsOf = (file: string): ErrorMark[] =>
       (pdfProblems ?? []).flatMap((problem) => {
-        const line = problem.file === active ? currentLine(problem, activeText) : undefined;
+        const line = problem.file === file ? currentLine(problem, shown[file] ?? "") : undefined;
         return line === undefined
           ? []
           : [
@@ -1901,8 +1994,13 @@ export default function Workspace() {
                 ...(canRepair(problem) ? { onFix: () => void fixRef.current([problem]) } : {}),
               },
             ];
-      }),
-    [pdfProblems, active, activeText],
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const errorMarks = useMemo(() => errorsOf(active), [pdfProblems, active, shown[active]]);
+  const besideErrors = useMemo(
+    () => (besideFile ? errorsOf(besideFile) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pdfProblems, besideFile, besideFile && shown[besideFile]],
   );
 
   const exportAs = async (format: ExportFormat) => {
@@ -2262,13 +2360,15 @@ export default function Workspace() {
       onClose={() => setTour(null)}
     />
   );
-  const editorPane = (
+  const showTabs = desk.tabs.length > 1;
+  const editorOf = (file: string) => (
     <EditorPane
-      key={`${active}:${editorKey}`}
-      file={active}
-      content={shown[active] ?? ""}
+      key={`${file}:${editorKey}`}
+      file={file}
+      titled={!showTabs || besideFile !== null}
+      content={shown[file] ?? ""}
       onChange={(value) => {
-        if (filesRef.current[active] !== value) updateFiles({ ...filesRef.current, [active]: value });
+        if (filesRef.current[file] !== value) updateFiles({ ...filesRef.current, [file]: value });
       }}
       live={
         editorDoc
@@ -2280,11 +2380,15 @@ export default function Workspace() {
         decide: () =>
           live.canEdit && !draftDoc ? (change, accept) => decideTracked([change], accept) : null,
       }}
-      onLines={(top, bottom) => collab.showLines(active, top, bottom)}
-      onOwnMove={stopFollowing}
+      onLines={(top, bottom) => {
+        if (file === active) collab.showLines(file, top, bottom);
+      }}
+      onOwnMove={() => {
+        if (file === active) stopFollowing();
+      }}
       readOnly={locked}
       above={
-        leader && (
+        leader && file === active && (
           <div className="follow-bar" style={{ borderColor: leader.color }} role="status">
             <Eye size={12} />
             <span>{t("Du folgst {0}. Sobald du selbst scrollst oder schreibst, endet das.", leader.name)}</span>
@@ -2294,7 +2398,7 @@ export default function Workspace() {
           </div>
         )
       }
-      below={tourBar}
+      below={file === active ? tourBar : null}
       modeControl={
         cloud.projectId ? (
           <ModeControl
@@ -2310,9 +2414,11 @@ export default function Workspace() {
           />
         ) : null
       }
-      onView={onView}
-      selected={selected}
-      onSelection={setSelected}
+      onView={(view) => onView(file, view)}
+      selected={file === active ? selected : ""}
+      onSelection={(text) => {
+        if (file === active) setSelected(text);
+      }}
       dock={dock}
       onDock={() => {
         setDock(dock === "bottom" ? "right" : "bottom");
@@ -2321,6 +2427,9 @@ export default function Workspace() {
       onSwap={() => setSwapped(!swapped)}
       onFocusMode={compact ? undefined : () => setFocusMode(!focusMode)}
       focusMode={focusMode}
+      split={besideFile !== null}
+      onSplit={compact ? undefined : splitEditor}
+      onCloseHalf={() => arrange(closeHalf(desk, file))}
       onTool={tool}
       onCompile={recompile}
       onSendSelection={() => {
@@ -2333,16 +2442,17 @@ export default function Workspace() {
       citeOptions={citeOptions}
       labels={labels}
       onShowInPreview={(line) => {
-        if (pdf.mode === "draft") setPreviewFocus({ file: active, line, nonce: Date.now() });
-        else if (!pdf.reveal(active, line)) toast.info(t("Diese Stelle steht nicht im PDF."));
+        if (pdf.mode === "draft") setPreviewFocus({ file, line, nonce: Date.now() });
+        else if (!pdf.reveal(file, line)) toast.info(t("Diese Stelle steht nicht im PDF."));
         if (compact) setMobileTab("Vorschau");
       }}
-      marks={marks}
-      errors={errorMarks}
+      marks={file === active ? marks : (besideMarks ?? marks)}
+      errors={file === active ? errorMarks : (besideErrors ?? errorMarks)}
       onCursor={(cursor, anchor, head) => {
-        const place = (at: number) => editorDoc?.anchor(active, at, at).from as Json;
+        if (file !== active) return;
+        const place = (at: number) => editorDoc?.anchor(file, at, at).from as Json;
         collab.announce({
-          file: active,
+          file,
           ...cursor,
           ...(editorDoc ? { anchor: place(anchor), head: place(head) } : {}),
         });
@@ -2350,7 +2460,7 @@ export default function Workspace() {
       onComment={
         cloud.projectId && live.role !== "viewer"
           ? (line, quote) => {
-              setCommentDraft({ file: active, line, quote });
+              setCommentDraft({ file, line, quote });
               setCollabView("comments");
             }
           : undefined
@@ -2372,6 +2482,57 @@ export default function Workspace() {
       onInsertImage={(name) => insertImage(name)}
       onInsertFiles={(list) => void insertFiles(list)}
     />
+  );
+  /** One file, or two side by side; clicking into a half makes it the one being worked in. */
+  const half = (file: string) => (
+    <div
+      className="editor-half"
+      data-active={(besideFile && file === active) || undefined}
+      onPointerDownCapture={() => workIn(file)}
+      onFocusCapture={() => workIn(file)}
+      onDropCapture={() => workIn(file)}
+    >
+      {editorOf(file)}
+    </div>
+  );
+  const [left, right] = besideFile
+    ? desk.right
+      ? [besideFile, active]
+      : [active, besideFile]
+    : [active, null];
+  const editorPane = (
+    <div className="editor-area">
+      {showTabs && (
+        <FileTabs
+          desk={{ ...desk, beside: besideFile }}
+          dirty={dirty}
+          onOpen={onFile}
+          onClose={(name) => arrange(closeTab(desk, name))}
+        />
+      )}
+      <div className="editor-halves">
+        {compact ? (
+          half(active)
+        ) : (
+          <ResizablePanelGroup
+            orientation="horizontal"
+            resizeTargetMinimumSize={{ coarse: 24, fine: 8 }}
+          >
+            <ResizablePanel id="file-left" minSize="20%">
+              {half(left)}
+            </ResizablePanel>
+            {right && (
+              <>
+                <ResizableHandle withHandle className="studio-resizer split-resizer" />
+                <ResizablePanel id="file-right" defaultSize="50%" minSize="20%">
+                  {half(right)}
+                </ResizablePanel>
+              </>
+            )}
+          </ResizablePanelGroup>
+        )}
+      </div>
+    </div>
   );
 
   // Shown under the chat: what a question asked right now would send along.
@@ -2912,6 +3073,21 @@ export default function Workspace() {
       keys: "⇧Enter",
       run: () => setFocusMode(!focusMode),
     },
+    ...(compact
+      ? []
+      : [
+          {
+            group: t("Ansicht"),
+            label: desk.beside ? t("Nur eine Datei zeigen") : t("Zwei Dateien nebeneinander"),
+            run: splitEditor,
+          },
+        ]),
+    ...(desk.tabs.length > 1
+      ? [
+          { group: t("Ansicht"), label: t("Tab schließen"), run: () => arrange(closeTab(desk, active)) },
+          { group: t("Ansicht"), label: t("Andere Tabs schließen"), run: () => arrange(closeOtherTabs(desk)) },
+        ]
+      : []),
     { group: t("Ansicht"), label: t("PDF präsentieren"), run: present },
     ...(isTexOpen
       ? [

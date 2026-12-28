@@ -43,6 +43,8 @@ import {
   LocateFixed,
   Maximize2,
   Minimize2,
+  Columns2,
+  X,
   FileSearch,
   ListChecks,
   GitBranch,
@@ -129,6 +131,14 @@ export type EditorProps = {
   /** Everything but the text away, and back; undefined where there is nothing to hide. */
   onFocusMode?: (() => void) | undefined;
   focusMode: boolean;
+  /** Two files stand side by side. */
+  split: boolean;
+  /** A second file beside this one; undefined where there is no room for two. */
+  onSplit?: (() => void) | undefined;
+  /** Closes this half; the file stays open as a tab. */
+  onCloseHalf: () => void;
+  /** Names the file here; tabs above the editor do so otherwise. */
+  titled: boolean;
   onTool: (tool: string) => void;
   onCompile: () => void;
   onSendSelection: () => void;
@@ -721,7 +731,7 @@ export function EditorPane(p: EditorProps) {
             <LayoutPanelLeft size={15} />
           </button>
         )}
-        <div className="file-tab">
+        {p.titled && <div className="file-tab">
           <FileCode2 size={13} />
           <span title={p.file}>
             {/* Two files of the same name can only be told apart by their folder. */}
@@ -734,7 +744,7 @@ export function EditorPane(p: EditorProps) {
           ) : (
             <Check size={11} className="subtle" />
           )}
-        </div>
+        </div>}
         {/\.(tex|ltx)$/i.test(p.file) && (
           <div className="mode-switch editor-mode" role="group" aria-label={t("Ansicht des Editors")}>
             <button
@@ -771,13 +781,15 @@ export function EditorPane(p: EditorProps) {
               <Sparkles size={12} />{t("Auswahl an KI")}</button>
           )}
           <button
-            className="selection-button"
+            className="selection-button roomy-only"
             title={t("KI-Aktionen am Text (⌘K · Strg+K)")}
             disabled={p.readOnly}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShortcut((n) => n + 1)}
           >
             <Sparkles size={12} />{t("KI-Aktion")}</button>
+          {!p.split && (
+            <>
           <button
             className="icon-button"
             aria-label={p.dock === "bottom" ? t("KI rechts andocken") : t("KI unten andocken")}
@@ -793,9 +805,21 @@ export function EditorPane(p: EditorProps) {
           >
             <ArrowLeftRight size={14} />
           </button>
-          {p.onFocusMode && (
+            </>
+          )}
+          {p.onSplit && (
             <button
               className="icon-button"
+              aria-label={p.split ? t("Diese Hälfte schließen") : t("Zwei Dateien nebeneinander")}
+              title={p.split ? t("Diese Hälfte schließen") : t("Zwei Dateien nebeneinander")}
+              onClick={p.split ? p.onCloseHalf : p.onSplit}
+            >
+              {p.split ? <X size={14} /> : <Columns2 size={14} />}
+            </button>
+          )}
+          {p.onFocusMode && (
+            <button
+              className="icon-button roomy-only"
               aria-pressed={p.focusMode}
               aria-label={p.focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text")}
               title={`${p.focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text")} (${t("Strg/⌘ + {0}", "⇧Enter")})`}
