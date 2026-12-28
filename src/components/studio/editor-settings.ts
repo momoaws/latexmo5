@@ -14,7 +14,17 @@ export type EditorSettings = {
   visual: boolean;
   theme: EditorTheme;
   font: EditorFont;
+  /** Columns of one step of indentation and of a tab. */
+  tabSize: number;
+  /** Indents with tabs instead of blanks. */
+  tabs: boolean;
+  /** Characters in a line; 0 uses the whole width of the editor. */
+  lineWidth: number;
+  /** Breaks lines in the file itself at `lineWidth` while typing. */
+  hardWrap: boolean;
 };
+export const TAB_SIZES = [2, 3, 4, 8];
+export const LINE_WIDTHS = [0, 72, 80, 100, 120];
 
 /** "studio" follows the app's own light and dark design. */
 export const EDITOR_THEMES = {
@@ -53,6 +63,10 @@ const DEFAULTS: EditorSettings = {
   visual: false,
   theme: "studio",
   font: "standard",
+  tabSize: 2,
+  tabs: false,
+  lineWidth: 0,
+  hardWrap: false,
 };
 const KEY = "latex-studio-editor";
 
@@ -65,7 +79,7 @@ export function readSettings(raw: string | null): EditorSettings {
   } catch {
     /* Damaged entry: the defaults apply. */
   }
-  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "visual") =>
+  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "visual" | "tabs" | "hardWrap") =>
     typeof saved[name] === "boolean" ? saved[name] : DEFAULTS[name];
   return {
     fontSize: FONT_SIZES.find((size) => size === saved.fontSize) ?? DEFAULTS.fontSize,
@@ -80,6 +94,10 @@ export function readSettings(raw: string | null): EditorSettings {
     visual: flag("visual"),
     theme: Object.hasOwn(EDITOR_THEMES, String(saved.theme)) ? (saved.theme as EditorTheme) : "studio",
     font: Object.hasOwn(EDITOR_FONTS, String(saved.font)) ? (saved.font as EditorFont) : "standard",
+    tabSize: TAB_SIZES.find((size) => size === saved.tabSize) ?? DEFAULTS.tabSize,
+    tabs: flag("tabs"),
+    lineWidth: LINE_WIDTHS.find((width) => width === saved.lineWidth) ?? DEFAULTS.lineWidth,
+    hardWrap: flag("hardWrap"),
   };
 }
 

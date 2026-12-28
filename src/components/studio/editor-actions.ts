@@ -2,6 +2,9 @@ import { parseVisual } from "@/services/visual-parse";
 import { yUndoManagerKeymap } from "y-codemirror.next";
 import { redo, undo } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
+import { hasNextSnippetField, snippet } from "@codemirror/autocomplete";
+import { indentUnit } from "@codemirror/language";
+import { EditorState, StateEffect, type Extension, type Transaction } from "@codemirror/state";
 import { scanLatexModes } from "codemirror-lang-latex";
 import { preparePreamble } from "@/services/inline-actions";
 
@@ -37,6 +40,64 @@ export function put(
     scrollIntoView: true,
     userEvent: "input",
   });
+  view.focus();
+}
+
+/** The transaction that puts a template in, without carrying it out. */
+function fromTemplate(
+  state: EditorState,
+  template: string,
+  range: { from: number; to: number },
+): Transaction {
+  let made: Transaction | undefined;
+  snippet(template)({ state, dispatch: (next) => (made = next) }, null, range.from, range.to);
+  if (!made) throw new Error("The template made no change.");
+  return made;
+}
+
+/**
+ * What the editor needs for tab stops. CodeMirror adds it by itself with the first template, but
+ * @uiw/react-codemirror sets all extensions anew with every render, which would drop it again.
+ */
+export const tabStops: Extension = fromTemplate(EditorState.create(), "${1}${2}", {
+  from: 0,
+  to: 0,
+}).effects.flatMap((effect) =>
+  effect.is(StateEffect.appendConfig) ? [effect.value as Extension] : [],
+);
+
+/**
+ * Like `put`, for a template with tab stops (services/snippets.ts): Tab leads from one to the next.
+ * Inside another template that is still being filled in, only the first stop is used, so that Tab
+ * goes on with the outer one.
+ */
+export function putSnippet(
+  view: EditorView,
+  place: Place,
+  range: { from: number; to: number },
+  template: string,
+  settings: string[] = [],
+): void {
+  const { state } = view;
+  const { changes, selection, effects, newDoc } = fromTemplate(state, template, range);
+  const end = range.from + newDoc.length - (state.doc.length - (range.to - range.from));
+  const pre = preparePreamble(
+    { ...place.files, [place.file]: state.doc.toString() },
+    [...settings, newDoc.sliceString(range.from, end)].join("\n"),
+  );
+  const here =
+    pre.insert !== "" && pre.file === place.file && (pre.at <= range.from || pre.at >= range.to);
+  if (pre.insert && pre.file !== place.file) place.onPatch(pre.file, pre.at, pre.insert);
+  view.dispatch(
+    {
+      changes,
+      selection: selection ?? { anchor: end },
+      effects: hasNextSnippetField(state) ? [] : effects,
+      scrollIntoView: true,
+      userEvent: "input.complete",
+    },
+    ...(here ? [{ changes: { from: pre.at, insert: pre.insert } }] : []),
+  );
   view.focus();
 }
 
@@ -95,17 +156,24 @@ export function toggleFormat(
   view.focus();
 }
 
-/** Puts a block on lines of its own and selects the part to fill in first. */
-export function insertBlock(view: EditorView, place: Place, snippet: string, select: string): void {
+/** Puts a template with tab stops on lines of its own. */
+export function insertTemplate(
+  view: EditorView,
+  place: Place,
+  template: string,
+  settings: string[] = [],
+): void {
   const line = view.state.doc.lineAt(view.state.selection.main.from);
   const filled = line.text.trim() !== "";
-  const insert = `${filled ? "\n" : ""}${snippet}\n`;
-  const start = select ? Math.max(0, insert.indexOf(select)) : insert.length;
-  put(
+  // A template replaces what is marked; a block only goes below it.
+  view.dispatch({ selection: { anchor: line.to } });
+  putSnippet(
     view,
     place,
-    { from: filled ? line.to : line.from, to: line.to, insert },
-    { from: start, to: start + select.length },
+    // An empty line gives its indentation to the block.
+    { from: filled ? line.to : line.from + line.text.length, to: line.to },
+    `${filled ? "\n" : ""}${template}\n`,
+    settings,
   );
 }
 
@@ -147,11 +215,10 @@ export function insertList(
 ): void {
   const { from, to } = view.state.selection.main;
   if (from === to) {
-    insertBlock(
+    insertTemplate(
       view,
       place,
-      `\\begin{${kind}}\n  \\item ${placeholder}\n  \\item \n\\end{${kind}}`,
-      placeholder,
+      `\\begin{${kind}}\n\t\\item \${1:${placeholder}}\n\t\\item \${2}\n\\end{${kind}}`,
     );
     return;
   }
@@ -161,7 +228,7 @@ export function insertList(
     .sliceDoc(first.from, last.to)
     .split("\n")
     .filter((line) => line.trim())
-    .map((line) => `  \\item ${line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "")}`);
+    .map((line) => `${view.state.facet(indentUnit)}\\item ${line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "")}`);
   const insert = `\\begin{${kind}}\n${items.join("\n")}\n\\end{${kind}}`;
   put(
     view,
@@ -171,26 +238,23 @@ export function insertList(
   );
 }
 
-export function tableSnippet(
-  rows: number,
-  columns: number,
-  caption: string,
-  column: string,
-): string {
-  const cells = (text: (index: number) => string) =>
-    `    ${Array.from({ length: columns }, (_, index) => text(index)).join(" & ")} \\\\`;
+/** A table with tab stops: caption, label, then cell by cell. */
+export function tableTemplate(rows: number, columns: number, caption: string, column: string): string {
+  let stop = 2;
+  const row = (text: (index: number) => string) =>
+    `\t\t${Array.from({ length: columns }, (_, index) => `\${${++stop}:${text(index)}}`).join(" & ")} \\\\`;
   return [
     "\\begin{table}[htbp]",
-    "  \\centering",
-    `  \\caption{${caption}}`,
-    "  \\label{tab:name}",
-    `  \\begin{tabular}{${"l".repeat(columns)}}`,
-    "    \\toprule",
-    cells((index) => `${column} ${index + 1}`),
-    "    \\midrule",
-    ...Array.from({ length: Math.max(1, rows - 1) }, () => cells(() => " ")),
-    "    \\bottomrule",
-    "  \\end{tabular}",
+    "\t\\centering",
+    `\t\\caption{\${1:${caption}}}`,
+    "\t\\label{tab:${2:name}}",
+    `\t\\begin{tabular}{${"l".repeat(columns)}}`,
+    "\t\t\\toprule",
+    row((index) => `${column} ${index + 1}`),
+    "\t\t\\midrule",
+    ...Array.from({ length: Math.max(1, rows - 1) }, () => row(() => "")),
+    "\t\t\\bottomrule",
+    "\t\\end{tabular}",
     "\\end{table}",
   ].join("\n");
 }

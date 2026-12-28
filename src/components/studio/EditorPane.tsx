@@ -6,6 +6,7 @@ import { useTheme } from "@/lib/theme";
 import { useSettled } from "@/hooks/use-settled";
 import { autocompletion, completionKeymap, startCompletion } from "@codemirror/autocomplete";
 import { deleteLine } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { EDITOR_PHRASES } from "./editor-phrases";
@@ -55,6 +56,10 @@ import { toast } from "sonner";
 import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
 import type { LiveDoc } from "@/services/live-doc";
 import { listTyping } from "./list-typing";
+import { environmentTyping, jumpToOtherEnd } from "./environment-typing";
+import { definitionLinks, goToDefinition, type Goto } from "./go-to-definition";
+import { hardWrap } from "./line-width";
+import { environmentTemplate } from "@/services/snippets";
 import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
@@ -81,14 +86,15 @@ import {
   changeCase,
   headingAt,
   history,
-  insertBlock,
   insertLink,
   insertList,
   insertSymbol,
+  insertTemplate,
   put,
   toggleFormat,
   setHeading,
-  tableSnippet,
+  tableTemplate,
+  tabStops,
   wrap,
   type Place,
 } from "./editor-actions";
@@ -154,6 +160,10 @@ export type EditorProps = {
   /** Adds lines to another file, such as packages to the preamble of the main file. */
   onPatch: (file: string, at: number, insert: string) => void;
   onFile: (name: string) => void;
+  /** Opens what a reference, citation, file name or own command leads to. */
+  onDefinition: Goto;
+  /** Returns to the place the last jump started from. */
+  onBack: () => void;
   /** Address of a picture of the project, for showing it in the visual editor. */
   imageUrl: (name: string) => string | undefined;
   /** Goes up when the picture of another PDF figure is ready. */
@@ -215,13 +225,6 @@ export function toggleComment(view: View): boolean {
   view.focus();
   return true;
 }
-
-const FIGURE_SNIPPET = `\\begin{figure}[htbp]
-  \\centering
-  \\includegraphics[width=0.8\\textwidth]{dateiname}
-  \\caption{Beschreibung der Abbildung}
-  \\label{fig:beispiel}
-\\end{figure}`;
 
 const HEADINGS = [
   ["", "Fließtext"],
@@ -299,9 +302,12 @@ export function EditorPane(p: EditorProps) {
       if (!view.state.readOnly) action(view);
       return true;
     };
+    const tex = /\.(tex|ltx)$/i.test(p.file);
     return [
       latex({
         enableAutocomplete: false,
+        // Our own knows the whole text and the chosen indentation (environment-typing.ts).
+        autoCloseTags: false,
         // The studio's own check below knows the whole project and speaks the visitor's language.
         enableLinting: false,
         autoCloseBrackets: settings.brackets,
@@ -311,6 +317,15 @@ export function EditorPane(p: EditorProps) {
         ? lintSource(() => latest.current, setRemarks)
         : [],
       settings.wrap || visual ? EditorView.lineWrapping : [],
+      EditorState.tabSize.of(settings.tabSize),
+      indentUnit.of(settings.tabs ? "\t" : " ".repeat(settings.tabSize)),
+      tabStops,
+      tex ? environmentTyping : [],
+      tex && !visual && settings.hardWrap && settings.lineWidth ? hardWrap(settings.lineWidth) : [],
+      definitionLinks(
+        () => latest.current,
+        (link, target) => latest.current.onDefinition(link, target),
+      ),
       EditorView.domEventHandlers({
         paste(event, view) {
           const data = event.clipboardData;
@@ -414,6 +429,20 @@ export function EditorPane(p: EditorProps) {
             },
           },
           {
+            key: "F12",
+            preventDefault: true,
+            run: (view: View) => {
+              const { onDefinition } = latest.current;
+              if (!goToDefinition(view, () => latest.current, onDefinition))
+                toast.info(t("Hier steht nichts, wohin man springen könnte: Setz den Cursor in einen Verweis, ein Zitat oder einen Dateinamen."));
+              return true;
+            },
+            shift: () => {
+              latest.current.onBack();
+              return true;
+            },
+          },
+          {
             key: "Mod-Enter",
             preventDefault: true,
             run: () => {
@@ -443,6 +472,7 @@ export function EditorPane(p: EditorProps) {
                   run: edit((view) => toggleFormat(view, place(), "textit", t("Text"))),
                 },
                 { key: "Mod-d", preventDefault: true, run: deleteLine },
+                { key: "Mod-Shift-e", preventDefault: true, run: jumpToOtherEnd },
                 { key: "Mod-Shift-l", preventDefault: true, run: gotoLine },
                 { key: "Mod-u", preventDefault: true, run: (view: View) => changeCase(view, true) },
                 {
@@ -461,7 +491,11 @@ export function EditorPane(p: EditorProps) {
           ...(themed ? {} : { backgroundColor: "var(--background)" }),
         },
         ".cm-scroller": { fontFamily: EDITOR_FONTS[settings.font].family, overflow: "auto" },
-        ".cm-content": { padding: "22px 0" },
+        ".cm-content": {
+          padding: "22px 0",
+          // 30px is the padding of a line.
+          ...(settings.lineWidth && !visual ? { maxWidth: `calc(${settings.lineWidth}ch + 30px)` } : {}),
+        },
         ".cm-line": { padding: "0 18px 0 12px", lineHeight: String(LINE_HEIGHTS[settings.lineHeight]) },
         "&.cm-focused": { outline: "none" },
         ...(themed
@@ -786,7 +820,7 @@ export function EditorPane(p: EditorProps) {
           label: t("Gleichung"),
           icon: <SquareFunction size={13} />,
           run: edit((v) =>
-            insertBlock(v, place, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b"),
+            insertTemplate(v, place, "\\begin{equation}\n\t${1:a = b}\n\\end{equation}"),
           ),
         })}
         {button({
@@ -808,7 +842,10 @@ export function EditorPane(p: EditorProps) {
             disabled={p.readOnly}
             onImage={p.onInsertImage}
             onUpload={p.onInsertFiles}
-            onFrame={edit((v) => insertBlock(v, place, t(FIGURE_SNIPPET), t("dateiname")))}
+            onFrame={edit((v) => {
+              insertTemplate(v, place, environmentTemplate("figure"));
+              if (Object.keys(p.files).some(isImageFile)) startCompletion(v);
+            })}
           />
         </span>
         {button({
@@ -821,11 +858,10 @@ export function EditorPane(p: EditorProps) {
             disabled={p.readOnly}
             onTable={(rows, columns) =>
               edit((v) =>
-                insertBlock(
+                insertTemplate(
                   v,
                   place,
-                  tableSnippet(rows, columns, t("Beschreibung der Tabelle"), t("Spalte")),
-                  t("Beschreibung der Tabelle"),
+                  tableTemplate(rows, columns, t("Beschreibung der Tabelle"), t("Spalte")),
                 ),
               )()
             }

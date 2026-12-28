@@ -1,5 +1,6 @@
 import { handin } from "./i18n-en-handin";
 import { claims } from "./i18n-en-claims";
+import { editor } from "./i18n-en-editor";
 import { science } from "./i18n-en-science";
 
 /**
@@ -11,6 +12,7 @@ export const en: Record<string, string> = {
   ...science,
   ...handin,
   ...claims,
+  ...editor,
   Design: "Theme",
   Anmelden: "Sign in",
   Konto: "Account",
@@ -1845,8 +1847,6 @@ export const en: Record<string, string> = {
     "{0} notices remain in the log, for example about missing sources or references.",
   "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung":
     "When you create a real PDF or let the AI check and fix it, after you have agreed once",
-  "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{dateiname}\n  \\caption{Beschreibung der Abbildung}\n  \\label{fig:beispiel}\n\\end{figure}":
-    "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{filename}\n  \\caption{Description of the figure}\n  \\label{fig:example}\n\\end{figure}",
   "Deine letzten Änderungen sind noch nicht in der Cloud. Bitte warte, bis die Verbindung wieder steht, oder sichere das Projekt vorher als ZIP.":
     "Your latest changes are not in the cloud yet. Please wait until the connection is back, or save the project as a ZIP first.",
   "Dieses Cloud-Projekt wurde gelöscht oder ist nicht mehr für dich freigegeben. Dein Stand bleibt lokal erhalten.":

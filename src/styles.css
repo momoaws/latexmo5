@@ -6419,3 +6419,8 @@ div.cm-ve-table:not(.cm-line) {
   background: var(--card);
   color: var(--foreground);
 }
+/* Ctrl/⌘ held over a reference, citation or file name: a click leads there. */
+.cm-goto-link {
+  text-decoration: underline;
+  cursor: pointer;
+}

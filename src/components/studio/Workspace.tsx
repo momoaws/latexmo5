@@ -96,6 +96,10 @@ import { useFigures } from "./useFigures";
 import { RenameDialog } from "./RenameDialog";
 import { renameSymbol, symbolAt, type SymbolName } from "@/services/rename-symbol";
 import type { ErrorMark } from "./error-marks";
+import { goToDefinition, type Goto } from "./go-to-definition";
+import { jumpToOtherEnd } from "./environment-typing";
+import { reflow } from "./line-width";
+import { ImageViewer } from "./ImageViewer";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
 import { takeDeletion, takeSignInError } from "@/services/sign-in";
@@ -256,6 +260,9 @@ type Proposal = {
   content: string;
 };
 
+/** A line to go to, or with `at` the exact place in the file. */
+type Place = SourceLocation & { at?: number };
+
 /** The images that went along with a message, under the names they have or get in the project. */
 type SentImages = { images: Array<{ name: string; file: string }>; wish: ImageWish };
 
@@ -386,7 +393,11 @@ export default function Workspace() {
   const editor = useRef<EditorView | null>(null);
   const abort = useRef<AbortController | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
-  const pendingJump = useRef<SourceLocation | null>(null);
+  const pendingJump = useRef<Place | null>(null);
+  /** Where jumps to a definition started, the last one at the end. */
+  const trail = useRef<Array<Required<Place>>>([]);
+  /** The figure a jump led to. */
+  const [figureShown, setFigureShown] = useState<string | null>(null);
   const storageOk = useRef({ text: true, images: true });
   /** False while the browser refuses to keep the project; the header then says so. */
   const [stored, setStored] = useState(true);
@@ -1046,7 +1057,16 @@ export default function Workspace() {
     setMobileTab("Editor & KI");
   };
 
-  const reveal = (view: EditorView, line: number) => {
+  const reveal = (view: EditorView, { line, at }: Place) => {
+    if (at !== undefined) {
+      const anchor = Math.min(at, view.state.doc.length);
+      view.dispatch({
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: "center" }),
+      });
+      view.focus();
+      return;
+    }
     const target = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
     view.dispatch({
       selection: { anchor: target.from, head: target.to },
@@ -1055,14 +1075,50 @@ export default function Workspace() {
     view.focus();
   };
 
-  const jumpTo = (location: SourceLocation) => {
+  const jumpTo = (location: Place) => {
     if (files[location.file] === undefined || isImageFile(location.file)) return;
     if (active === location.file && editorVisible && editor.current)
-      reveal(editor.current, location.line);
+      reveal(editor.current, location);
     else {
       pendingJump.current = location;
       onFile(location.file);
     }
+  };
+
+  const onDefinition: Goto = (link, target) => {
+    if (!target) {
+      toast.info(
+        link.kind === "file"
+          ? t("Datei fehlt: {0}", link.path)
+          : link.kind === "cite"
+            ? t("Die Quelle „{0}“ steht in keiner .bib-Datei des Projekts.", link.name)
+            : t("Das Label „{0}“ gibt es im Projekt nicht.", link.kind === "label" ? link.name : ""),
+      );
+      return;
+    }
+    if (isImageFile(target.file)) {
+      setFigureShown(target.file);
+      return;
+    }
+    if ("defines" in link && link.defines) {
+      toast.info(t("„{0}“ wird hier festgelegt.", link.name));
+      return;
+    }
+    const view = editor.current;
+    if (view) {
+      const at = view.state.selection.main.head;
+      trail.current = [
+        ...trail.current.slice(-49),
+        { file: active, line: view.state.doc.lineAt(at).number, at },
+      ];
+    }
+    jumpTo(target);
+  };
+  const onBack = () => {
+    const place = trail.current.pop();
+    if (!place) toast.info(t("Du bist noch nirgendwohin gesprungen."));
+    else if (files[place.file] === undefined) onBack();
+    else jumpTo(place);
   };
 
   /** Shows a change that was just made, unless the visitor is writing in the editor right now. */
@@ -1111,7 +1167,7 @@ export default function Workspace() {
     if (pendingJump.current) {
       const location = pendingJump.current;
       pendingJump.current = null;
-      reveal(view, location.line);
+      reveal(view, location);
     }
   };
 
@@ -2098,6 +2154,8 @@ export default function Workspace() {
       onCite={citeSource}
       onPatch={patchFile}
       onFile={onFile}
+      onDefinition={onDefinition}
+      onBack={onBack}
       imageUrl={(name) =>
         isPrintOnlyFigure(name) ? figure(name, shown[name])?.url : imageUrl(name, shown[name])
       }
@@ -2596,6 +2654,27 @@ export default function Workspace() {
       run: () => tool("rename"),
     },
     { group: t("Bearbeiten"), label: t("Gehe zu Zeile"), keys: "⇧L", run: inEditor(gotoLine) },
+    {
+      group: t("Bearbeiten"),
+      label: t("Zur Definition springen"),
+      run: inEditor((view) => goToDefinition(view, () => ({ file: active, files: shown }), onDefinition)),
+    },
+    { group: t("Bearbeiten"), label: t("Zurück zur vorherigen Stelle"), run: onBack },
+    ...(isTexOpen
+      ? [
+          {
+            group: t("Bearbeiten"),
+            label: t("Zwischen \\begin und \\end springen"),
+            keys: "⇧E",
+            run: inEditor(jumpToOtherEnd),
+          },
+          {
+            group: t("Bearbeiten"),
+            label: t("Absatz auf {0} Zeichen umbrechen", editorSettings.lineWidth || 80),
+            run: inEditor((view) => reflow(view, editorSettings.lineWidth || 80)),
+          },
+        ]
+      : []),
     { group: t("Ansicht"), label: t("Editor und PDF"), run: () => chooseView("split") },
     { group: t("Ansicht"), label: t("Nur Editor"), run: () => chooseView("editor") },
     { group: t("Ansicht"), label: t("Nur PDF"), run: () => chooseView("pdf") },
@@ -2995,6 +3074,14 @@ export default function Workspace() {
               : t("„{0}“ heißt jetzt „{1}“, an {2} Stellen geändert", symbol.name, to, count),
           );
         }}
+      />
+      <ImageViewer
+        files={shown}
+        images={Object.keys(shown).filter(isImageFile).sort(byFileName)}
+        name={figureShown}
+        onName={setFigureShown}
+        onInsert={(name) => insertImage(name)}
+        onDownload={fileActions.download}
       />
       <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />
       <PdfConsentDialog

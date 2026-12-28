@@ -5,6 +5,8 @@ import {
   EDITOR_FONTS,
   EDITOR_THEMES,
   FONT_SIZES,
+  LINE_WIDTHS,
+  TAB_SIZES,
   changeSettings,
   useEditorSettings,
   type EditorSettings,
@@ -14,13 +16,15 @@ import {
 export function EditorSettingsMenu() {
   const settings = useEditorSettings();
   const toggle = (
-    name: "wrap" | "complete" | "brackets" | "check" | "mathPreview",
+    name: "wrap" | "complete" | "brackets" | "check" | "mathPreview" | "hardWrap",
     label: string,
+    disabled = false,
   ) => (
     <label className="setting-check">
       <input
         type="checkbox"
-        checked={settings[name]}
+        checked={settings[name] && !disabled}
+        disabled={disabled}
         onChange={(event) => changeSettings({ [name]: event.target.checked })}
       />
       {label}
@@ -107,6 +111,43 @@ export function EditorSettingsMenu() {
             <option value="emacs">Emacs</option>
           </select>
         </label>
+        <label className="setting-row">
+          {t("Einrücken mit")}
+          <select
+            value={settings.tabs ? "tabs" : "blanks"}
+            onChange={(event) => changeSettings({ tabs: event.target.value === "tabs" })}
+          >
+            <option value="blanks">{t("Leerzeichen")}</option>
+            <option value="tabs">{t("Tabs")}</option>
+          </select>
+        </label>
+        <label className="setting-row">
+          {t("Tab-Breite")}
+          <select
+            value={settings.tabSize}
+            onChange={(event) => changeSettings({ tabSize: Number(event.target.value) })}
+          >
+            {TAB_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {t("{0} Zeichen", size)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="setting-row">
+          {t("Zeilenbreite")}
+          <select
+            value={settings.lineWidth}
+            onChange={(event) => changeSettings({ lineWidth: Number(event.target.value) })}
+          >
+            {LINE_WIDTHS.map((width) => (
+              <option key={width} value={width}>
+                {width ? t("{0} Zeichen", width) : t("Ganze Breite")}
+              </option>
+            ))}
+          </select>
+        </label>
+        {toggle("hardWrap", t("Beim Tippen feste Zeilenumbrüche setzen"), !settings.lineWidth)}
         {toggle("wrap", t("Lange Zeilen umbrechen"))}
         {toggle("complete", t("Vorschläge beim Tippen"))}
         {toggle("brackets", t("Klammern automatisch schließen"))}
@@ -122,6 +163,8 @@ export function EditorSettingsMenu() {
               [t("Zeile löschen"), "D"],
               [t("Groß, klein schreiben"), "U, ⇧U"],
               [t("Gehe zu Zeile"), "⇧L"],
+              [t("Zwischen \\begin und \\end springen"), "⇧E"],
+              [t("Zur Definition springen"), t("Klick")],
               [t("Suchen und ersetzen"), "F"],
               [t("Befehlspalette"), "P"],
             ] as const
@@ -131,6 +174,14 @@ export function EditorSettingsMenu() {
               <dd>{t("Strg/⌘ + {0}", keys)}</dd>
             </div>
           ))}
+          <div>
+            <dt>{t("Zur Definition, zurück")}</dt>
+            <dd>F12, ⇧F12</dd>
+          </div>
+          <div>
+            <dt>{t("Nächste Lücke einer Vorlage")}</dt>
+            <dd>Tab</dd>
+          </div>
         </dl>
       </PopoverContent>
     </Popover>
