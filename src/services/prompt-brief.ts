@@ -63,6 +63,7 @@ export const KINDS: Kind[] = [
     sign: /^(?!.* (?:kürz|gekürzt|verkürz|shorten|übersetz|translat|kompilier|fehlermeldung|error|stil|style|verbesser|besser |überarbeit|umschreib|umformulier|formulier|schöner|akademischer|wissenschaftlicher|klarer|flüssiger|rewrite|rephrase|improve|polish|clearer))(?:.* (?:rechtschreib|orthogra|grammati|grammar|spelling|tippfehler|typos? |schreibfehler|zeichensetzung|interpunktion|punctuation|komma ?(?:fehler|setzung)|kommas )|(?!.* (?:quelle|beleg|zitat|zitier|literatur|tabelle|table |tikz|abbildung|figure |formel|gleichung|equation|code |citation|source)).* (?:korrigier|korrektur|proofread|correct (?:my|the|this) ))/,
     task: "Berichtige nur echte Fehler: Rechtschreibung, Grammatik, Zeichensetzung. Jedes richtige Wort bleibt stehen, auch wenn ein anderes schöner klänge; ein ungewöhnliches Wort lässt du stehen und nennst es nur; nichts umformulieren, nichts ergänzen, keine Aussage ändern. Lies jeden berichtigten Satz noch einmal ganz. Gibt es keinen Fehler, sage das. Fällt dir am Stil etwas auf, nenne es höchstens in einem Satz, ohne es zu ändern.",
     inline: true,
+    keeps: true,
   },
   {
     id: "fix",
