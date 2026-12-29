@@ -40,6 +40,7 @@ import {
   List,
   Quote,
   Percent,
+  Radical,
   LocateFixed,
   Maximize2,
   Minimize2,
@@ -91,6 +92,7 @@ import { imageSignature, isImageFile } from "@/services/assets";
 import { rulesOff, setRulesOff } from "@/services/check-rules";
 import { findMainFile } from "@/services/migrate";
 import { mathPreview } from "./math-preview";
+import { formulaHelper, helperOpen, toggleHelper } from "./formula-helper";
 import { colorSample, completionSource, type CiteOption } from "./latex-complete";
 import {
   changeCase,
@@ -283,6 +285,7 @@ export function EditorPane(p: EditorProps) {
   const settings = useEditorSettings();
   const [heading, setHeadingKind] = useState("");
   const [symbols, setSymbols] = useState(false);
+  const [helping, setHelping] = useState(false);
   const theme = useTheme();
   const language = useLanguage();
   const [created, setCreated] = useState<View | null>(null);
@@ -324,6 +327,11 @@ export function EditorPane(p: EditorProps) {
       const { file, files, onPatch } = latest.current;
       return { file, files, onPatch };
     };
+    const preamble = () =>
+      Object.entries(latest.current.files)
+        .filter(([name]) => /\.(tex|sty|cls)$/i.test(name))
+        .map(([, text]) => text)
+        .join("\n");
     const complete = completionSource(() => ({
       cites: latest.current.citeOptions,
       labels: latest.current.labels,
@@ -448,13 +456,17 @@ export function EditorPane(p: EditorProps) {
             },
           })
         : [],
-      settings.mathPreview
-        ? mathPreview(() =>
-            Object.entries(latest.current.files)
-              .filter(([name]) => /\.(tex|sty|cls)$/i.test(name))
-              .map(([, text]) => text)
-              .join("\n"),
-          )
+      settings.mathPreview ? mathPreview(preamble, helperOpen) : [],
+      isTex && !visual && settings.formulaHelp !== "off"
+        ? formulaHelper({
+            auto: settings.formulaHelp === "auto",
+            preamble,
+            sources: () =>
+              Object.entries(latest.current.files)
+                .filter(([name]) => /\.(tex|ltx)$/i.test(name) && name !== latest.current.file)
+                .map(([, text]) => text),
+            place,
+          })
         : [],
       live ? liveText(live.doc, p.file, live.original) : [],
       live
@@ -708,6 +720,7 @@ export function EditorPane(p: EditorProps) {
       </button>
     </span>
   );
+  const helpable = /\.(tex|ltx)$/i.test(p.file) && !visual && !p.readOnly && settings.formulaHelp !== "off";
   const isBook = useMemo(
     () =>
       Object.entries(p.files).some(
@@ -957,8 +970,25 @@ export function EditorPane(p: EditorProps) {
           label: t("Symbole"),
           icon: <Omega size={13} />,
           run: () => setSymbols(!symbols),
-          gap: true,
+          gap: !helpable,
         })}
+        {helpable && (
+          <span className="format-item gap">
+            <button
+              className="icon-button"
+              aria-label={t("Formelhilfe")}
+              aria-pressed={helping}
+              title={t("Formelhilfe")}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={run((v) => {
+                if (!toggleHelper(v))
+                  toast.info(t("Setz den Cursor in eine Formel, dann hilft dir die Formelhilfe beim Schreiben."));
+              })}
+            >
+              <Radical size={13} />
+            </button>
+          </span>
+        )}
         {button({
           label: t("Link"),
           icon: <Link size={13} />,
@@ -1059,6 +1089,7 @@ export function EditorPane(p: EditorProps) {
             p.onView(created);
           }}
           onUpdate={(update) => {
+            setHelping(helperOpen(update.state));
             if (update.selectionSet) {
               const range = update.state.selection.main;
               p.onSelection(update.state.sliceDoc(range.from, range.to));

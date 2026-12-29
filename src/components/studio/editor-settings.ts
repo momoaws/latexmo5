@@ -12,6 +12,8 @@ export type EditorSettings = {
   /** Grammar and style, in the source and in the visual editor. */
   grammar: boolean;
   mathPreview: boolean;
+  /** The equation helper in the source: by itself in every formula, only on its button, or never. */
+  formulaHelp: "auto" | "ask" | "off";
   /** Shows .tex files as a written page instead of their source. */
   visual: boolean;
   theme: EditorTheme;
@@ -63,6 +65,7 @@ const DEFAULTS: EditorSettings = {
   check: true,
   grammar: true,
   mathPreview: true,
+  formulaHelp: "auto",
   visual: false,
   theme: "studio",
   font: "standard",
@@ -95,6 +98,13 @@ export function readSettings(raw: string | null): EditorSettings {
     check: flag("check"),
     grammar: flag("grammar"),
     mathPreview: flag("mathPreview"),
+    // Who had switched the preview of formulas off does not get a larger one unasked.
+    formulaHelp:
+      saved.formulaHelp === "auto" || saved.formulaHelp === "ask" || saved.formulaHelp === "off"
+        ? saved.formulaHelp
+        : saved.mathPreview === false
+          ? "ask"
+          : DEFAULTS.formulaHelp,
     visual: flag("visual"),
     theme: Object.hasOwn(EDITOR_THEMES, String(saved.theme)) ? (saved.theme as EditorTheme) : "studio",
     font: Object.hasOwn(EDITOR_FONTS, String(saved.font)) ? (saved.font as EditorFont) : "standard",
