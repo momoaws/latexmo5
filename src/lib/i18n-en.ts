@@ -1162,8 +1162,9 @@ export const en: Record<string, string> = {
   "Live-Dokument anlegen": "Create live document",
   "Live-Änderung senden": "Send live change",
   "Zugriff prüfen": "Check access",
-  "Das entpackte Projekt ist zu groß (max. 10 MB).":
-    "The unpacked project is too large (max. 10 MB).",
+  "Das Projekt ist zu groß (max. 40 MB).": "The project is too large (max. 40 MB).",
+  "Die Textdateien des Projekts sind zusammen zu groß (max. 10 MB).":
+    "The project's text files are too large together (max. 10 MB).",
   "Im Export wurden keine LaTeX-Dateien (.tex) gefunden.":
     "No LaTeX files (.tex) were found in the export.",
   "„{0}“ konnte nicht gelesen werden.": "“{0}” couldn't be read.",
@@ -1185,7 +1186,7 @@ export const en: Record<string, string> = {
     "The LaTeX service {0} can't be reached right now. Please try again later.",
   "LaTeX hat Fehler gemeldet, deshalb wurde kein PDF erstellt.":
     "LaTeX reported errors, so no PDF was created.",
-  "ZIP-Dateien sind auf 25 MB begrenzt.": "ZIP files are limited to 25 MB.",
+  "ZIP-Dateien sind auf 50 MB begrenzt.": "ZIP files are limited to 50 MB.",
   "Im ZIP wurden keine LaTeX-Dateien gefunden.": "No LaTeX files were found in the ZIP.",
   "# Scriptandria\n\nPortables LaTeX-Projekt. Mit einer vollständigen TeX-Distribution kompilieren. Die Browser-Vorschau ist eine vereinfachte Darstellung.\n":
     "# Scriptandria\n\nPortable LaTeX project. Compile it with a full TeX distribution. The browser preview is a simplified rendering.\n",
@@ -1796,8 +1797,6 @@ export const en: Record<string, string> = {
   "{0} hat die Anfrage abgelehnt ({1}).": "{0} rejected the request ({1}).",
   "Dieses Repository hat zu viele Dateien.": "This repository has too many files.",
   "Es gibt nichts zu übertragen.": "There is nothing to push.",
-  "Das Projekt im Repository ist zu groß (max. 10 MB).":
-    "The project in the repository is too large (max. 10 MB).",
   "Es sind noch nicht alle Stellen entschieden.": "Not all passages have been decided yet.",
   "Er hätte eine neue Datei angelegt.": "It would have created a new file.",
   "Er hätte einen Beleg entfernt.": "It would have removed a citation.",

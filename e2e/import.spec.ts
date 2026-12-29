@@ -139,6 +139,30 @@ test("dieselbe Dissertation kommt über die Cloud beim anderen Konto vollständi
   await sameFiles(ben.page, files);
 });
 
+test("39 MB Bilder kommen an, überstehen das Neuladen und erreichen das andere Konto", async ({
+  person,
+}) => {
+  // Each picture is small enough for the project's row; together they are far too much for it.
+  const files: Record<string, string | Buffer> = {
+    "main.tex":
+      "\\documentclass{article}\n\\title{Viele Bilder}\n\\begin{document}\nHallo\n\\end{document}\n",
+  };
+  for (let n = 1; n <= 100; n++) files[`bilder/${n}.png`] = png(400, 325);
+  const [anna, ben] = await Promise.all([person("Anna"), person("Ben")]);
+  await importZip(anna.page, await zip(files));
+  await expect(anna.page.getByLabel("Projektname", { exact: true })).toHaveValue("Viele Bilder");
+  const start = Date.now();
+  await toCloud(anna.page);
+  console.log(`39 MB in die Cloud: ${((Date.now() - start) / 1000).toFixed(1)} s`);
+  await anna.page.reload();
+  await expect(editor(anna.page)).toContainText("Hallo");
+  await sameFiles(anna.page, files);
+  await invite(anna.page, ben.email, "Darf bearbeiten");
+  await openShared(ben.page, "Viele Bilder");
+  await expect(editor(ben.page)).toContainText("Hallo");
+  await sameFiles(ben.page, files);
+});
+
 test("die Umzugsseite übergibt ein großes Projekt an das Studio", async ({ guest }) => {
   const files = thesis();
   const page = await guest();
@@ -166,7 +190,7 @@ test("ein zu großer Export wird erklärt und lässt das offene Projekt in Ruhe"
   await importZip(
     page,
     await zip({ ...files, "daten.csv": "1;2;3;4\n".repeat(1_400_000) }),
-    "Das entpackte Projekt ist zu groß (max. 10 MB).",
+    "Die Textdateien des Projekts sind zusammen zu groß (max. 10 MB).",
   );
   await importZip(page, Buffer.from("kein ZIP"), "Die ZIP-Datei konnte nicht gelesen werden.");
   await expect(page.getByLabel("Projektname", { exact: true })).toHaveValue("Bleibt hier");

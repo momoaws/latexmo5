@@ -82,6 +82,21 @@ const project = (files: Record<string, string>) => ({
   messages: [],
 });
 
+/** jsdom's Blob is unknown to Node's Response, which would read each one as "[object Blob]". */
+vi.stubGlobal(
+  "Response",
+  class {
+    constructor(private readonly blob: Blob) {}
+    arrayBuffer = () =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(this.blob);
+      });
+  },
+);
+
 let cloud: typeof import("../services/cloud");
 /** As after a reload: nothing is remembered. */
 async function reload() {
@@ -112,6 +127,22 @@ describe("large images in the cloud", () => {
     expect((await cloud.loadProject(id))?.files).toEqual({ ...files, "main.tex": "y" });
     await cloud.loadProject(id);
     expect(calls.download).toBe(1);
+  });
+
+  it("keeps the row small when many smaller images add up", async () => {
+    const picture = (n: number) =>
+      `data:image/png;base64,${String(n).padStart(4, "0").repeat(100_000)}`;
+    const files: Record<string, string> = { "main.tex": "x", "logo.png": small };
+    for (let n = 0; n < 60; n++) files[`${n}.png`] = picture(n);
+    const { id } = await cloud.createProject(project(files));
+    const row = rows.get(id)?.["files"] as Record<string, string>;
+    expect(JSON.stringify(row).length).toBeLessThan(8_100_000);
+    expect(row["logo.png"]).toBe(small);
+    expect(objects.size).toBe(41);
+    await cloud.saveProject(id, project({ ...files, "main.tex": "y" }));
+    expect(calls.upload).toBe(41);
+    await reload();
+    expect((await cloud.loadProject(id))?.files).toEqual({ ...files, "main.tex": "y" });
   });
 
   it("never takes an unreachable image for a deleted one", async () => {

@@ -2,6 +2,7 @@ import { chosenMain } from "./compile-settings";
 import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { imageMime, isImageFile } from "./assets";
+import { projectBudget } from "./project-limits";
 import { normalizePath, usedFiles, withoutComments } from "./tex-refs";
 
 /** A project read from an Overleaf or Prism export, ready to open in the workspace. */
@@ -21,7 +22,6 @@ export type ExportedProject = { title: string; folder: string; load: () => Promi
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 /** Prism packs every project into one ZIP; only the chosen one is unpacked. */
 const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
-export const MAX_PROJECT_CHARS = 10_000_000;
 export const TEXT_FILE =
   /\.(tex|ltx|bib|cls|sty|bst|bbx|cbx|lbx|dbx|def|cfg|clo|ldf|fd|ist|lco|tikz|pgf|txt|csv|tsv|dat)$/i;
 /** Build leftovers and system files: dropped without mentioning them. */
@@ -128,11 +128,9 @@ async function collect(entries: Entry[], fallbackTitle: string): Promise<Importe
   const rename = stripCommonRoot(entries.map((entry) => entry.name));
   const files: Record<string, string> = {};
   const others: Array<{ name: string; entry: Entry }> = [];
-  let total = 0;
+  const count = projectBudget();
   const keep = (name: string, content: string) => {
-    total += content.length;
-    if (total > MAX_PROJECT_CHARS)
-      throw new Error(t("Das entpackte Projekt ist zu groß (max. 10 MB)."));
+    count(name, content);
     files[name] = content;
   };
   for (const entry of entries) {
