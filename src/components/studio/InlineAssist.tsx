@@ -119,7 +119,7 @@ function WordDiff({ before, after }: { before: string; after: string }) {
 export function InlineAssist(p: {
   view: EditorView | null;
   selection: string;
-  /** Goes up each time the shortcut is pressed. */
+  /** Goes up each time the button or the shortcut is pressed: opens the menu, or closes what is open. */
   shortcut: number;
   files: Record<string, string>;
   ready: boolean;
@@ -156,6 +156,8 @@ export function InlineAssist(p: {
     setText("");
     if (refocus) p.view?.focus();
   };
+  const closeRef = useRef(close);
+  closeRef.current = close;
 
   // The bar follows the selection once the mouse is released, unless something is in progress.
   useEffect(() => {
@@ -174,14 +176,19 @@ export function InlineAssist(p: {
   useEffect(() => {
     if (p.shortcut === seen.current || !p.view) return;
     seen.current = p.shortcut;
-    abort.current?.abort();
+    if (workingRef.current) {
+      closeRef.current();
+      return;
+    }
     setRange(read(p.view));
     setStep({ name: "menu" });
     setFull(true);
   }, [p.shortcut, p.view]);
+  // A hidden field takes no focus, so this waits until the menu has its place.
+  const placed = place !== null;
   useEffect(() => {
-    if (full && step.name === "menu") input.current?.focus();
-  }, [full, step.name]);
+    if (placed && full && step.name === "menu") input.current?.focus();
+  }, [placed, full, step.name]);
 
   // Below the selection, above it when there is no room, always inside the editor.
   useLayoutEffect(() => {
@@ -409,7 +416,9 @@ export function InlineAssist(p: {
         ...(working ? { width: WIDTH } : {}),
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        const again = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
+        if (e.key === "Escape" || again) {
+          e.preventDefault();
           e.stopPropagation();
           close();
         }
@@ -445,8 +454,17 @@ export function InlineAssist(p: {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <button aria-label={t("Ausführen")} disabled={!text.trim()}>
+              <button aria-label={t("Ausführen")} title={t("Ausführen")} disabled={!text.trim()}>
                 <ArrowUp size={13} />
+              </button>
+              <button
+                type="button"
+                className="inline-close"
+                aria-label={t("Schließen")}
+                title={t("Schließen")}
+                onClick={() => close()}
+              >
+                <X size={13} />
               </button>
             </form>
           )}
