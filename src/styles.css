@@ -4982,6 +4982,14 @@ button.peer-dot[aria-pressed="true"] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
+.inline-ask .inline-close {
+  background: none;
+  color: var(--muted-foreground);
+}
+.inline-ask .inline-close:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
 .inline-result {
   max-height: 210px;
   overflow: auto;
