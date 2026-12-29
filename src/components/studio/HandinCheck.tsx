@@ -86,11 +86,11 @@ export function HandinCheck(p: {
   const { min, max } = settings;
   const judged = useMemo(() => {
     if (!read?.facts) return [];
-    const errors = parseLatexLog(read.of.log, read.of.files, findMainFile(read.of.files)).filter(
+    const errors = parseLatexLog(read.of.log, read.of.files, findMainFile(files)).filter(
       (problem) => problem.severity === "error",
     ).length;
     return judgePdf(read.facts, { min, max }, { errors, draft: read.of.draft });
-  }, [read, min, max]);
+  }, [read, files, min, max]);
 
   const items = [...sources, ...judged];
   const wrong = items.filter((item) => item.state === "fehlt").length;

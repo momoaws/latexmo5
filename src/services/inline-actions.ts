@@ -1,4 +1,4 @@
-import { findMainFile } from "./migrate";
+import { documentFor, otherDocuments } from "./migrate";
 import { plainCharacters } from "./plain-characters";
 import { passageLanguage } from "./spell-text";
 
@@ -177,12 +177,15 @@ export function preparePreamble(
   latex: string,
   /** Settings that belong after the packages, such as \definecolor. */
   settings: string[] = [],
+  /** Where it goes in: of several documents in a project, only that file's own counts. */
+  into = "",
 ): { snippet: string; file: string; at: number; insert: string } {
-  const file = findMainFile(files);
+  const file = documentFor(files, into);
+  const others = otherDocuments(files, file);
   const source = files[file] ?? "";
   const head = source.split("\\begin{document}")[0] ?? "";
   const everything = Object.entries(files)
-    .filter(([name]) => /\.(tex|sty|cls)$/i.test(name))
+    .filter(([name]) => /\.(tex|sty|cls)$/i.test(name) && !others.has(name))
     .map(([name, text]) => (name === file ? head : text))
     .join("\n")
     .replace(/(^|[^\\])%.*$/gm, "$1");

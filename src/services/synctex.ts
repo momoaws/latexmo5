@@ -1,4 +1,5 @@
 import { MAIN_JOB } from "./latex-log";
+import { recordedFile } from "./tex-refs";
 
 /** Where TeX put a piece of text: PDF points (1/72 inch), measured from the top left of the page. */
 export type SyncPoint = { page: number; x: number; y: number };
@@ -32,9 +33,7 @@ function projectFile(path: string, names: string[], main: string): string | unde
     .replace(/\/\.\//g, "/")
     .replace(/^\.\//, "");
   if (clean.split("/").pop() === `${MAIN_JOB}.tex`) return main;
-  return names
-    .filter((name) => clean === name || clean.endsWith(`/${name}`))
-    .sort((a, b) => b.length - a.length)[0];
+  return recordedFile(clean, names, main);
 }
 
 /** A vertical box while its page is read: `from` and `to` are the boxes inside it. */

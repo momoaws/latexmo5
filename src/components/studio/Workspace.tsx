@@ -229,7 +229,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  asMain,
   clearPendingImport,
+  documentFor,
   findMainFile,
   peekPendingImport,
   findProjects,
@@ -374,11 +376,15 @@ export default function Workspace() {
     }
   }, []);
   const { figure, version: figures } = useFigures();
+  /** The main file of the document on show; a project may hold several. */
+  const [firstDocument] = useState(() => documentFor(files, active));
+  const documentRef = useRef(firstDocument);
   const build = useCallback(
     (source: Record<string, string>) =>
       compileProject(source, {
         assetUrl: (name) => imageUrl(name, source[name]),
         figure: (name, page) => figure(name, source[name], page),
+        main: documentRef.current,
       }),
     [imageUrl, figure],
   );
@@ -798,7 +804,16 @@ export default function Workspace() {
   // Real PDF: typeset by an outside LaTeX service, after the visitor agreed once.
   const workingRef = useRef(working);
   workingRef.current = working;
-  const pdf = useRealPdf(workingRef, shown, compileOptions);
+  // Reads the whole project, so it waits for a pause in typing; another file open counts at once.
+  const calm = useSettled(shown, 600, String(opened.current));
+  const documentMain = useMemo(() => {
+    const found = documentFor(calm, active, documentRef.current);
+    return shown[found] === undefined ? findMainFile(shown) : found;
+    // Only whether the file is still there matters of `shown`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calm, active, Object.keys(shown).length]);
+  documentRef.current = documentMain;
+  const pdf = useRealPdf(workingRef, shown, compileOptions, documentMain);
   const { compile: compilePdf } = pdf;
   resetPdf.current = pdf.reset;
 
@@ -986,7 +1001,7 @@ export default function Workspace() {
     }, 400);
     return () => window.clearTimeout(timer);
     // `figures`: a PDF figure the draft asked for has been drawn.
-  }, [shown, build, figures]);
+  }, [shown, build, figures, documentMain]);
 
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -1050,7 +1065,12 @@ export default function Workspace() {
 
   const savePdf = async (data: Uint8Array<ArrayBuffer>, kind = "") => {
     const name = title.trim().replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80) || "dokument";
-    const file = kind ? `${name} ${kind}.pdf` : `${name}.pdf`;
+    // The other documents of a project carry their file's name, so no PDF looks like another.
+    const own =
+      documentMain === findMainFile(shown)
+        ? ""
+        : ` ${documentMain.replace(/\.tex$/i, "").replace(/\//g, "-")}`;
+    const file = kind ? `${name}${own} ${kind}.pdf` : `${name}${own}.pdf`;
     await deliverFile(new Blob([data], { type: "application/pdf" }), file);
   };
 
@@ -1058,7 +1078,7 @@ export default function Workspace() {
   const saveDifferences = (before: Record<string, string>, after: Record<string, string>) =>
     new Promise<void>((resolve, reject) => {
       pdf.withConsent(() => {
-        typesetPdf(after, undefined, { ...NORMAL_RUN, before })
+        typesetPdf(after, undefined, { ...NORMAL_RUN, before, main: documentMain })
           .then((built) => savePdf(built.data, t("Vergleich")))
           .then(resolve, reject);
       }, resolve);
@@ -1075,7 +1095,7 @@ export default function Workspace() {
   const example = exampleDiff(files["main.tex"] ?? "");
   // Read from the whole project, so they follow a moment after the last key instead of with each.
   const paused = useSettled(files, 250, String(opened.current));
-  const outline = useMemo(() => parseOutline(paused), [paused]);
+  const outline = useMemo(() => parseOutline(paused, documentMain), [paused, documentMain]);
   const labels = useMemo(() => collectLabels(paused), [paused]);
   const bibText = Object.entries(files)
     .filter(([name]) => name.endsWith(".bib"))
@@ -1727,7 +1747,7 @@ export default function Workspace() {
     if (active.endsWith(".tex") && editorVisible && view && at >= textStart(working()[active] ?? "")) {
       acceptLatex(view, active, working(), { from: at, to: at }, latex, patchFile);
     } else {
-      const pre = preparePreamble(working(), latex);
+      const pre = preparePreamble(working(), latex, [], active);
       if (pre.insert) patchFile(pre.file, pre.at, pre.insert);
       const target = active.endsWith(".tex") ? active : pre.file;
       const source = working()[target] ?? "";
@@ -1969,6 +1989,7 @@ export default function Workspace() {
     }
     const start = proposal?.files ?? working();
     const project = opened.current;
+    const main = documentMain;
     const controller = new AbortController();
     abort.current = controller;
     setPdfCheck({ phase: "latex", request: 0, steps: [] });
@@ -1977,7 +1998,7 @@ export default function Workspace() {
       const result = await checkPdf({
         files: start,
         signal: controller.signal,
-        typeset,
+        typeset: (current, signal) => typeset(current, signal, { ...NORMAL_RUN, main }),
         onProgress: setPdfCheck,
         ask: async (prompt, current, about, signal) => {
           let answer = "";
@@ -2103,16 +2124,16 @@ export default function Workspace() {
       if (format === "projekt") await deliverFile(await exportProject(files, messages), `${name}.zip`);
       else if (format === "word") {
         const { exportDocx } = await import("@/services/docx");
-        const result = await exportDocx(files);
+        const result = await exportDocx(asMain(files, documentMain));
         notes = result.notes;
         await deliverFile(result.blob, `${name}.docx`);
       } else if (format === "markdown") {
         const { exportMarkdown } = await import("@/services/markdown");
-        const result = await exportMarkdown(files);
+        const result = await exportMarkdown(asMain(files, documentMain));
         notes = result.notes;
         await deliverFile(result.blob, result.extension === "md" ? `${name}.md` : `${name}-markdown.zip`);
       } else {
-        const blob = await zipSubmission(buildSubmission(files, format).files);
+        const blob = await zipSubmission(buildSubmission(asMain(files, documentMain), format).files);
         await deliverFile(blob, `${name}-${format}.zip`);
       }
       if (notes.length) toast.warning(notes.slice(0, 3).join(" "), { duration: 12_000 });
@@ -2424,6 +2445,17 @@ export default function Workspace() {
 
   /** For everything that reads the whole project: the files after a pause in typing. */
   const settledFiles = useSettled(shown, 600, String(opened.current));
+  /** For tools that look for the main file themselves: the document on show is the main one here. */
+  const reading = handin || checks || dialog === "words";
+  const ownFiles = useMemo(
+    () => (reading ? asMain(shown, documentMain) : shown),
+    [reading, shown, documentMain],
+  );
+  /** Noting the main file may add a line at the top, which the text itself does not have. */
+  const ownLine = (file: string, line: number) => {
+    const lines = (text = "") => text.split("\n").length;
+    return Math.max(1, line - lines(ownFiles[file]) + lines(shown[file]));
+  };
   const tourItems = useMemo(
     () =>
       tour
@@ -2765,6 +2797,7 @@ export default function Workspace() {
     <PreviewPane
       settings={{
         files: shown,
+        main: documentMain,
         readOnly: locked,
         options: compileOptions,
         onOptions: setCompileOptions,
@@ -3516,6 +3549,7 @@ export default function Workspace() {
         dialog={dialog === "sketch" || dialog === "git" || dialog === "words" || dialog === "rename" || dialog === "rules" ? null : dialog}
         onClose={() => setDialog(null)}
         files={shown}
+        main={documentMain}
         document={compiled}
         ai={ai}
         free={free}
@@ -3638,7 +3672,7 @@ export default function Workspace() {
         onInsert={(name) => insertImage(name)}
         onDownload={fileActions.download}
       />
-      <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={shown} />
+      <WordCountDialog open={dialog === "words"} onClose={() => setDialog(null)} files={ownFiles} />
       <CheckRulesDialog
         open={dialog === "rules"}
         onClose={() => setDialog(null)}
@@ -3791,7 +3825,7 @@ export default function Workspace() {
         key={`check-${opened.current}`}
         open={checks && !home}
         onOpen={setChecks}
-        files={shown}
+        files={ownFiles}
         company={ownAi ? companyOf(provider) : null}
         budget={contextBudget(provider)}
         readOnly={locked}
@@ -3800,7 +3834,7 @@ export default function Workspace() {
           setChecks(false);
           setDialog("settings");
         }}
-        onJump={(file, line) => jumpTo({ file, line })}
+        onJump={(file, line) => jumpTo({ file, line: ownLine(file, line) })}
         onApply={apply}
       />
       <HandinCheck
@@ -3808,12 +3842,12 @@ export default function Workspace() {
         project={openId ?? "open"}
         open={handin && !home}
         onOpen={setHandin}
-        files={shown}
+        files={ownFiles}
         readOnly={locked}
         pdf={pdf.current ? pdf.built : null}
         setting={pdf.busy}
         onTypeset={() => pdf.compile(undefined, true)}
-        onJump={(file, line) => jumpTo({ file, line })}
+        onJump={(file, line) => jumpTo({ file, line: ownLine(file, line) })}
         onApply={apply}
         onPackage={() => {
           setHandin(false);

@@ -8,11 +8,12 @@ import {
   type CompileOptions,
   type PdfCompiler,
 } from "./compile-settings";
-import { findMainFile } from "./migrate";
+import { mainOr } from "./migrate";
 import { readBundle, readKnitr, syncToSource, type Knitr } from "./own-pdf";
 import { WORDS_FILE } from "./project-words";
 import { sourcePdfs } from "./source-pdfs";
 import { parseSyncTex, type SyncMap } from "./synctex";
+import { folderOf, normalizePath } from "./tex-refs";
 
 /**
  * The outside service that turns the project into a real PDF. Visitors agree before first use.
@@ -111,13 +112,49 @@ export type PdfRun = CompileOptions & {
   cache?: string;
   /** An older state of the project: the PDF then shows what has changed since. */
   before?: Record<string, string>;
+  /** The document to typeset, where the project holds several. */
+  main?: string;
 };
 
+const TEX_SOURCE = /\.(tex|ltx|cls|sty|tikz|pgf)$/i;
+
+/**
+ * The files as the service needs them. It always puts the main file at the top, but LaTeX looks for
+ * files from the main file's own folder. So a main file in a folder moves up together with that
+ * folder, and paths that lead out of it ("../bilder/a.png") start at the top instead.
+ */
+function fromMainFolder(files: Record<string, string>, main: string): Record<string, string> {
+  const folder = folderOf(main);
+  if (!folder) return files;
+  const names = Object.keys(files);
+  const lift = (source: string) =>
+    source.replace(/([{,[]\s*)((?:\.\.\/)+[^{}[\],]*)/g, (whole, before: string, path: string) => {
+      const target = normalizePath(folder + path);
+      if (target.startsWith("..") || !names.some((name) => name.startsWith(target))) return whole;
+      return `${before}${target || "."}${/\/\s*$/.test(path) ? "/" : ""}`;
+    });
+  const texts = names.filter((name) => TEX_SOURCE.test(name));
+  // Paths written from the top of the project go on working; pictures only go out twice if needed.
+  const fromTop = texts.some((name) => files[name]?.includes(folder));
+  const placed: Record<string, string> = {};
+  const inside: Record<string, string> = {};
+  for (const name of names) {
+    const content = TEX_SOURCE.test(name) ? lift(files[name] ?? "") : (files[name] ?? "");
+    if (!name.startsWith(folder)) placed[name] = content;
+    else {
+      inside[name.slice(folder.length)] = content;
+      if (fromTop && name !== main) placed[name] = content;
+    }
+  }
+  return { ...placed, ...inside };
+}
+
 /** An older state for a comparison: its pictures are not needed. */
-function textOf(files: Record<string, string>): Resource[] {
-  const main = findMainFile(files);
-  if (!files[main]?.trim()) throw new PdfError(t("Der frühere Stand hat keine LaTeX-Hauptdatei."));
-  return Object.entries(files)
+function textOf(files: Record<string, string>, document?: string): Resource[] {
+  const root = mainOr(files, document);
+  if (!files[root]?.trim()) throw new PdfError(t("Der frühere Stand hat keine LaTeX-Hauptdatei."));
+  const main = root.slice(folderOf(root).length);
+  return Object.entries(fromMainFolder(files, root))
     .filter(([path]) => !isImageFile(path) && path !== WORDS_FILE)
     .map(([path, content]) => (path === main ? { main: true, content } : { path, content }));
 }
@@ -128,10 +165,16 @@ export function buildPdfRequest(
   sync = false,
   run: PdfRun = NORMAL_RUN,
 ): PdfRequest {
-  const main = findMainFile(files);
-  const source = files[main];
-  if (source === undefined || !source.trim())
-    throw new PdfError(t("Das Projekt hat keine LaTeX-Hauptdatei."));
+  const root = mainOr(files, run.main);
+  if (!files[root]?.trim()) throw new PdfError(t("Das Projekt hat keine LaTeX-Hauptdatei."));
+  // Papers somebody reads for the work are not part of it.
+  const papers = new Set([...sourcePdfs(files), WORDS_FILE]);
+  const sent = fromMainFolder(
+    Object.fromEntries(Object.entries(files).filter(([path]) => path === root || !papers.has(path))),
+    root,
+  );
+  const main = root.slice(folderOf(root).length);
+  const source = sent[main] ?? "";
   const compiler = pickCompiler(source);
   // Stands on the first line as well, so line numbers stay as they are.
   const draft = run.draft ? "\\PassOptionsToPackage{draft}{graphicx}" : "";
@@ -140,10 +183,8 @@ export function buildPdfRequest(
   const resources: Resource[] = [
     { main: true, content: before ? before + source.replace(/^\uFEFF/, "") : source },
   ];
-  // Papers somebody reads for the work are not part of it.
-  const papers = new Set(sourcePdfs(files));
-  for (const [path, value] of Object.entries(files)) {
-    if (path === main || papers.has(path) || path === WORDS_FILE) continue;
+  for (const [path, value] of Object.entries(sent)) {
+    if (path === main) continue;
     if (isImageFile(path)) {
       if (isImageDataUrl(value)) resources.push({ path, file: dataUrlBase64(value) });
     } else resources.push({ path, content: value });
@@ -156,7 +197,7 @@ export function buildPdfRequest(
           result: "bundle" as const,
           ...(year ? { texlive: year } : {}),
           ...(run.cache ? { cache: run.cache } : {}),
-          ...(run.before ? { before: textOf(run.before) } : {}),
+          ...(run.before ? { before: textOf(run.before, run.main) } : {}),
         }
       : {}),
   };
@@ -294,6 +335,7 @@ export async function compilePdf(
   signal?: AbortSignal,
   run?: PdfRun,
 ): Promise<RealPdf> {
+  const main = mainOr(files, run?.main);
   const request = buildPdfRequest(files, true, run);
   const shrunk = await fitPictures(request.resources);
   if (!shrunk) throw new PdfError(refusalText(413) ?? "");
@@ -321,7 +363,7 @@ export async function compilePdf(
       data: pdf,
       log,
       ...(shrunk.length ? { shrunk } : {}),
-      sync: sync ? parseSyncTex(sync, Object.keys(files), findMainFile(files)) : null,
+      sync: sync ? parseSyncTex(sync, Object.keys(files), main) : null,
     };
   }
   const refusal = refusalText(response.status);
@@ -333,7 +375,6 @@ export async function compilePdf(
       const record = answer as Record<string, unknown>;
       const bundle = response.ok ? readBundle(answer) : null;
       if (bundle) {
-        const main = findMainFile(files);
         const trace = bundle.synctex && (await inflate(bundle.synctex, "gzip").catch(() => null));
         const map =
           trace && parseSyncTex(new TextDecoder().decode(trace), Object.keys(files), main);

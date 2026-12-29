@@ -5,7 +5,7 @@ import { locateComment } from "@/services/comments";
 import { parseLatexLog, type LatexProblem } from "@/services/latex-log";
 import { NORMAL_RUN, type CompileOptions } from "@/services/compile-settings";
 import { newCacheSecret, problemsToSource, type Knitr } from "@/services/own-pdf";
-import { findMainFile } from "@/services/migrate";
+import { mainOr } from "@/services/migrate";
 import {
   PdfError,
   compilePdf,
@@ -31,9 +31,13 @@ import type { SourceLocation } from "./PreviewPane";
 
 type Files = Record<string, string>;
 type Built = RealPdf & { files: Files; draft: boolean };
+/** The last PDF and the last report of one document. */
+type Shelf = { built: Built | null; report: PdfReport | null };
+const NOTHING: Shelf = { built: null, report: null };
 /** What the last run reported: `failed` when it brought no new PDF. */
 export type PdfReport = RunResult;
-export type PdfRun = PdfReport & { built: Built | null };
+/** `main` is the document that was typeset. */
+export type PdfRun = PdfReport & { built: Built | null; main: string };
 export type PreviewMode = "draft" | "pdf";
 export type PdfFocus = SyncArea & { nonce: number };
 
@@ -43,8 +47,7 @@ const sameFiles = (a: Files, b: Files) => {
 };
 
 /** The errors of a run at the lines people wrote. */
-function problemsIn(log: string, files: Files, knitr?: Knitr | null): LatexProblem[] {
-  const main = findMainFile(files);
+function problemsIn(log: string, files: Files, main: string, knitr?: Knitr | null): LatexProblem[] {
   if (!knitr) return parseLatexLog(log, files, main);
   const problems = parseLatexLog(log, { ...files, [main]: knitr.tex }, main);
   return problemsToSource(problems, main, files[main] ?? "", knitr);
@@ -56,11 +59,13 @@ export async function typeset(
   signal: AbortSignal,
   options: RunOptions = NORMAL_RUN,
 ): Promise<PdfRun> {
+  const main = mainOr(files, options.main);
   try {
-    const built = { ...(await compilePdf(files, signal, options)), files, draft: options.draft };
-    const problems = problemsIn(built.log, files, built.knitr);
+    const built = { ...(await compilePdf(files, signal, { ...options, main })), files, draft: options.draft };
+    const problems = problemsIn(built.log, files, main, built.knitr);
     return {
       built,
+      main,
       failed: false,
       message: problems.some((problem) => problem.severity === "error")
         ? t("LaTeX hat trotz Fehlern ein PDF erstellt. Es kann unvollständig sein.")
@@ -73,28 +78,39 @@ export async function typeset(
     const log = error instanceof PdfError ? error.log : "";
     return {
       built: null,
+      main,
       failed: true,
       message:
         error instanceof PdfError ? error.message : t("Das PDF konnte nicht erstellt werden."),
       log,
-      problems: problemsIn(log, files, error instanceof PdfError ? error.knitr : null),
+      problems: problemsIn(log, files, main, error instanceof PdfError ? error.knitr : null),
     };
   }
 }
 
 /**
  * The real, typeset PDF of the open project: compiling, its errors and the way back to the source.
- * `read` gives the files as they are right now, `files` those of this render.
+ * `read` gives the files as they are right now, `files` those of this render. `main` is the document
+ * on show; each document of a project keeps its own PDF.
  */
-export function useRealPdf(read: RefObject<() => Files>, files: Files, options: CompileOptions) {
+export function useRealPdf(
+  read: RefObject<() => Files>,
+  files: Files,
+  options: CompileOptions,
+  main?: string,
+) {
+  const document = useRef(main);
+  document.current = main;
   const chosen = useRef(options);
   chosen.current = options;
   const [mode, setMode] = useState<PreviewMode>("draft");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [built, setBuilt] = useState<Built | null>(null);
-  const [report, setReport] = useState<PdfReport | null>(null);
+  const [shelf, setShelf] = useState<Record<string, Shelf>>({});
+  const { built, report } = shelf[mainOr(files, main)] ?? NOTHING;
   const [focus, setFocus] = useState<PdfFocus | null>(null);
+  // A place marked in one document means nothing in another.
+  useEffect(() => setFocus(null), [main]);
   const running = useRef<AbortController | null>(null);
   const cache = useRef(newCacheSecret());
   const afterConsent = useRef<() => void>(() => undefined);
@@ -113,10 +129,9 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
   }, []);
 
   /** Puts a finished run on show. */
-  const accept = useCallback(({ built: next, ...result }: PdfRun) => {
-    if (next) setBuilt(next);
-    else setMode("pdf");
-    setReport(result);
+  const accept = useCallback(({ built: next, main: of, ...result }: PdfRun) => {
+    if (!next) setMode("pdf");
+    setShelf((all) => ({ ...all, [of]: { built: next ?? all[of]?.built ?? null, report: result } }));
   }, []);
 
   /**
@@ -136,6 +151,7 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
           draft: draft && !full,
           halt,
           cache: cache.current,
+          ...(document.current === undefined ? {} : { main: document.current }),
         })
           .then((result) => {
             if (run.signal.aborted) return;
@@ -226,8 +242,7 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
       running.current = null;
       setBusy(false);
       setAsking(false);
-      setBuilt(null);
-      setReport(null);
+      setShelf({});
       setFocus(null);
       setMode("draft");
     }, []),

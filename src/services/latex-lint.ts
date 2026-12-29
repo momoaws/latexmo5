@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { lineRules, rulesOff } from "./check-rules";
-import { findMainFile } from "./migrate";
+import { documentFor } from "./migrate";
 import { usesIn } from "./rename-symbol";
 import { documentLanguage } from "./spell-text";
 import { onlyCommands } from "./tex-refs";
@@ -119,7 +119,7 @@ export function lintLatex(file: string, files: Record<string, string>): LintIssu
   const code = onlyCommands(source);
   const text = prose(code);
   const issues: LintIssue[] = [];
-  const main = files[findMainFile(files)] ?? "";
+  const main = files[documentFor(files, file)] ?? "";
   const all = Object.entries(files)
     .filter(([name]) => /\.(tex|ltx|sty|cls)$/i.test(name))
     .map(([, content]) => content)

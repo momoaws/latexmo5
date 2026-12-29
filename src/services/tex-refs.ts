@@ -145,6 +145,31 @@ export function normalizePath(path: string): string {
 
 export const folderOf = (name: string): string => name.slice(0, name.lastIndexOf("/") + 1);
 
+/**
+ * The project file a path in LaTeX's own records means. The service runs in the folder of the main
+ * file, so files beside or below it are called without that folder there.
+ */
+export function recordedFile(
+  path: string,
+  names: readonly string[],
+  main: string,
+): string | undefined {
+  const folder = folderOf(main);
+  let best: { name: string; score: number } | undefined;
+  const consider = (name: string, called: string, score: number) => {
+    if ((path === called || path.endsWith(`/${called}`)) && score > (best?.score ?? -1))
+      best = { name, score };
+  };
+  for (const name of names) {
+    consider(name, name, 2 * name.length);
+    if (folder && name.startsWith(folder)) {
+      const called = name.slice(folder.length);
+      consider(name, called, 2 * called.length + 1);
+    }
+  }
+  return best?.name;
+}
+
 /** The project file a path means: as written, then with each extension, in each folder in turn. */
 export function resolveFile(
   files: Record<string, string>,

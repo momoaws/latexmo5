@@ -90,7 +90,7 @@ import { definitionsOf, parseVisual } from "@/services/visual-parse";
 import { FIGURE_EXTENSIONS, TEX_EXTENSIONS, folderOf, graphicsFolders, resolveFile } from "@/services/tex-refs";
 import { imageSignature, isImageFile } from "@/services/assets";
 import { rulesOff, setRulesOff } from "@/services/check-rules";
-import { findMainFile } from "@/services/migrate";
+import { documentFor, findMainFile } from "@/services/migrate";
 import { mathPreview } from "./math-preview";
 import { linkedLine } from "./linked-line";
 import { formulaHelper, helperOpen, toggleHelper } from "./formula-helper";
@@ -219,7 +219,7 @@ export function acceptLatex(
   around = { before: "", after: "" },
 ): void {
   if (view.state.readOnly) return;
-  const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex);
+  const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex, [], file);
   const line = view.state.doc.lineAt(range.from);
   const block = /^\s*(\\begin\{|\\\[|%)/.test(pre.snippet);
   // A block that comes in at the cursor gets lines of its own; a replaced passage keeps its place.
@@ -419,8 +419,8 @@ export function EditorPane(p: EditorProps) {
         ? visualEditor({
             preamble: () => definitionsRef.current,
             main: () => {
-              const { files } = latest.current;
-              return files[findMainFile(files)] ?? "";
+              const { file, files } = latest.current;
+              return files[documentFor(files, file)] ?? "";
             },
             image: (path) => {
               const { files, file, imageUrl } = latest.current;
@@ -439,7 +439,7 @@ export function EditorPane(p: EditorProps) {
             },
             packages: (view, latex) => {
               const { file, files, onPatch } = latest.current;
-              const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex);
+              const pre = preparePreamble({ ...files, [file]: view.state.doc.toString() }, latex, [], file);
               if (!pre.insert) return null;
               if (pre.file === file) return { from: pre.at, insert: pre.insert };
               onPatch(pre.file, pre.at, pre.insert);

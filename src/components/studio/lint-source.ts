@@ -12,7 +12,7 @@ import { latexLinter } from "codemirror-lang-latex";
 import { ignoreInLine, lineRules, packageRule, rulesOff } from "@/services/check-rules";
 import { findGrammar } from "@/services/grammar";
 import { lintLatex, packageMessage } from "@/services/latex-lint";
-import { findMainFile } from "@/services/migrate";
+import { documentFor, findMainFile } from "@/services/migrate";
 
 /** Typing pauses this long before the text is read again. */
 const PAUSE = 800;
@@ -90,7 +90,7 @@ export function lintSource(
         // The package only sees one file, so everything that needs the project is left to lintLatex.
         const general = latexLinter({
           fileName: file,
-          checkMissingDocumentEnv: main === file,
+          checkMissingDocumentEnv: documentFor(files, file) === file,
           checkMissingReferences: false,
           checkDuplicateLabels: false,
           checkCitesWithoutBibliography: false,
@@ -116,7 +116,7 @@ export function lintGrammar(
       if (view.state.readOnly) return [];
       const { file, files } = read();
       const source = view.state.doc.toString();
-      const main = findMainFile(files);
+      const main = documentFor(files, file);
       const found = await findGrammar(source, main === file ? source : (files[main] ?? ""));
       return found.map((item) => ({ ...shown(view, item, onOff), markClass: "cm-grammar" }));
     },

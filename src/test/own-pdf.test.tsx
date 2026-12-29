@@ -121,6 +121,7 @@ describe("Menü", () => {
     render(
       <CompileMenu
         files={files}
+        main="main.tex"
         readOnly={false}
         options={NORMAL_RUN}
         onOptions={() => undefined}

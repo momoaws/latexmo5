@@ -48,10 +48,13 @@ export const chosenTexLive = (source: string): string | null =>
 export const setTexLive = (source: string, year: string | null): string =>
   withComment(source, TEXLIVE, year && `% !TEX texlive = ${year}`);
 
-const namesItself = (name: string, text: string) => {
+const namesItself = (name: string, text: string) => rootOf(name, text) === name;
+
+/** The file another one names as its main file, by "% !TEX root"; undefined without that line. */
+export function rootOf(name: string, text: string): string | undefined {
   const root = ROOT.exec(headOf(text))?.[1];
-  return root !== undefined && normalizePath(folderOf(name) + root) === name;
-};
+  return root === undefined ? undefined : normalizePath(folderOf(name) + root);
+}
 
 /** The file that says of itself that it is the main one; undefined leaves the choice to the app. */
 export function chosenMain(files: Record<string, string>): string | undefined {

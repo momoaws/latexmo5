@@ -1,4 +1,4 @@
-import { chosenMain } from "./compile-settings";
+import { chosenMain, rootOf, setMain } from "./compile-settings";
 import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { imageMime, isImageFile } from "./assets";
@@ -92,6 +92,50 @@ export function findMainFile(files: Record<string, string>): string {
     );
   return roots[0] ?? tex.sort((a, b) => depth(a) - depth(b) || a.localeCompare(b))[0] ?? "main.tex";
 }
+
+/** Files that are a document of their own and not only a part of one. */
+const documentsIn = (files: Record<string, string>): string[] =>
+  Object.keys(files).filter(
+    (name) =>
+      /\.tex$/i.test(name) && hasDocumentClass(files[name] ?? "") && !isPartDocument(files[name] ?? ""),
+  );
+
+/** `main` while the project has that file, else the one the app finds. */
+export const mainOr = (files: Record<string, string>, main: string | undefined): string =>
+  main !== undefined && files[main] !== undefined ? main : findMainFile(files);
+
+/**
+ * The main file of the document a file belongs to. A project may hold several documents, such as a
+ * paper and its supplement: then the file being worked in decides which one is meant. A file that
+ * belongs to several or to none leaves it at `last`, the document shown before. A main file somebody
+ * chose for the project counts for all files that do not name another one.
+ */
+export function documentFor(files: Record<string, string>, file: string, last?: string): string {
+  const text = files[file] ?? "";
+  const named = /\.tex$/i.test(file) ? rootOf(file, text) : undefined;
+  if (named !== undefined && hasDocumentClass(files[named] ?? "")) return named;
+  const chosen = chosenMain(files);
+  if (chosen) return chosen;
+  const main = findMainFile(files);
+  const documents = documentsIn(files);
+  if (file === main || !documents.some((name) => name !== main)) return main;
+  const holds = (root: string) => usedFiles(files, root).used.has(file);
+  if (documents.includes(file) && !holds(main)) return file;
+  const before = last !== undefined && (last === main || documents.includes(last)) ? last : main;
+  return [...new Set([before, main, ...documents])].find(holds) ?? before;
+}
+
+/** The text of every other document in the project, which says nothing about this one. */
+export function otherDocuments(files: Record<string, string>, main: string): Set<string> {
+  const others = documentsIn(files).filter((name) => name !== main);
+  if (!others.length) return new Set();
+  const { used } = usedFiles(files, main);
+  return new Set(others.filter((name) => !used.has(name)));
+}
+
+/** The project with `main` noted as its main file, for exports that read only the files. */
+export const asMain = (files: Record<string, string>, main: string): Record<string, string> =>
+  files[main] === undefined || findMainFile(files) === main ? files : setMain(files, main);
 
 /** The document's own title (\title{...}) in plain words, or "" when it has none. */
 export function readTitle(source: string): string {

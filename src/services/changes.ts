@@ -140,7 +140,7 @@ export function planChanges(
       next = applyDiff(next, diff);
       // New tables and drawings bring the packages they need, unless the project loads them already.
       if (/\.tex$/i.test(diff.file) && !/\\documentclass\b/.test(diff.replacement)) {
-        const pre = preparePreamble(next, diff.replacement);
+        const pre = preparePreamble(next, diff.replacement, [], diff.file);
         const main = next[pre.file];
         if (pre.insert && main !== undefined)
           next = { ...next, [pre.file]: main.slice(0, pre.at) + pre.insert + main.slice(pre.at) };

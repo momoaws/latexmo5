@@ -29,6 +29,7 @@ export function put(
     { ...place.files, [place.file]: view.state.doc.toString() },
     change.insert,
     settings,
+    place.file,
   );
   const here =
     pre.insert !== "" && pre.file === place.file && (pre.at <= change.from || pre.at >= change.to);
@@ -84,6 +85,8 @@ export function putSnippet(
   const pre = preparePreamble(
     { ...place.files, [place.file]: state.doc.toString() },
     [...settings, newDoc.sliceString(range.from, end)].join("\n"),
+    [],
+    place.file,
   );
   const here =
     pre.insert !== "" && pre.file === place.file && (pre.at <= range.from || pre.at >= range.to);
