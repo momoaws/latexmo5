@@ -148,6 +148,19 @@ export function EditorSettingsMenu(p: { onRules: () => void }) {
             ))}
           </select>
         </label>
+        <label className="setting-row">
+          {t("Formelhilfe")}
+          <select
+            value={settings.formulaHelp}
+            onChange={(event) =>
+              changeSettings({ formulaHelp: event.target.value as EditorSettings["formulaHelp"] })
+            }
+          >
+            <option value="auto">{t("Automatisch")}</option>
+            <option value="ask">{t("Nur auf Knopfdruck")}</option>
+            <option value="off">{t("Aus")}</option>
+          </select>
+        </label>
         {toggle("hardWrap", t("Beim Tippen feste Zeilenumbrüche setzen"), !settings.lineWidth)}
         {toggle("wrap", t("Lange Zeilen umbrechen"))}
         {toggle("complete", t("Vorschläge beim Tippen"))}
