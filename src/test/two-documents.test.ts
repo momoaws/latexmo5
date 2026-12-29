@@ -61,8 +61,8 @@ describe("Projekt mit zwei Dokumenten", () => {
   it("sends, draws and exports the chosen document", () => {
     expect(sentMain(files, "supplement.tex")).toContain("Supplement");
     expect(sentMain(files, "paper.tex")).toContain("Paper");
-    expect(compileProject(files, { main: "supplement.tex" }).html).toContain("Extra");
-    expect(compileProject(files).html).toContain("Intro");
+    expect(compileProject(files, { main: "supplement.tex" }).body).toContain("Extra");
+    expect(compileProject(files).body).toContain("Intro");
     expect(findMainFile(asMain(files, "supplement.tex"))).toBe("supplement.tex");
     expect(asMain(files, "paper.tex")).toBe(files);
   });

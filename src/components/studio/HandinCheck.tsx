@@ -90,7 +90,7 @@ export function HandinCheck(p: {
       (problem) => problem.severity === "error",
     ).length;
     return judgePdf(read.facts, { min, max }, { errors, draft: read.of.draft });
-  }, [read, min, max]);
+  }, [read, files, min, max]);
 
   const items = [...sources, ...judged];
   const wrong = items.filter((item) => item.state === "fehlt").length;
