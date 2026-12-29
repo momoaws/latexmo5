@@ -158,8 +158,28 @@ describe("other ways to sign in", () => {
     expect(service.takeSignInError()).toBe("Die Anmeldung wurde abgebrochen.");
     expect(window.location.href).toMatch(/\/studio\?ansicht=editor$/);
     window.history.replaceState(null, "", "/studio#error=access_denied&error_code=otp_expired&error_description=x");
-    expect(service.takeSignInError()).toMatch(/Link ist ungültig/);
+    expect(service.takeSignInError()).toMatch(/schon benutzt/);
     expect(service.takeSignInError()).toBeNull();
+  });
+});
+
+describe("confirming the email address", () => {
+  it("recognises the link of a new account only", async () => {
+    const { service } = await load();
+    window.history.replaceState(null, "", "/studio#access_token=a&type=signup");
+    expect(service.cameFromConfirmation()).toBe(true);
+    for (const hash of ["#access_token=a&type=recovery", "#error_description=x&type=signup", ""]) {
+      window.history.replaceState(null, "", `/studio${hash}`);
+      expect(service.cameFromConfirmation()).toBe(false);
+    }
+  });
+
+  it("offers Google for new accounts too", async () => {
+    settings({ external: { google: true } });
+    const { dialogs } = await load();
+    render(<dialogs.AccountDialogs {...dialogProps({})} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Registrieren" }));
+    expect(await screen.findByRole("button", { name: "Weiter mit Google" })).toBeTruthy();
   });
 });
 

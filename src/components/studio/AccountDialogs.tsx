@@ -61,7 +61,7 @@ import { hasSecondFactor, markDeletion, onlyProvider, PROVIDER_NAMES, providerPr
 import type { LinkInfo } from "@/services/project-links";
 import { JoinForm, ShareLinks } from "./ShareLinks";
 
-export type AccountDialog = "auth" | "profile" | "security" | "share" | "delete" | "join" | null;
+export type AccountDialog = "auth" | "profile" | "security" | "share" | "delete" | "join" | "confirmed" | null;
 
 export function initials(profile: Profile, user: User): string {
   const source = profile.display_name.trim() || user.email || "?";
@@ -169,7 +169,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
         const result = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin, ...bot.proof },
+          options: { emailRedirectTo: `${window.location.origin}/studio`, ...bot.proof },
         });
         if (result.error) setError(authErrorMessage(result.error));
         else if (result.data.user?.identities?.length === 0)
@@ -820,6 +820,10 @@ export function AccountDialogs(p: {
       t("Wie du dich anmeldest und wie dein Konto zusätzlich geschützt ist."),
     ],
     code: [t("Zweiter Schritt"), t("Dein Konto ist mit einem zusätzlichen Code geschützt.")],
+    confirmed: [
+      t("E-Mail-Adresse bestätigt"),
+      t("Dein Konto ist fertig und du bist angemeldet."),
+    ],
     delete: [t("Konto löschen"), t("Das lässt sich nicht rückgängig machen.")],
     join: [t("Projekt beitreten?"), t("Du hast einen Link zu diesem Projekt geöffnet.")],
     share: [t("Projekt teilen"), t("Lade andere ein und arbeitet gemeinsam an diesem Projekt.")],
@@ -844,6 +848,8 @@ export function AccountDialogs(p: {
               <UserRound size={22} />
             ) : kind === "security" || kind === "code" ? (
               <ShieldCheck size={22} />
+            ) : kind === "confirmed" ? (
+              <MailCheck size={22} />
             ) : kind === "delete" ? (
               <Trash2 size={22} />
             ) : kind === "share" || kind === "join" ? (
@@ -858,6 +864,11 @@ export function AccountDialogs(p: {
           <DialogDescription>{kind ? titles[kind][1] : ""}</DialogDescription>
         </DialogHeader>
         {kind === "code" && <CodeForm />}
+        {kind === "confirmed" && (
+          <button className="primary-button full-width" onClick={p.onClose}>
+            {t("Los geht’s")}
+          </button>
+        )}
         {kind === "security" && p.security && <SecurityPanel options={p.security} />}
         {kind === "auth" && <AuthForm onDone={p.onClose} />}
         {kind === "offer" && (

@@ -130,7 +130,7 @@ import { reflow } from "./line-width";
 import { ImageViewer } from "./ImageViewer";
 import { canRepair, repairPrompt, type LatexProblem } from "@/services/latex-log";
 import { useAuth } from "@/hooks/use-auth";
-import { takeDeletion, takeSignInError } from "@/services/sign-in";
+import { cameFromConfirmation, takeDeletion, takeSignInError } from "@/services/sign-in";
 import { useSecurityOptions } from "./SecurityPanel";
 import { useFreeAi } from "@/services/free-ai";
 import { useOnline } from "@/hooks/use-online";
@@ -477,6 +477,7 @@ export default function Workspace() {
   }, []);
   // An invitation link opens the sign-in for guests; signed-in people see it in the project list.
   const invited = useRef(new URLSearchParams(window.location.search).has("einladung"));
+  const [confirmed] = useState(cameFromConfirmation);
 
   // Persist files, active file, title, mode & chat history on every change (not for every word
   // of a streaming answer: that would rewrite the whole project many times per second)
@@ -927,6 +928,12 @@ export default function Workspace() {
   useEffect(() => {
     if (user && takeDeletion(user.id)) setAccountDialog("delete");
   }, [user]);
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (!confirmed || !user || greeted.current) return;
+    greeted.current = true;
+    setAccountDialog("confirmed");
+  }, [confirmed, user]);
 
   const [joining, setJoining] = useState<{ token: string; info: LinkInfo } | null>(null);
   const joinRef = useRef<(token: string, info: LinkInfo) => void>(() => undefined);

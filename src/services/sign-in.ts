@@ -227,11 +227,21 @@ export function takeSignInError(): string | null {
   const rest = query.toString();
   window.history.replaceState(window.history.state, "", pathname + (rest ? `?${rest}` : ""));
   if (/otp_expired|link is invalid/i.test(code))
-    return t("Dieser Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.");
+    // Some mail programs open links before the person does, which uses up a confirmation.
+    return t("Dieser Link ist abgelaufen oder wurde schon benutzt. Hast du deine E-Mail-Adresse bereits bestätigt, melde dich einfach an.");
   if (/access_denied/i.test(code)) return t("Die Anmeldung wurde abgebrochen.");
   if (/email/i.test(code))
     return t("Der Anbieter hat keine bestätigte E-Mail-Adresse übermittelt. Bitte bestätige sie dort oder melde dich mit E-Mail und Passwort an.");
   return t("Anmeldung fehlgeschlagen. Bitte versuche es erneut.");
+}
+
+/**
+ * True when the page was opened by the link that confirms a new account. To be read before the
+ * session is, because Supabase then removes the sign-in from the address.
+ */
+export function cameFromConfirmation(): boolean {
+  const values = new URLSearchParams(window.location.hash.slice(1));
+  return values.has("access_token") && values.get("type") === "signup";
 }
 
 const DELETE_MARK = "latex-studio-delete-account";
