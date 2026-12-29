@@ -1,4 +1,5 @@
 import { t, useLanguage } from "@/lib/i18n";
+import "./editor.css";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { latex } from "codemirror-lang-latex";
@@ -6,6 +7,7 @@ import { useTheme } from "@/lib/theme";
 import { useSettled } from "@/hooks/use-settled";
 import { autocompletion, completionKeymap, startCompletion } from "@codemirror/autocomplete";
 import { deleteLine } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { EDITOR_PHRASES } from "./editor-phrases";
@@ -39,6 +41,10 @@ import {
   Quote,
   Percent,
   LocateFixed,
+  Maximize2,
+  Minimize2,
+  Columns2,
+  X,
   FileSearch,
   ListChecks,
   GitBranch,
@@ -56,6 +62,11 @@ import { toast } from "sonner";
 import { catchUp, liveText, remoteMarks, setRemoteMarks, type RemoteMarks } from "./collab-editor";
 import type { LiveDoc } from "@/services/live-doc";
 import { listTyping } from "./list-typing";
+import { environmentTyping, jumpToOtherEnd } from "./environment-typing";
+import { definitionLinks, goToDefinition, type Goto } from "./go-to-definition";
+import { hardWrap } from "./line-width";
+import { environmentTemplate } from "@/services/snippets";
+import { trackMarks, type TrackOptions } from "./track-marks";
 import { citeMarks, setKnownKeys } from "./cite-marks";
 import { InlineAssist, type Ask } from "./InlineAssist";
 import { preparePreamble } from "@/services/inline-actions";
@@ -71,8 +82,10 @@ import { EditorSettingsMenu } from "./EditorSettingsMenu";
 import { DRAGGED_FILE, EDITOR_FONTS, LINE_HEIGHTS, changeSettings, useEditorSettings } from "./editor-settings";
 import { STUDIO_THEME, loadFont, loadTheme } from "./editor-themes";
 import { FigureMenu } from "./FigureMenu";
+import { insertIntoFormula } from "./FormulaPanel";
+import { openFormula } from "./visual-panel";
 import { refreshVisual, startOfText, visualEditor } from "./visual-editor";
-import { definitionsOf } from "@/services/visual-parse";
+import { definitionsOf, parseVisual } from "@/services/visual-parse";
 import { FIGURE_EXTENSIONS, TEX_EXTENSIONS, folderOf, graphicsFolders, resolveFile } from "@/services/tex-refs";
 import { imageSignature, isImageFile } from "@/services/assets";
 import { rulesOff, setRulesOff } from "@/services/check-rules";
@@ -83,14 +96,15 @@ import {
   changeCase,
   headingAt,
   history,
-  insertBlock,
   insertLink,
   insertList,
   insertSymbol,
+  insertTemplate,
   put,
   toggleFormat,
   setHeading,
-  tableSnippet,
+  tableTemplate,
+  tabStops,
   wrap,
   type Place,
 } from "./editor-actions";
@@ -116,6 +130,17 @@ export type EditorProps = {
   dock: "bottom" | "right";
   onDock: () => void;
   onSwap: () => void;
+  /** Everything but the text away, and back; undefined where there is nothing to hide. */
+  onFocusMode?: (() => void) | undefined;
+  focusMode: boolean;
+  /** Two files stand side by side. */
+  split: boolean;
+  /** A second file beside this one; undefined where there is no room for two. */
+  onSplit?: (() => void) | undefined;
+  /** Closes this half; the file stays open as a tab. */
+  onCloseHalf: () => void;
+  /** Names the file here; tabs above the editor do so otherwise. */
+  titled: boolean;
   onTool: (tool: string) => void;
   onCompile: () => void;
   onSendSelection: () => void;
@@ -139,7 +164,15 @@ export type EditorProps = {
    * `original` the document is a private copy and the editor shows how it differs.
    */
   live?: { doc: LiveDoc; original?: LiveDoc } | undefined;
+  /** Names and decisions for the tracked changes shown in the text. */
+  track?: Omit<TrackOptions, "live" | "file"> | undefined;
+  /** The first and last line on the screen. */
+  onLines: (top: number, bottom: number) => void;
+  /** The person moves in the text themselves: a key, the wheel or the pointer. */
+  onOwnMove: () => void;
   readOnly: boolean;
+  /** Stands over the text. */
+  above?: React.ReactNode;
   /** Stands under the text, without covering it. */
   below?: React.ReactNode;
   /** Switch between editing and suggesting, or a note about what this person may do. */
@@ -158,6 +191,10 @@ export type EditorProps = {
   /** Changes the files of the project; false when that is not allowed. */
   onFiles: (change: (files: Record<string, string>) => Record<string, string>) => boolean;
   onFile: (name: string) => void;
+  /** Opens what a reference, citation, file name or own command leads to. */
+  onDefinition: Goto;
+  /** Returns to the place the last jump started from. */
+  onBack: () => void;
   /** Address of a picture of the project, for showing it in the visual editor. */
   imageUrl: (name: string) => string | undefined;
   /** Goes up when the picture of another PDF figure is ready. */
@@ -219,13 +256,6 @@ export function toggleComment(view: View): boolean {
   view.focus();
   return true;
 }
-
-const FIGURE_SNIPPET = `\\begin{figure}[htbp]
-  \\centering
-  \\includegraphics[width=0.8\\textwidth]{dateiname}
-  \\caption{Beschreibung der Abbildung}
-  \\label{fig:beispiel}
-\\end{figure}`;
 
 const HEADINGS = [
   ["", "Fließtext"],
@@ -316,9 +346,12 @@ export function EditorPane(p: EditorProps) {
       if (!view.state.readOnly) action(view);
       return true;
     };
+    const tex = /\.(tex|ltx)$/i.test(p.file);
     return [
       latex({
         enableAutocomplete: false,
+        // Our own knows the whole text and the chosen indentation (environment-typing.ts).
+        autoCloseTags: false,
         // The studio's own check below knows the whole project and speaks the visitor's language.
         enableLinting: false,
         autoCloseBrackets: settings.brackets,
@@ -328,6 +361,15 @@ export function EditorPane(p: EditorProps) {
       settings.grammar && isTex ? lintGrammar(() => latest.current, switchOff) : [],
       countRemarks(setRemarks),
       settings.wrap || visual ? EditorView.lineWrapping : [],
+      EditorState.tabSize.of(settings.tabSize),
+      indentUnit.of(settings.tabs ? "\t" : " ".repeat(settings.tabSize)),
+      tabStops,
+      tex ? environmentTyping : [],
+      tex && !visual && settings.hardWrap && settings.lineWidth ? hardWrap(settings.lineWidth) : [],
+      definitionLinks(
+        () => latest.current,
+        (link, target) => latest.current.onDefinition(link, target),
+      ),
       EditorView.domEventHandlers({
         paste(event, view) {
           const data = event.clipboardData;
@@ -415,6 +457,14 @@ export function EditorPane(p: EditorProps) {
           )
         : [],
       live ? liveText(live.doc, p.file, live.original) : [],
+      live
+        ? trackMarks({
+            live: live.doc,
+            file: p.file,
+            name: (id) => latest.current.track?.name(id) ?? "",
+            decide: () => latest.current.track?.decide() ?? null,
+          })
+        : [],
       remoteMarks,
       citeMarks,
       errorMarks,
@@ -436,6 +486,20 @@ export function EditorPane(p: EditorProps) {
             preventDefault: true,
             run: () => {
               latest.current.onTool("rename");
+              return true;
+            },
+          },
+          {
+            key: "F12",
+            preventDefault: true,
+            run: (view: View) => {
+              const { onDefinition } = latest.current;
+              if (!goToDefinition(view, () => latest.current, onDefinition))
+                toast.info(t("Hier steht nichts, wohin man springen könnte: Setz den Cursor in einen Verweis, ein Zitat oder einen Dateinamen."));
+              return true;
+            },
+            shift: () => {
+              latest.current.onBack();
               return true;
             },
           },
@@ -469,6 +533,7 @@ export function EditorPane(p: EditorProps) {
                   run: edit((view) => toggleFormat(view, place(), "textit", t("Text"))),
                 },
                 { key: "Mod-d", preventDefault: true, run: deleteLine },
+                { key: "Mod-Shift-e", preventDefault: true, run: jumpToOtherEnd },
                 { key: "Mod-Shift-l", preventDefault: true, run: gotoLine },
                 { key: "Mod-u", preventDefault: true, run: (view: View) => changeCase(view, true) },
                 {
@@ -487,7 +552,11 @@ export function EditorPane(p: EditorProps) {
           ...(themed ? {} : { backgroundColor: "var(--background)" }),
         },
         ".cm-scroller": { fontFamily: EDITOR_FONTS[settings.font].family, overflow: "auto" },
-        ".cm-content": { padding: "22px 0" },
+        ".cm-content": {
+          padding: "22px 0",
+          // 30px is the padding of a line.
+          ...(settings.lineWidth && !visual ? { maxWidth: `calc(${settings.lineWidth}ch + 30px)` } : {}),
+        },
         ".cm-line": { padding: "0 18px 0 12px", lineHeight: String(LINE_HEIGHTS[settings.lineHeight]) },
         "&.cm-focused": { outline: "none" },
         ...(themed
@@ -544,6 +613,34 @@ export function EditorPane(p: EditorProps) {
     view.current?.dispatch({ effects: setErrorMarks.of(p.errors) });
   }, [p.errors]);
 
+  useEffect(() => {
+    if (!created) return;
+    const box = created.scrollDOM;
+    let frame = 0;
+    const tell = () => {
+      frame = 0;
+      const { top, bottom } = box.getBoundingClientRect();
+      // Hidden behind another view there are no lines on the screen.
+      if (bottom <= top) return;
+      const { doc } = created.state;
+      const line = (y: number) =>
+        doc.lineAt(created.lineBlockAtHeight(Math.max(0, y - created.documentTop)).from).number;
+      latest.current.onLines(line(top + 4), line(bottom - 4));
+    };
+    const scrolled = () => {
+      frame ||= requestAnimationFrame(tell);
+    };
+    const moved = () => latest.current.onOwnMove();
+    const own = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    scrolled();
+    box.addEventListener("scroll", scrolled, { passive: true });
+    for (const name of own) created.dom.addEventListener(name, moved, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      box.removeEventListener("scroll", scrolled);
+      for (const name of own) created.dom.removeEventListener(name, moved);
+    };
+  }, [created]);
   const quiet = [...rulesOff(p.files[findMainFile(p.files)] ?? "")].join();
   useEffect(() => {
     created?.dispatch({ effects: checkAgain.of(null) });
@@ -592,6 +689,10 @@ export function EditorPane(p: EditorProps) {
       wrap(v, place, `\\${command}{`, "}");
       startCompletion(v);
     });
+  /** On the written page a new formula is filled in drawn, not in its source. */
+  const showFormula = (v: View) => {
+    if (visual) openFormula(v, parseVisual(v.state.doc.toString()));
+  };
   type Button = { label: string; hint?: string; icon: React.ReactNode; run: () => void; gap?: boolean };
   const button = (item: Button) => (
     <span key={item.label} className={item.gap ? "format-item gap" : "format-item"}>
@@ -636,7 +737,7 @@ export function EditorPane(p: EditorProps) {
             <LayoutPanelLeft size={15} />
           </button>
         )}
-        <div className="file-tab">
+        {p.titled && <div className="file-tab">
           <FileCode2 size={13} />
           <span title={p.file}>
             {/* Two files of the same name can only be told apart by their folder. */}
@@ -649,7 +750,7 @@ export function EditorPane(p: EditorProps) {
           ) : (
             <Check size={11} className="subtle" />
           )}
-        </div>
+        </div>}
         {/\.(tex|ltx)$/i.test(p.file) && (
           <div className="mode-switch editor-mode" role="group" aria-label={t("Ansicht des Editors")}>
             <button
@@ -686,13 +787,15 @@ export function EditorPane(p: EditorProps) {
               <Sparkles size={12} />{t("Auswahl an KI")}</button>
           )}
           <button
-            className="selection-button"
+            className="selection-button roomy-only"
             title={t("KI-Aktionen am Text (⌘K · Strg+K)")}
             disabled={p.readOnly}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShortcut((n) => n + 1)}
           >
             <Sparkles size={12} />{t("KI-Aktion")}</button>
+          {!p.split && (
+            <>
           <button
             className="icon-button"
             aria-label={p.dock === "bottom" ? t("KI rechts andocken") : t("KI unten andocken")}
@@ -708,6 +811,30 @@ export function EditorPane(p: EditorProps) {
           >
             <ArrowLeftRight size={14} />
           </button>
+            </>
+          )}
+          {p.onSplit && (
+            <button
+              className="icon-button"
+              aria-label={p.split ? t("Diese Hälfte schließen") : t("Zwei Dateien nebeneinander")}
+              title={p.split ? t("Diese Hälfte schließen") : t("Zwei Dateien nebeneinander")}
+              onClick={p.split ? p.onCloseHalf : p.onSplit}
+            >
+              {p.split ? <X size={14} /> : <Columns2 size={14} />}
+            </button>
+          )}
+          {p.onFocusMode && (
+            <button
+              className="icon-button roomy-only"
+              aria-pressed={p.focusMode}
+              aria-label={p.focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text")}
+              title={`${p.focusMode ? t("Fokusmodus beenden") : t("Fokusmodus: nur der Text")} (${t("Strg/⌘ + {0}", "⇧Enter")})`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onFocusMode}
+            >
+              {p.focusMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+          )}
           <span className="toolbar-divider" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -813,14 +940,18 @@ export function EditorPane(p: EditorProps) {
         {button({
           label: t("Mathe"),
           icon: <Sigma size={13} />,
-          run: edit((v) => wrap(v, place, "$", "$", "x")),
+          run: edit((v) => {
+            wrap(v, place, "$", "$", "x");
+            showFormula(v);
+          }),
         })}
         {button({
           label: t("Gleichung"),
           icon: <SquareFunction size={13} />,
-          run: edit((v) =>
-            insertBlock(v, place, "\\begin{equation}\n  a = b\n\\end{equation}", "a = b"),
-          ),
+          run: edit((v) => {
+            insertTemplate(v, place, "\\begin{equation}\n\t${1:a = b}\n\\end{equation}");
+            showFormula(v);
+          }),
         })}
         {button({
           label: t("Symbole"),
@@ -841,7 +972,10 @@ export function EditorPane(p: EditorProps) {
             disabled={p.readOnly}
             onImage={p.onInsertImage}
             onUpload={p.onInsertFiles}
-            onFrame={edit((v) => insertBlock(v, place, t(FIGURE_SNIPPET), t("dateiname")))}
+            onFrame={edit((v) => {
+              insertTemplate(v, place, environmentTemplate("figure"));
+              if (Object.keys(p.files).some(isImageFile)) startCompletion(v);
+            })}
           />
         </span>
         {button({
@@ -854,11 +988,10 @@ export function EditorPane(p: EditorProps) {
             disabled={p.readOnly}
             onTable={(rows, columns) =>
               edit((v) =>
-                insertBlock(
+                insertTemplate(
                   v,
                   place,
-                  tableSnippet(rows, columns, t("Beschreibung der Tabelle"), t("Spalte")),
-                  t("Beschreibung der Tabelle"),
+                  tableTemplate(rows, columns, t("Beschreibung der Tabelle"), t("Spalte")),
                 ),
               )()
             }
@@ -909,6 +1042,7 @@ export function EditorPane(p: EditorProps) {
           <span>{t("In Vorschau zeigen")}</span>
         </button>
       </div>
+      {p.above}
       <div className={themed ? "editor-content themed" : "editor-content"}>
         <CodeMirror
           value={initial ?? p.content}
@@ -968,7 +1102,9 @@ export function EditorPane(p: EditorProps) {
       {symbols && (
         <SymbolPalette
           disabled={p.readOnly}
-          onSymbol={(command, pack) => edit((v) => insertSymbol(v, place, command, pack))()}
+          onSymbol={(command, pack) => edit((v) => {
+              if (!insertIntoFormula(command)) insertSymbol(v, place, command, pack);
+            })()}
           onClose={() => setSymbols(false)}
         />
       )}

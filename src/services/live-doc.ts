@@ -6,6 +6,10 @@ import { isImageFile } from "./assets";
 export const REMOTE = Symbol("remote");
 /** Origin of changes this browser makes outside the editor: AI edits, imports, restored versions. */
 export const LOCAL = Symbol("local");
+/** Origin of notes about tracked changes; they are not something a person wrote. */
+export const TRACK = Symbol("track");
+/** Origin of accepting or rejecting tracked changes. */
+export const DECISION = Symbol("decision");
 /** Origin of an accepted suggestion, so its text is not taken for that of whoever accepted it. */
 export class AcceptedFrom {
   constructor(readonly name: string) {}
@@ -70,6 +74,8 @@ export class LiveDoc {
   private readonly byText = new Map<unknown, string>();
   private cache: Files = {};
   private readonly listeners = new Set<(files: Files, local: boolean) => void>();
+  /** Called before changes are sent, so that what belongs to them can go along. */
+  beforeSend: (() => void) | null = null;
 
   constructor() {
     this.doc.on("afterTransaction", (transaction: Y.Transaction) => {
@@ -100,6 +106,16 @@ export class LiveDoc {
     const text = this.doc.getText(`file:${name}`);
     this.byText.set(text, name);
     return text;
+  }
+
+  /** The file a changed text belongs to. */
+  nameOf(type: unknown): string | undefined {
+    return this.byText.get(type);
+  }
+
+  /** Notes about tracked changes of a file (`track-changes.ts`). */
+  notes(name: string): Y.Map<unknown> {
+    return this.doc.getMap(`tracked:${name}`);
   }
 
   files(): Files {
@@ -134,6 +150,8 @@ export class LiveDoc {
           this.names.delete(name);
           const text = this.text(name);
           text.delete(0, text.length);
+          const notes = this.notes(name);
+          for (const key of [...notes.keys()]) notes.delete(key);
         }
     }, origin);
   }

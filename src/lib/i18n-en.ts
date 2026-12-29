@@ -1,6 +1,8 @@
 import { handin } from "./i18n-en-handin";
 import { checks } from "./i18n-en-checks";
 import { claims } from "./i18n-en-claims";
+import { editor } from "./i18n-en-editor";
+import { together } from "./i18n-en-together";
 import { science } from "./i18n-en-science";
 
 /**
@@ -12,6 +14,8 @@ export const en: Record<string, string> = {
   ...science,
   ...handin,
   ...claims,
+  ...editor,
+  ...together,
   ...checks,
   Design: "Theme",
   Anmelden: "Sign in",
@@ -274,12 +278,9 @@ export const en: Record<string, string> = {
   "Bild in LaTeX übertragen": "Turn image into LaTeX",
   "{0} liegt jetzt bei deinen Dateien": "{0} is now among your files",
   "KI-Assistent": "AI assistant",
-  "Stell im Editor oben von „Bearbeiten“ auf „Vorschlagen“ um, um selbst Änderungen vorzuschlagen.":
-    "To suggest changes yourself, switch from “Edit” to “Suggest” at the top of the editor.",
   "Was du im Editor änderst, wird erst mit „einreichen“ für die anderen sichtbar. Wer bearbeiten darf, entscheidet darüber.":
     "What you change in the editor only becomes visible to the others once you submit it. Whoever may edit decides on it.",
   "Alle {0} annehmen": "Accept all {0}",
-  "Keine offenen Vorschläge.": "No open suggestions.",
   " · Zeile {0}": " · Line {0}",
   "Zur Stelle springen": "Go to this place",
   "Diese Stelle wurde inzwischen geändert. Der Vorschlag lässt sich nicht mehr automatisch übernehmen.":
@@ -289,7 +290,6 @@ export const en: Record<string, string> = {
   Zurückziehen: "Withdraw",
   "{0} · Zeile {1}": "{0} · Line {1}",
   Kommentar: "Comment",
-  "Kommentar schreiben …": "Write a comment …",
   Kommentieren: "Comment",
   "Text im Editor markieren und „Kommentieren“ wählen. Der Kommentar bleibt an seiner Stelle, auch wenn darüber Zeilen dazukommen.":
     "Select text in the editor and choose “Comment”. The comment keeps its place even when lines are added above it.",
@@ -479,8 +479,6 @@ export const en: Record<string, string> = {
   Vorschlagen: "Suggest",
   Bearbeiten: "Edit",
   Bearbeitungsmodus: "Editing mode",
-  "Bearbeiten ändert den Text sofort. Vorschlagen sammelt deine Änderungen, über die dann entschieden wird.":
-    "Edit changes the text right away. Suggest collects your changes for someone to decide on.",
   "Echtes PDF erstellen": "Create the real PDF",
   "Für ein originalgetreues PDF wird dein Projekt mit echtem LaTeX übersetzt. Dazu gehen bei jedem Kompilieren des PDFs alle Projektdateien (Text, Literatur, Bilder) an den externen Dienst":
     "For a faithful PDF your project is typeset with real LaTeX. Every time the PDF is compiled, all project files (text, bibliography, images) go to the external service",
@@ -1173,7 +1171,7 @@ export const en: Record<string, string> = {
   "Es wurde keine Datei ausgewählt.": "No file was selected.",
   "Der Export ist zu groß (max. 200 MB). Bei einem Archiv von OpenAI bitte entpacken und nur den Ordner „Prism“ als ZIP hochladen.":
     "The export is too large (max. 200 MB). For an archive from OpenAI, please unpack it and upload only the “Prism” folder as a ZIP.",
-  "Der Export ist zu groß (max. 25 MB).": "The export is too large (max. 25 MB).",
+  "Der Export ist zu groß (max. 50 MB).": "The export is too large (max. 50 MB).",
   "Die ZIP-Datei konnte nicht gelesen werden. Bitte den Export erneut herunterladen.":
     "The ZIP file couldn't be read. Please download the export again.",
   "Der Export enthält mehrere Projekte. Bitte eines auswählen.":
@@ -1846,8 +1844,6 @@ export const en: Record<string, string> = {
     "{0} notices remain in the log, for example about missing sources or references.",
   "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung":
     "When you create a real PDF or let the AI check and fix it, after you have agreed once",
-  "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{dateiname}\n  \\caption{Beschreibung der Abbildung}\n  \\label{fig:beispiel}\n\\end{figure}":
-    "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\textwidth]{filename}\n  \\caption{Description of the figure}\n  \\label{fig:example}\n\\end{figure}",
   "Deine letzten Änderungen sind noch nicht in der Cloud. Bitte warte, bis die Verbindung wieder steht, oder sichere das Projekt vorher als ZIP.":
     "Your latest changes are not in the cloud yet. Please wait until the connection is back, or save the project as a ZIP first.",
   "Dieses Cloud-Projekt wurde gelöscht oder ist nicht mehr für dich freigegeben. Dein Stand bleibt lokal erhalten.":
@@ -2529,4 +2525,28 @@ export const en: Record<string, string> = {
   "Rechts": "Right",
   "Links, vom Text umflossen": "Left, text runs around it",
   "Rechts, vom Text umflossen": "Right, text runs around it",
+  "Im Text": "In the text",
+  "Eigene Zeile": "Line of its own",
+  "Eigene Zeile, nummeriert": "Line of its own, numbered",
+  "Mehrere Zeilen": "Several lines",
+  "Mehrere Zeilen, nummeriert": "Several lines, numbered",
+  "Hochstellen": "Superscript",
+  "Tiefstellen": "Subscript",
+  "Bruch": "Fraction",
+  "Wurzel": "Root",
+  "Summe": "Sum",
+  "Integral": "Integral",
+  "Klammern, die mitwachsen": "Brackets that grow",
+  "Matrix": "Matrix",
+  "Fallunterscheidung": "Cases",
+  "Diese Formel enthält Befehle, die sich nur als Code ändern lassen.": "This formula contains commands that can only be edited as code.",
+  "Das Formelfeld konnte nicht geladen werden. Der Code lässt sich trotzdem ändern.": "The formula field could not be loaded. The code can still be edited.",
+  "Formel bearbeiten": "Edit formula",
+  "Formelfeld wird geladen …": "Loading the formula field …",
+  "LaTeX-Code der Formel": "LaTeX code of the formula",
+  "Noch nicht vollständig: Es fehlt eine Klammer oder der Inhalt.": "Not complete yet: a brace or the content is missing.",
+  "Art der Formel": "Kind of formula",
+  "Formel bearbeiten als": "Edit formula as",
+  "Formel löschen": "Delete formula",
+  "Im Quelltext zeigen": "Show in the source",
 };

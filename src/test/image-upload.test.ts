@@ -40,6 +40,6 @@ describe("uploading images LaTeX cannot print", () => {
     browser(new Blob([new Uint8Array(MAX_IMAGE_BYTES + 1)]));
     const large = await readProjectFiles([new File(["x"], "gross.bmp")], {});
     expect(large.added).toEqual({});
-    expect(large.problems).toEqual(["gross.png ist größer als 25 MB. Bitte verkleinern."]);
+    expect(large.problems).toEqual(["gross.png ist größer als 50 MB. Bitte verkleinern."]);
   });
 });

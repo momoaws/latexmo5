@@ -139,6 +139,15 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
               );
             else {
               if (errors) toast.warning(t("PDF erstellt, aber LaTeX hat Fehler gemeldet"));
+              const { shrunk = [] } = result.built;
+              if (shrunk.length)
+                toast.info(
+                  t(
+                    "Das Projekt ist größer, als der LaTeX-Dienst annimmt. Im PDF haben diese Bilder deshalb weniger Pixel: {0}. Im Projekt bleiben sie unverändert.",
+                    shrunk.join(", "),
+                  ),
+                  { duration: 12_000 },
+                );
               done(result.built);
             }
           })

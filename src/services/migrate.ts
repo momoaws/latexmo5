@@ -18,7 +18,7 @@ export type ImportedProject = {
 /** One project found in an upload; its files are only unpacked once it is chosen. */
 export type ExportedProject = { title: string; folder: string; load: () => Promise<ImportedProject> };
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 /** Prism packs every project into one ZIP; only the chosen one is unpacked. */
 const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
 export const MAX_PROJECT_CHARS = 10_000_000;
@@ -278,7 +278,7 @@ export async function findProjects(uploads: File[]): Promise<ExportedProject[]> 
     throw new Error(
       archive
         ? t("Der Export ist zu groß (max. 200 MB). Bei einem Archiv von OpenAI bitte entpacken und nur den Ordner „Prism“ als ZIP hochladen.")
-        : t("Der Export ist zu groß (max. 25 MB)."),
+        : t("Der Export ist zu groß (max. 50 MB)."),
     );
   let entries: Entry[];
   let fallback: string;

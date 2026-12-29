@@ -174,6 +174,7 @@ export class LiveSync {
   /** Sends what is waiting. Resolves when it arrived or the attempt failed (it is then kept). */
   flush(): Promise<void> {
     if (this.sending) return this.sending;
+    if (this.options.canEdit && !this.stopped) this.live.beforeSend?.();
     if (!this.connected || this.stopped || !this.pending.length) return Promise.resolve();
     if (this.timer !== null) {
       clearTimeout(this.timer);
@@ -181,6 +182,7 @@ export class LiveSync {
     }
     this.sending = (async () => {
       while (this.pending.length && !this.stopped) {
+        this.live.beforeSend?.();
         const batch = this.pending;
         this.pending = [];
         try {

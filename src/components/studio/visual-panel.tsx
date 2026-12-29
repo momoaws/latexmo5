@@ -1,4 +1,4 @@
-import { StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
+import { Facet, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, showTooltip, type Tooltip, type TooltipView } from "@codemirror/view";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -31,15 +31,20 @@ import {
   type Figure,
 } from "@/services/latex-figure";
 import type { VisualDocument } from "@/services/visual-parse";
+import { FormulaPanel } from "./FormulaPanel";
 import type { Packages } from "./visual-table";
 
 /** What the panel below something on the page belongs to: the place its source starts at. */
-export type Picked = { kind: "image"; at: number; focus?: boolean };
+export type Picked =
+  | { kind: "image"; at: number; focus?: boolean }
+  /** `fresh` is a formula that was just put in, `other` one that was clicked. */
+  | { kind: "math"; at: number; fresh?: boolean; other?: boolean };
 export type PanelSources = {
   read: (state: EditorState) => VisualDocument;
   /** The pictures of the project. */
   pictures: () => string[];
   packages: Packages;
+  preamble: () => string;
 };
 
 export const pick = StateEffect.define<Picked | null>({
@@ -50,9 +55,9 @@ type Shown = { picked: Picked; tooltip: Tooltip };
 
 /** The element that shows what is picked. */
 function elementOf(view: EditorView, at: number): HTMLElement | null {
-  for (const dom of view.contentDOM.querySelectorAll<HTMLElement>("[data-image]")) {
+  for (const dom of view.contentDOM.querySelectorAll<HTMLElement>("[data-place]")) {
     const widget = dom.closest<HTMLElement>("[data-widget]");
-    if (widget && view.posAtDOM(widget) + Number(dom.dataset["image"]) === at) return dom;
+    if (widget && view.posAtDOM(widget) + Number(dom.dataset["place"]) === at) return dom;
   }
   return null;
 }
@@ -259,10 +264,90 @@ function ImagePanel(p: { view: EditorView; sources: PanelSources; figure: Figure
   );
 }
 
+/** The formula whose source starts at a place. */
+const formulaAt = (document: VisualDocument, at: number) =>
+  document.nodes.find((node) => node.kind === "math" && node.from === at);
+
+/** Where the formula of one panel stands, also in the moment after the panel has closed. */
+type Own = { at: number; open: boolean };
+
+function Formula(p: { view: EditorView; sources: PanelSources; own: Own; at: number; fresh: boolean }) {
+  const { view, sources, at, own } = p;
+  const { doc } = view.state;
+  const node = formulaAt(sources.read(view.state), at);
+  if (!node) return null;
+  const source = doc.sliceString(node.from, node.to);
+  const line = doc.lineAt(node.from);
+  const last = doc.lineAt(node.to);
+  /**
+   * The formula, as long as it still is what this panel shows. What was typed last is written after
+   * the panel has closed, and must never end up in something else that stands there by then.
+   */
+  const still = () => {
+    if (!view.dom.isConnected || view.state.readOnly) return null;
+    const found = formulaAt(sources.read(view.state), own.at);
+    return found && view.state.sliceDoc(found.from, found.to) === source ? found : null;
+  };
+  return (
+    <FormulaPanel
+      key="formula"
+      source={source}
+      preamble={sources.preamble()}
+      indent={/^[ \t]*/.exec(line.text)?.[0] ?? ""}
+      beside={{
+        before: line.text.slice(0, node.from - line.from).trim() !== "",
+        after: last.text.slice(node.to - last.from).trim() !== "",
+      }}
+      fresh={p.fresh}
+      onChange={({ from, to, insert }) => {
+        const found = still();
+        if (!found) return;
+        const more = sources.packages(view, insert);
+        const set = view.state.changes([
+          { from: found.from + from, to: found.from + to, insert },
+          ...(more ? [more] : []),
+        ]);
+        // Of another kind the formula may begin in a line of its own.
+        const start = set.mapPos(found.from, -1) + (from === 0 ? insert.length - insert.trimStart().length : 0);
+        view.dispatch({ changes: set, ...(own.open ? { effects: pick.of({ kind: "math", at: start }) } : {}), userEvent: "input" });
+      }}
+      onDelete={() => {
+        const found = still();
+        if (!found) return;
+        view.dispatch({ changes: { from: found.from, to: found.to }, effects: pick.of(null), userEvent: "delete" });
+        view.focus();
+      }}
+      onSource={() => {
+        view.dispatch({
+          selection: { anchor: node.from + (source.startsWith("\\begin") ? source.indexOf("}") + 1 : 1) },
+          effects: pick.of(null),
+          scrollIntoView: true,
+        });
+        view.focus();
+      }}
+      onClose={() => {
+        // Behind the formula one goes on writing.
+        const found = still();
+        view.dispatch({ effects: pick.of(null), ...(found ? { selection: { anchor: found.to } } : {}) });
+        view.focus();
+      }}
+    />
+  );
+}
+
+/** Opens the panel for the formula around the cursor; the cursor waits in front of it. */
+export function openFormula(view: EditorView, document: VisualDocument): void {
+  const { main } = view.state.selection;
+  const node = document.nodes.find((item) => item.kind === "math" && item.from <= main.from && item.to >= main.to);
+  if (node)
+    view.dispatch({ selection: { anchor: node.from }, effects: pick.of({ kind: "math", at: node.from, fresh: true }) });
+}
+
 function openPanel(view: EditorView, sources: PanelSources, current: (state: EditorState) => Picked | null): TooltipView {
   const dom = document.createElement("div");
   dom.className = "cm-ve-panel";
   const root = createRoot(dom);
+  const own: Own = { at: current(view.state)?.at ?? 0, open: true };
   let marked: HTMLElement | null = null;
   const mark = (next: HTMLElement | null) => {
     if (marked !== next) marked?.classList.remove("cm-ve-picked");
@@ -271,6 +356,9 @@ function openPanel(view: EditorView, sources: PanelSources, current: (state: Edi
   };
   const render = () => {
     const picked = current(view.state);
+    if (picked) own.at = picked.at;
+    if (picked?.kind === "math")
+      return root.render(<Formula view={view} sources={sources} own={own} at={picked.at} fresh={picked.fresh ?? false} />);
     const figure = picked && figureAt(view.state.doc.toString(), sources.read(view.state), picked.at);
     if (figure) root.render(<ImagePanel view={view} sources={sources} figure={figure} focus={picked.focus ?? false} />);
   };
@@ -301,7 +389,8 @@ function openPanel(view: EditorView, sources: PanelSources, current: (state: Edi
   // Nothing typed here may reach the editor around it.
   for (const type of ["keydown", "keypress", "paste", "copy", "cut", "beforeinput", "input"])
     dom.addEventListener(type, (event) => {
-      if (event instanceof KeyboardEvent && event.type === "keydown" && event.key === "Escape") close(view);
+      if (event instanceof KeyboardEvent && event.type === "keydown" && event.key === "Escape" && !event.defaultPrevented)
+        close(view);
       event.stopPropagation();
     });
   return {
@@ -312,6 +401,7 @@ function openPanel(view: EditorView, sources: PanelSources, current: (state: Edi
     },
     destroy: () => {
       mark(null);
+      own.open = false;
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       window.setTimeout(() => root.unmount());
@@ -330,57 +420,77 @@ function openPanel(view: EditorView, sources: PanelSources, current: (state: Edi
   };
 }
 
-/** The panel for the picture that was clicked: its size, place, caption and neighbours. */
-export function visualPanel(sources: PanelSources): Extension {
-  const show = (picked: Picked): Shown => ({
-    picked,
-    tooltip: { pos: picked.at, above: false, create: (view) => openPanel(view, sources, (state) => state.field(field, false)?.picked ?? null) },
-  });
-  const exists = (state: EditorState, at: number) =>
-    sources
-      .read(state)
-      .nodes.some(
-        (node) =>
-          (node.kind === "image" && node.from === at) ||
+const panelSources = Facet.define<PanelSources, PanelSources | undefined>({ combine: (values) => values[0] });
+
+const exists = (state: EditorState, { kind }: Picked, at: number): boolean =>
+  state
+    .facet(panelSources)
+    ?.read(state)
+    .nodes.some((node) =>
+      kind === "math"
+        ? node.kind === "math" && node.from === at
+        : (node.kind === "image" && node.from === at) ||
           (node.kind === "pictures" && node.group.parts.some((part) => part.image.from === at)),
-      );
-  const field: StateField<Shown | null> = StateField.define<Shown | null>({
-    create: () => null,
-    update(value, transaction) {
-      const { state } = transaction;
-      let next = value;
-      if (value && transaction.docChanged) {
-        const { at } = value.picked;
-        // Text put in before the picture moves it; a new command in its place starts where it did.
-        const place = [1, -1].map((side) => transaction.changes.mapPos(at, side)).find((item) => exists(state, item));
-        next =
-          place === undefined
-            ? null
-            : place === at
-              ? value
-              : { picked: { kind: "image", at: place }, tooltip: { ...value.tooltip, pos: place } };
+    ) ?? false;
+
+const show = (picked: Picked, sources: PanelSources): Shown => ({
+  picked,
+  tooltip: {
+    pos: picked.at,
+    above: false,
+    create: (view) => openPanel(view, sources, (state) => state.field(shownField, false)?.picked ?? null),
+  },
+});
+
+/**
+ * A click on another formula opens a panel of its own, so what was typed in the old one is written
+ * first. A picture has nothing unwritten, and its panel moves along.
+ */
+const newOne = (before: Picked, picked: Picked): boolean => picked.kind === "math" && (picked.fresh ?? picked.other ?? false) && before.at !== picked.at;
+
+const shownField: StateField<Shown | null> = StateField.define<Shown | null>({
+  create: () => null,
+  update(value, transaction) {
+    const { state } = transaction;
+    let next = value;
+    if (value && transaction.docChanged) {
+      const { at } = value.picked;
+      // Text put in before the picture moves it; a new command in its place starts where it did.
+      const place = [1, -1].map((side) => transaction.changes.mapPos(at, side)).find((item) => exists(state, value.picked, item));
+      next =
+        place === undefined
+          ? null
+          : place === at
+            ? value
+            : { picked: { ...value.picked, at: place }, tooltip: { ...value.tooltip, pos: place } };
+    }
+    // Whoever goes on writing elsewhere is done with the picture.
+    if (transaction.selection && transaction.isUserEvent("select")) next = null;
+    for (const effect of transaction.effects)
+      if (effect.is(pick)) {
+        const picked = effect.value;
+        if (!picked || state.readOnly || !exists(state, picked, picked.at)) next = null;
+        // The same panel moves along, so what is being typed in it stays.
+        else if (value?.picked.kind === picked.kind && !newOne(value.picked, picked)) next = { picked, tooltip: { ...value.tooltip, pos: picked.at } };
+        else {
+            const sources = state.facet(panelSources);
+            next = sources ? show(picked, sources) : null;
+          }
       }
-      // Whoever goes on writing elsewhere is done with the picture.
-      if (transaction.selection && transaction.isUserEvent("select")) next = null;
-      for (const effect of transaction.effects)
-        if (effect.is(pick)) {
-          const picked = effect.value;
-          if (!picked || state.readOnly || !exists(state, picked.at)) next = null;
-          // The same panel moves along, so what is being typed in it stays.
-          else if (value) next = { picked, tooltip: { ...value.tooltip, pos: picked.at } };
-          else next = show(picked);
-        }
-      return next;
-    },
-    provide: (own) => showTooltip.from(own, (value) => value?.tooltip ?? null),
-  });
+    return next;
+  },
+  provide: (own) => showTooltip.from(own, (value) => value?.tooltip ?? null),
+});
+/** The panel for what was clicked: a picture with its size and neighbours, or a formula. */
+export function visualPanel(sources: PanelSources): Extension {
   return [
-    field,
+    panelSources.of(sources),
+    shownField,
     keymap.of([
       {
         key: "Escape",
         run: (view) => {
-          if (!view.state.field(field, false)) return false;
+          if (!view.state.field(shownField, false)) return false;
           close(view);
           return true;
         },

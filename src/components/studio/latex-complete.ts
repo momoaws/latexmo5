@@ -1,11 +1,14 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import { startCompletion } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
-import { latexCompletionSource } from "codemirror-lang-latex";
+import { commandIndex, latexCompletionSource } from "codemirror-lang-latex";
 import { t } from "@/lib/i18n";
 import { isImageFile } from "@/services/assets";
 import { readPalette } from "@/services/latex-colors";
 import { preparePreamble } from "@/services/inline-actions";
-import type { Place } from "./editor-actions";
+import { partnerName } from "@/services/environments";
+import { commandTemplate, environmentSettings, environmentTemplate } from "@/services/snippets";
+import { putSnippet, type Place } from "./editor-actions";
 
 export type CiteOption = { key: string; detail: string };
 /** What the suggestions are made from; read anew each time, so it is never out of date. */
@@ -45,6 +48,55 @@ const applyColor =
       userEvent: "input.complete",
     });
   };
+
+/** Commands whose argument the project can name: the suggestions open right away. */
+const NAMING = /^\\(?:includegraphics|input|include|(?:[a-zA-Z]*ref|[a-z]*cite[a-z]*)\*?)$/;
+
+/** The command with a stop in each of its arguments; Tab leads through them and out again. */
+const applyCommand =
+  (name: string, template: string, place: Place) =>
+  (view: EditorView, _completion: Completion, from: number, to: number) => {
+    putSnippet(view, place, { from, to }, commandTemplate(template));
+    if (NAMING.test(name)) startCompletion(view);
+  };
+
+/** A whole environment with its stops; on the name of a finished one, only another name. */
+const applyEnvironment =
+  (name: string, place: Place) =>
+  (view: EditorView, _completion: Completion, from: number, to: number) => {
+    const { state } = view;
+    const line = state.doc.lineAt(from);
+    const tag = /\\(begin|end)\{[^{}]*$/.exec(state.sliceDoc(line.from, from));
+    const rest = /^[^{}\\]*\}/.exec(state.sliceDoc(to, line.to))?.[0];
+    const paired = rest !== undefined && partnerName(state.doc.toString(), from, to) !== null;
+    if (tag && (tag[1] === "end" || paired)) {
+      const end = to + (rest?.length ?? 1) - 1;
+      view.dispatch({
+        changes: { from, to: end, insert: rest === undefined ? `${name}}` : name },
+        selection: { anchor: from + name.length + 1 },
+        userEvent: "input.complete",
+      });
+      return;
+    }
+    const start = tag ? line.from + tag.index : from;
+    const end = to + (tag ? (rest?.length ?? 0) : 0);
+    putSnippet(view, place, { from: start, to: end }, environmentTemplate(name), environmentSettings(name));
+    // The first stop of a figure is its file.
+    if (/^(?:wrap|sub)?figure\*?$/.test(name) && Object.keys(place.files).some(isImageFile))
+      startCompletion(view);
+  };
+
+/** The suggestions of the language package, with tab stops where there is something to fill in. */
+function withStops(option: Completion, place: Place): Completion {
+  const environment = /^\\begin\{([a-zA-Z*]+)\}$/.exec(option.label)?.[1];
+  if (environment) return { ...option, apply: applyEnvironment(environment, place) };
+  if (option.type === "class") return { ...option, apply: applyEnvironment(option.label, place) };
+  const template =
+    commandIndex.get(option.label)?.template ??
+    /^\\[a-z]+(?=\{\.\.\.\}$)/.exec(option.label)?.[0].replace(/^(\\(?!begin).*)$/, "$1{}");
+  if (!template?.includes("{}")) return option;
+  return { ...option, apply: applyCommand(option.label, template, place) };
+}
 
 function colorOptions(sources: Sources, text: string): ColorCompletion[] {
   const { files, file } = sources.place;
@@ -134,11 +186,13 @@ export function completionSource(sources: () => Sources) {
       return options.length ? { from: file.from, options, validFor: /^[^,}]*$/ } : null;
     }
     const result = library(context) as CompletionResult | null;
-    if (!result || !context.matchBefore(/\\[a-zA-Z]*$/)) return result;
+    if (!result) return null;
+    const options = result.options.map((option) => withStops(option, now.place));
+    if (!context.matchBefore(/\\[a-zA-Z]*$/)) return { ...result, options };
     return {
       ...result,
       options: [
-        ...result.options.filter((option) => !COLOR_NAMES.has(option.label)),
+        ...options.filter((option) => !COLOR_NAMES.has(option.label)),
         ...COLOR_COMMANDS.map(([name, groups]) => ({
           label: name,
           type: "function",

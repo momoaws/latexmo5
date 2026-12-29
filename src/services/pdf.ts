@@ -1,3 +1,4 @@
+import { fitPictures } from "./pdf-images";
 import { t } from "@/lib/i18n";
 import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import {
@@ -266,6 +267,8 @@ export type RealPdf = {
   log: string;
   /** Set when the document holds R code. */
   knitr?: Knitr | null;
+  /** Pictures that went out with fewer pixels, because the project was too large for the service. */
+  shrunk?: string[];
 };
 
 /** What the service means when it turns a project away, apart from errors in the document. */
@@ -292,6 +295,9 @@ export async function compilePdf(
   run?: PdfRun,
 ): Promise<RealPdf> {
   const request = buildPdfRequest(files, true, run);
+  const shrunk = await fitPictures(request.resources);
+  if (!shrunk) throw new PdfError(refusalText(413) ?? "");
+  signal?.throwIfAborted();
   let response: Response;
   try {
     response = await fetch(PDF_SERVICE.url, {
@@ -314,6 +320,7 @@ export async function compilePdf(
     return {
       data: pdf,
       log,
+      ...(shrunk.length ? { shrunk } : {}),
       sync: sync ? parseSyncTex(sync, Object.keys(files), findMainFile(files)) : null,
     };
   }
@@ -334,6 +341,7 @@ export async function compilePdf(
           data: bundle.pdf,
           log: bundle.log,
           knitr: bundle.knitr,
+          ...(shrunk.length ? { shrunk } : {}),
           sync: map && bundle.knitr ? syncToSource(map, main, bundle.knitr) : map,
         };
       }
