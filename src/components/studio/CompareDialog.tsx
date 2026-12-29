@@ -35,6 +35,8 @@ export function CompareDialog(p: {
   projectId: string | null;
   /** The version to start with, when it was opened from one. */
   version: string | null;
+  /** Typesets the differences with LaTeX and saves the PDF; missing while no service can. */
+  onPdf?: (before: Files, after: Files) => Promise<void>;
 }) {
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [before, setBefore] = useState(p.version ?? "");
@@ -45,6 +47,8 @@ export function CompareDialog(p: {
   const [error, setError] = useState("");
   const [onlyChanges, setOnlyChanges] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [pair, setPair] = useState<{ old: Files; next: Files } | null>(null);
+  const [typesetting, setTypesetting] = useState(false);
   // What the comparison was made from; typing goes on only after the dialog is closed.
   const [now] = useState(p.files);
   const loaded = useRef(new Map<string, Files>());
@@ -85,6 +89,7 @@ export function CompareDialog(p: {
       return files;
     };
     setResult(null);
+    setPair(null);
     setError("");
     setBusy(true);
     at.current = -1;
@@ -94,7 +99,10 @@ export function CompareDialog(p: {
         // Lets the browser draw the notice before the work begins.
         await new Promise((resolve) => setTimeout(resolve, 30));
         if (stale) return;
-        if (old && next) setResult(compareProjects(old, next));
+        if (old && next) {
+          setResult(compareProjects(old, next));
+          setPair({ old, next });
+        }
       } catch (reason) {
         if (!stale) setError(readableError(reason, t("Der Vergleich ist fehlgeschlagen.")));
       } finally {
@@ -135,7 +143,11 @@ export function CompareDialog(p: {
       (mark) =>
         !mark.parentElement?.closest(MARKS) &&
         // Old and new wording of one place count once.
-        !(mark.tagName === "INS" && mark.previousSibling instanceof HTMLElement && mark.previousSibling.tagName === "DEL"),
+        !(
+          mark.tagName === "INS" &&
+          mark.previousSibling instanceof HTMLElement &&
+          mark.previousSibling.tagName === "DEL"
+        ),
     );
     if (!marks.length) return;
     at.current = (Math.max(at.current, by > 0 ? -1 : 0) + by + marks.length) % marks.length;
@@ -163,11 +175,7 @@ export function CompareDialog(p: {
   const side = (which: "before" | "after", label: string, value: string) => (
     <label className="form-label">
       {label}
-      <select
-        className="field"
-        value={value}
-        onChange={(event) => pick(which, event.target.value)}
-      >
+      <select className="field" value={value} onChange={(event) => pick(which, event.target.value)}>
         {!value && <option value="">{t("Bitte wählen")}</option>}
         <option value={NOW}>{t("Aktueller Stand")}</option>
         {versions.map((meta) => (
@@ -177,11 +185,7 @@ export function CompareDialog(p: {
         ))}
         {uploads[which] && <option value={FILE}>{uploads[which]?.name}</option>}
       </select>
-      <button
-        type="button"
-        className="text-button"
-        onClick={() => pick(which, FILE)}
-      >
+      <button type="button" className="text-button" onClick={() => pick(which, FILE)}>
         <FileUp size={12} />
         {t("ZIP oder .tex vom Computer")}
       </button>
@@ -218,7 +222,9 @@ export function CompareDialog(p: {
                 // Text files alone bring no sources or figures; those of today stand in for them.
                 const alone = list.every((file) => /\.tex$/i.test(file.name));
                 const rest = alone
-                  ? Object.fromEntries(Object.entries(now).filter(([name]) => !/\.tex$/i.test(name)))
+                  ? Object.fromEntries(
+                      Object.entries(now).filter(([name]) => !/\.tex$/i.test(name)),
+                    )
                   : {};
                 setUploads((all) => ({
                   ...all,
@@ -291,6 +297,29 @@ export function CompareDialog(p: {
               <PaperBody className="paper-body" blocks={blocks} />
             </div>
             <div className="dialog-actions">
+              {p.onPdf && pair && (
+                <button
+                  className="secondary-button"
+                  disabled={typesetting}
+                  onClick={() => {
+                    setTypesetting(true);
+                    setError("");
+                    void p
+                      .onPdf?.(pair.old, pair.next)
+                      .catch((reason: unknown) =>
+                        setError(readableError(reason, t("Das PDF konnte nicht erstellt werden."))),
+                      )
+                      .finally(() => setTypesetting(false));
+                  }}
+                >
+                  {typesetting ? (
+                    <LoaderCircle size={14} className="animate-spin" />
+                  ) : (
+                    <FileDown size={14} />
+                  )}
+                  {t("Mit LaTeX gesetztes PDF")}
+                </button>
+              )}
               <button className="secondary-button" onClick={() => setPrinting(true)}>
                 <Printer size={14} />
                 {t("Drucken oder als PDF sichern")}

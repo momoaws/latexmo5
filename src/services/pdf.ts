@@ -4,10 +4,12 @@ import { dataUrlBase64, isImageDataUrl, isImageFile } from "./assets";
 import {
   NORMAL_RUN,
   chosenCompiler,
+  chosenTexLive,
   type CompileOptions,
   type PdfCompiler,
 } from "./compile-settings";
 import { findMainFile } from "./migrate";
+import { readBundle, readKnitr, syncToSource, type Knitr } from "./own-pdf";
 import { WORDS_FILE } from "./project-words";
 import { sourcePdfs } from "./source-pdfs";
 import { parseSyncTex, type SyncMap } from "./synctex";
@@ -16,11 +18,19 @@ import { parseSyncTex, type SyncMap } from "./synctex";
  * The outside service that turns the project into a real PDF. Visitors agree before first use.
  * Set `location` to "eu" only with proof that the service processes and stores data in the EU:
  * the consent dialog and the privacy page (/datenschutz) then promise it to visitors.
+ * `own` once this is our own service (pdf-service/): then the studio offers what only that can do,
+ * such as the TeX Live version and a comparison as PDF.
  */
-export const PDF_SERVICE: { name: string; url: string; location: "eu" | "unverified" } = {
+export const PDF_SERVICE: {
+  name: string;
+  url: string;
+  location: "eu" | "unverified";
+  own: boolean;
+} = {
   name: "latex.ytotech.com",
   url: "https://latex.ytotech.com/builds/sync",
   location: "unverified",
+  own: false,
 };
 const CONSENT_KEY = "latex-studio-pdf-consent";
 
@@ -32,7 +42,14 @@ type Resource =
 export type PdfRequest = {
   compiler: PdfCompiler;
   resources: Resource[];
-  options?: { compiler: { halt_on_error: true } };
+  options?: {
+    compiler?: { halt_on_error: true };
+    /** These only for our own service. */
+    result?: "bundle";
+    texlive?: string;
+    cache?: string;
+    before?: Resource[];
+  };
 };
 
 /**
@@ -89,11 +106,27 @@ export function syncPreamble(compiler: PdfCompiler): string {
   return `\\synctex=1\\relax\\AtEndDocument{${RUN_TWICE}\\IfFileExists{${record}}{${embed} stream attr{${SYNC_MARK}} file{${record}}}{}}\\ifdefined\\AddToHook\\AddToHook{enddocument/end}{${FLUSH_LOG}${embed} stream attr{${LOG_MARK}} file{${log}}}\\fi `;
 }
 
+/** How one PDF is made: `cache` lets our own service reuse intermediate files (own-pdf.ts). */
+export type PdfRun = CompileOptions & {
+  cache?: string;
+  /** An older state of the project: the PDF then shows what has changed since. */
+  before?: Record<string, string>;
+};
+
+/** An older state for a comparison: its pictures are not needed. */
+function textOf(files: Record<string, string>): Resource[] {
+  const main = findMainFile(files);
+  if (!files[main]?.trim()) throw new PdfError(t("Der frühere Stand hat keine LaTeX-Hauptdatei."));
+  return Object.entries(files)
+    .filter(([path]) => !isImageFile(path) && path !== WORDS_FILE)
+    .map(([path, content]) => (path === main ? { main: true, content } : { path, content }));
+}
+
 /** Everything the document needs, and nothing else: sources as text, images as their bytes. */
 export function buildPdfRequest(
   files: Record<string, string>,
   sync = false,
-  run: CompileOptions = NORMAL_RUN,
+  run: PdfRun = NORMAL_RUN,
 ): PdfRequest {
   const main = findMainFile(files);
   const source = files[main];
@@ -102,7 +135,8 @@ export function buildPdfRequest(
   const compiler = pickCompiler(source);
   // Stands on the first line as well, so line numbers stay as they are.
   const draft = run.draft ? "\\PassOptionsToPackage{draft}{graphicx}" : "";
-  const before = draft + (sync ? syncPreamble(compiler) : "");
+  // Our own service hands over the record and the log beside the PDF.
+  const before = draft + (sync && !PDF_SERVICE.own ? syncPreamble(compiler) : "");
   const resources: Resource[] = [
     { main: true, content: before ? before + source.replace(/^\uFEFF/, "") : source },
   ];
@@ -114,17 +148,26 @@ export function buildPdfRequest(
       if (isImageDataUrl(value)) resources.push({ path, file: dataUrlBase64(value) });
     } else resources.push({ path, content: value });
   }
-  return {
-    compiler,
-    resources,
-    ...(run.halt ? { options: { compiler: { halt_on_error: true as const } } } : {}),
+  const year = chosenTexLive(source);
+  const options: PdfRequest["options"] = {
+    ...(run.halt ? { compiler: { halt_on_error: true as const } } : {}),
+    ...(PDF_SERVICE.own
+      ? {
+          result: "bundle" as const,
+          ...(year ? { texlive: year } : {}),
+          ...(run.cache ? { cache: run.cache } : {}),
+          ...(run.before ? { before: textOf(run.before) } : {}),
+        }
+      : {}),
   };
+  return { compiler, resources, ...(Object.keys(options).length ? { options } : {}) };
 }
 
 export class PdfError extends Error {
   constructor(
     message: string,
     readonly log = "",
+    readonly knitr: Knitr | null = null,
   ) {
     super(message);
   }
@@ -222,6 +265,8 @@ export type RealPdf = {
   sync: SyncMap | null;
   /** The log of the run: LaTeX often makes a PDF in spite of errors. */
   log: string;
+  /** Set when the document holds R code. */
+  knitr?: Knitr | null;
   /** Pictures that went out with fewer pixels, because the project was too large for the service. */
   shrunk?: string[];
 };
@@ -247,7 +292,7 @@ function refusalText(status: number): string | null {
 export async function compilePdf(
   files: Record<string, string>,
   signal?: AbortSignal,
-  run?: CompileOptions,
+  run?: PdfRun,
 ): Promise<RealPdf> {
   const request = buildPdfRequest(files, true, run);
   const shrunk = await fitPictures(request.resources);
@@ -281,10 +326,32 @@ export async function compilePdf(
   }
   const refusal = refusalText(response.status);
   let log = "";
+  let knitr: Knitr | null = null;
   try {
     const answer: unknown = await response.json();
     if (typeof answer === "object" && answer !== null) {
       const record = answer as Record<string, unknown>;
+      const bundle = response.ok ? readBundle(answer) : null;
+      if (bundle) {
+        const main = findMainFile(files);
+        const trace = bundle.synctex && (await inflate(bundle.synctex, "gzip").catch(() => null));
+        const map =
+          trace && parseSyncTex(new TextDecoder().decode(trace), Object.keys(files), main);
+        return {
+          data: bundle.pdf,
+          log: bundle.log,
+          knitr: bundle.knitr,
+          ...(shrunk.length ? { shrunk } : {}),
+          sync: map && bundle.knitr ? syncToSource(map, main, bundle.knitr) : map,
+        };
+      }
+      if (record["error"] === "unknown_texlive")
+        throw new PdfError(
+          t(
+            "Der LaTeX-Dienst hat die gewünschte TeX-Live-Version nicht. Bitte wähle in den Einstellungen für das PDF eine andere.",
+          ),
+        );
+      knitr = readKnitr(record["knitr"]);
       const texLogs = record["log_files"];
       const parts =
         typeof texLogs === "object" && texLogs !== null
@@ -293,15 +360,17 @@ export async function compilePdf(
       const fallback = record["logs"];
       log = parts.length ? parts.join("\n") : typeof fallback === "string" ? fallback : "";
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof PdfError) throw error;
     /* No readable answer: the generic message below still explains what happened. */
   }
-  if (refusal) throw new PdfError(refusal, log);
+  if (refusal) throw new PdfError(refusal, log, knitr);
   throw new PdfError(
     /^!|^\S+:\d+: /m.test(log)
       ? t("LaTeX hat Fehler gemeldet, deshalb wurde kein PDF erstellt.")
       : t("Das PDF konnte nicht erstellt werden."),
     log,
+    knitr,
   );
 }
 

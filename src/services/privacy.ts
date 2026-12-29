@@ -83,8 +83,10 @@ export const PDF_RECIPIENT: Recipient = {
   when: "Wenn du ein echtes PDF erstellst oder die KI es prüfen und korrigieren lässt, nach deiner einmaligen Zustimmung",
   what: "Alle Projektdateien: Text, Literatur und Bilder. Nicht dabei sind die Quellen-PDFs im Ordner „quellen“, Chat, Konto und Schlüssel",
   place: PDF_IN_EU ? { kind: "eu", label: "EU" } : { kind: "unverified", label: "ungeprüft" },
-  ...(PDF_IN_EU
-    ? {}
+  ...(PDF_SERVICE.own
+    ? {
+        note: "Eigener Server. Projekte liegen dort nur im Arbeitsspeicher und werden nach jedem PDF gelöscht. Zwischendateien, in denen auch Text steht, bleiben etwa 30 Minuten im Arbeitsspeicher, damit das nächste PDF schneller fertig ist.",
+      }
     : {
         note: "Externer Dienst. Wo er die Daten verarbeitet und wie lange er sie aufbewahrt, ist nicht belegt. Vertrauliche Arbeiten besser nicht damit übersetzen; „Vorschau drucken“ bleibt im Browser.",
       }),
@@ -130,7 +132,8 @@ export const SIGN_IN_RECIPIENTS: Recipient[] = [
     when: "Wenn die Anmeldung mit GitHub angeboten wird und du sie benutzt",
     what: "Dass du dich bei dieser App anmeldest, deine IP-Adresse und Angaben zum Browser. Wir erhalten von GitHub deine E-Mail-Adresse, deinen Namen und dein Profilbild, aber keinen Zugriff auf deine Repositories. Keine Projekte",
     place: { kind: "outside", label: "USA" },
-    source: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+    source:
+      "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
   },
 ];
 
@@ -204,7 +207,8 @@ export const GIT_RECIPIENTS: Recipient[] = [
     what: GIT_WHAT,
     place: { kind: "outside", label: "USA" },
     note: "Wer dein Repository lesen darf, legst du bei GitHub fest. In einem öffentlichen Repository kann jeder die Arbeit lesen.",
-    source: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
+    source:
+      "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
   },
   {
     name: "GitLab",

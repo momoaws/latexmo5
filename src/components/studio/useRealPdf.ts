@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { locateComment } from "@/services/comments";
 import { parseLatexLog, type LatexProblem } from "@/services/latex-log";
 import { NORMAL_RUN, type CompileOptions } from "@/services/compile-settings";
+import { newCacheSecret, problemsToSource, type Knitr } from "@/services/own-pdf";
 import { findMainFile } from "@/services/migrate";
 import {
   PdfError,
@@ -11,6 +12,7 @@ import {
   hasPdfConsent,
   savePdfConsent,
   withdrawPdfConsent,
+  type PdfRun as RunOptions,
   type RealPdf,
 } from "@/services/pdf";
 import { areaOf, sourceAt, type SyncArea, type SyncPoint } from "@/services/synctex";
@@ -30,15 +32,23 @@ const sameFiles = (a: Files, b: Files) => {
   return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
 };
 
+/** The errors of a run at the lines people wrote. */
+function problemsIn(log: string, files: Files, knitr?: Knitr | null): LatexProblem[] {
+  const main = findMainFile(files);
+  if (!knitr) return parseLatexLog(log, files, main);
+  const problems = parseLatexLog(log, { ...files, [main]: knitr.tex }, main);
+  return problemsToSource(problems, main, files[main] ?? "", knitr);
+}
+
 /** One LaTeX run on the given files. Only stopping it throws; everything else is reported. */
 export async function typeset(
   files: Files,
   signal: AbortSignal,
-  options: CompileOptions = NORMAL_RUN,
+  options: RunOptions = NORMAL_RUN,
 ): Promise<PdfRun> {
   try {
     const built = { ...(await compilePdf(files, signal, options)), files, draft: options.draft };
-    const problems = parseLatexLog(built.log, files, findMainFile(files));
+    const problems = problemsIn(built.log, files, built.knitr);
     return {
       built,
       failed: false,
@@ -57,7 +67,7 @@ export async function typeset(
       message:
         error instanceof PdfError ? error.message : t("Das PDF konnte nicht erstellt werden."),
       log,
-      problems: parseLatexLog(log, files, findMainFile(files)),
+      problems: problemsIn(log, files, error instanceof PdfError ? error.knitr : null),
     };
   }
 }
@@ -76,16 +86,19 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
   const [report, setReport] = useState<PdfReport | null>(null);
   const [focus, setFocus] = useState<PdfFocus | null>(null);
   const running = useRef<AbortController | null>(null);
+  const cache = useRef(newCacheSecret());
   const afterConsent = useRef<() => void>(() => undefined);
+  const afterRefusal = useRef<() => void>(() => undefined);
   useEffect(() => () => running.current?.abort(), []);
 
   /** Goes on once the visitor has agreed that files leave the browser; asks the first time. */
-  const withConsent = useCallback((then: () => void) => {
+  const withConsent = useCallback((then: () => void, refused: () => void = () => undefined) => {
     if (hasPdfConsent()) {
       then();
       return;
     }
     afterConsent.current = then;
+    afterRefusal.current = refused;
     setAsking(true);
   }, []);
 
@@ -109,7 +122,11 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
         setMode("pdf");
         setBusy(true);
         const { draft, halt } = chosen.current;
-        void typeset(read.current(), run.signal, { draft: draft && !full, halt })
+        void typeset(read.current(), run.signal, {
+          draft: draft && !full,
+          halt,
+          cache: cache.current,
+        })
           .then((result) => {
             if (run.signal.aborted) return;
             accept(result);
@@ -170,7 +187,13 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
     },
     decline() {
       setAsking(false);
+      afterRefusal.current();
       if (!built) setMode("draft");
+    },
+    /** Typesets without the intermediate files of earlier runs, in case they went wrong. */
+    fresh() {
+      cache.current = newCacheSecret();
+      compile();
     },
     /** Ends a running compilation; the last PDF stays. */
     stop() {
@@ -189,6 +212,7 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
     /** Another project was opened: nothing of the old one may stay. */
     reset: useCallback(() => {
       running.current?.abort();
+      cache.current = newCacheSecret();
       running.current = null;
       setBusy(false);
       setAsking(false);
