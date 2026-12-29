@@ -16,6 +16,8 @@ export type EditorSettings = {
   formulaHelp: "auto" | "ask" | "off";
   /** Shows .tex files as a written page instead of their source. */
   visual: boolean;
+  /** Editor and page follow each other. */
+  linked: boolean;
   theme: EditorTheme;
   font: EditorFont;
   /** Columns of one step of indentation and of a tab. */
@@ -67,6 +69,7 @@ const DEFAULTS: EditorSettings = {
   mathPreview: true,
   formulaHelp: "auto",
   visual: false,
+  linked: true,
   theme: "studio",
   font: "standard",
   tabSize: 2,
@@ -85,7 +88,7 @@ export function readSettings(raw: string | null): EditorSettings {
   } catch {
     /* Damaged entry: the defaults apply. */
   }
-  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "grammar" | "mathPreview" | "visual" | "tabs" | "hardWrap") =>
+  const flag = (name: "wrap" | "complete" | "brackets" | "check" | "grammar" | "mathPreview" | "visual" | "linked" | "tabs" | "hardWrap") =>
     typeof saved[name] === "boolean" ? saved[name] : DEFAULTS[name];
   return {
     fontSize: FONT_SIZES.find((size) => size === saved.fontSize) ?? DEFAULTS.fontSize,
@@ -106,6 +109,7 @@ export function readSettings(raw: string | null): EditorSettings {
           ? "ask"
           : DEFAULTS.formulaHelp,
     visual: flag("visual"),
+    linked: flag("linked"),
     theme: Object.hasOwn(EDITOR_THEMES, String(saved.theme)) ? (saved.theme as EditorTheme) : "studio",
     font: Object.hasOwn(EDITOR_FONTS, String(saved.font)) ? (saved.font as EditorFont) : "standard",
     tabSize: TAB_SIZES.find((size) => size === saved.tabSize) ?? DEFAULTS.tabSize,

@@ -2070,6 +2070,12 @@ export const en: Record<string, string> = {
   "Nur Editor": "Editor only",
   "Nur PDF": "PDF only",
   "PDF in eigenem Tab": "PDF in its own tab",
+  "Editor und PDF verbinden": "Link editor and PDF",
+  "Editor und PDF trennen": "Unlink editor and PDF",
+  "Editor und PDF folgen einander. Klicken, um sie zu trennen.":
+    "Editor and PDF follow each other. Click to unlink them.",
+  "Editor und PDF sind getrennt. Klicken, um sie zu verbinden.":
+    "Editor and PDF are not linked. Click to link them.",
   "Fokusmodus: nur der Text": "Focus mode: only the text",
   "Fokusmodus beenden": "Leave focus mode",
   "Das Studio ist nicht mehr geöffnet. Du kannst diesen Tab schließen.": "The studio is no longer open. You can close this tab.",

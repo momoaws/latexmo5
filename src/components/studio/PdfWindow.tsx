@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { FileDown, LoaderCircle, Presentation as Screen, RefreshCw } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { deliverFile } from "@/services/project";
-import { PdfPages } from "./PdfPages";
+import { PDF_PIXELS, PdfPages } from "./PdfPages";
 import { Presentation } from "./Presentation";
 import { ZoomMenu, type Zoom } from "./ZoomMenu";
+import { readSheets, showOnSheets, useReader, type PagePlace } from "./page-link";
 import { pdfChannel, type PdfWindowState, type ToStudio } from "./pdf-window";
 
 /** The PDF in a browser tab of its own, for a second screen. The studio's tab does the work. */
@@ -17,12 +18,14 @@ export default function PdfWindow({ id }: { id: string }) {
   const [talk, setTalk] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const line = useRef<BroadcastChannel | null>(null);
+  const place = useRef<(place: PagePlace | null) => void>(() => undefined);
   const tell = (message: ToStudio) => line.current?.postMessage(message);
   useEffect(() => {
     const channel = pdfChannel(id);
     line.current = channel;
     channel.onmessage = ({ data }) => {
-      if (data.kind === "state") {
+      if (data.kind === "place") place.current(data.place);
+      else if (data.kind === "state") {
         setGone(false);
         setState(data.state);
       } else setGone(true);
@@ -42,6 +45,8 @@ export default function PdfWindow({ id }: { id: string }) {
     if (state) document.title = `${state.title} · PDF`;
   }, [state]);
   const shown = state !== null;
+  const mark = useRef<HTMLDivElement>(null);
+  const had = useRef(false);
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
@@ -57,6 +62,17 @@ export default function PdfWindow({ id }: { id: string }) {
       : zoom === "height"
         ? Math.max(0.1, room.height / sheet.height)
         : zoom / 100;
+  const reader = useReader(scroller, shown, (y, at) => {
+    if (mark.current) mark.current.hidden = true;
+    const read = scroller.current && readSheets(scroller.current, y, at, scale * PDF_PIXELS);
+    if (read) tell({ kind: "read", at: read });
+  });
+  place.current = (next) => {
+    if (mark.current) mark.current.hidden = true;
+    if (!next || !scroller.current) return;
+    reader.theirs();
+    showOnSheets(scroller.current, mark.current, next, scale * PDF_PIXELS);
+  };
   if (!state)
     return (
       <div className="studio-loading-screen">
@@ -124,6 +140,10 @@ export default function PdfWindow({ id }: { id: string }) {
             focus={state.focus}
             onLoad={(pages, width, height) => setSheet({ pages, width, height })}
             onPick={(at) => tell({ kind: "pick", at })}
+            onShown={() => {
+              tell({ kind: "shown", first: !had.current });
+              had.current = true;
+            }}
           />
         ) : (
           <div className="pdf-empty">
@@ -131,6 +151,7 @@ export default function PdfWindow({ id }: { id: string }) {
             {state.busy ? t("LaTeX setzt dein PDF. Das kann bis zu einer Minute dauern.") : t("Noch kein PDF.")}
           </div>
         )}
+        <div className="place-mark" ref={mark} hidden aria-hidden="true" />
       </div>
       {talk && state.data && <Presentation data={state.data} page={1} onClose={() => setTalk(false)} />}
     </main>

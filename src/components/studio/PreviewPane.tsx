@@ -11,6 +11,8 @@ import {
   RefreshCw,
   Presentation as Screen,
   ExternalLink,
+  Link2,
+  Unlink2,
   TriangleAlert,
   CircleAlert,
   CircleCheck,
@@ -21,15 +23,28 @@ import {
 } from "lucide-react";
 import type { CompiledDocument } from "@/services/compiler";
 import { canRepair, type LatexProblem } from "@/services/latex-log";
-import type { SyncPoint } from "@/services/synctex";
+import type { SourcePart, SyncPoint } from "@/services/synctex";
 import { checkCost } from "./PdfCheck";
 import { PDF_SERVICE, hasPdfConsent } from "@/services/pdf";
-import { PdfPages } from "./PdfPages";
+import { PDF_PIXELS, PdfPages } from "./PdfPages";
 import { Html, PaperBody } from "./PaperHtml";
 import { CompileMenu, type CompileMenuProps } from "./CompileMenu";
 import { Presentation } from "./Presentation";
 import { ZoomMenu, type Zoom } from "./ZoomMenu";
 import type { PdfFocus, PdfReport, PreviewMode } from "./useRealPdf";
+import type { LinkedPlace, PlaceLink } from "@/services/place-link";
+import {
+  draftBlocks,
+  placeInDraft,
+  readSheets,
+  showOnSheets,
+  showSpot,
+  spotInDraft,
+  useReader,
+  type DraftBlock,
+  type PagePlace,
+  type PageRead,
+} from "./page-link";
 
 const PAGE_WIDTH = 794;
 const PAGE_HEIGHT = 1123;
@@ -49,6 +64,9 @@ export type PdfView = {
   report: PdfReport | null;
   focus: PdfFocus | null;
   onPick: (at: SyncPoint) => void;
+  /** Both directions for following: a place of the text on the page, and what is being read. */
+  onFollow: (place: LinkedPlace) => PagePlace | null;
+  onReading: (read: PageRead) => SourcePart | null;
   onJump: (problem: LatexProblem) => void;
   onFix: (problems: LatexProblem[]) => void;
   /** Lets the AI repair and typeset again until no error is left. */
@@ -73,7 +91,14 @@ export function PreviewPane({
   settings,
   talk,
   onTalk,
+  link,
+  linked,
+  onLinked,
 }: {
+  link: PlaceLink;
+  /** Editor and page follow each other. */
+  linked: boolean;
+  onLinked: (on: boolean) => void;
   onPdf: () => void;
   pdf: PdfView;
   settings: CompileMenuProps;
@@ -87,7 +112,8 @@ export function PreviewPane({
   onRefresh: () => void;
   onCheck: () => void;
   dirty: boolean;
-  onJump: (location: SourceLocation) => void;
+  /** `picked`: by a click on the page itself, which then stays where it is. */
+  onJump: (location: SourceLocation, picked?: boolean) => void;
   focus: (SourceLocation & { nonce: number }) | null;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -166,15 +192,75 @@ export function PreviewPane({
     };
   }, [focus]);
 
+  const mark = useRef<HTMLDivElement>(null);
+  const blocks = useRef<{ of: CompiledDocument; list: DraftBlock[] } | null>(null);
+  const draft = () => {
+    if (blocks.current?.of !== document)
+      blocks.current = { of: document, list: article.current ? draftBlocks(article.current) : [] };
+    return blocks.current.list;
+  };
+  const reader = useReader(container, true, (y, at) => {
+    const box = container.current;
+    if (!box) return;
+    if (mark.current) mark.current.hidden = true;
+    const read = real ? readSheets(box, y, at, scale * PDF_PIXELS) : null;
+    // The old page has gone and the new one is not there yet.
+    if (real && !read) return;
+    const found = real ? read && pdf.onReading(read) : placeInDraft(draft(), settings.files, y);
+    link.fromPage(found && { ...found, at, kind: "scroll" });
+  });
+  const show = (place: LinkedPlace | null) => {
+    const box = container.current;
+    if (!box?.clientHeight) return;
+    if (mark.current) mark.current.hidden = true;
+    if (!place) return;
+    if (real) {
+      const target = pdf.onFollow(place);
+      if (!target) return;
+      reader.theirs();
+      showOnSheets(box, mark.current, target, scale * PDF_PIXELS);
+    } else {
+      const spot = spotInDraft(draft(), settings.files, place);
+      if (!spot) return;
+      reader.theirs();
+      showSpot(box, mark.current, spot, place);
+    }
+  };
+  const latestShow = useRef(show);
+  latestShow.current = show;
+  useEffect(() => link.onPlace((place) => latestShow.current(place)), [link]);
+  // Another kind of page, or the pane has just opened: it starts where the work is.
+  useEffect(() => {
+    blocks.current = null;
+    // The browser itself scrolls to the top when the old page goes; nobody reads there.
+    reader.theirs();
+    latestShow.current(link.current());
+  }, [link, linked, real, reader]);
+  // The text or the size changed: only a page that follows moves with it.
+  useEffect(() => {
+    if (link.leader === "editor") latestShow.current(link.current());
+  }, [link, document, scale]);
+  const hadPdf = useRef(false);
+  const pdfShown = () => {
+    // Whoever is reading keeps the page when a new PDF arrives; the first one opens at the text.
+    if (link.leader === "editor" || !hadPdf.current) latestShow.current(link.current());
+    hadPdf.current = true;
+  };
+  useEffect(() => {
+    if (!real || !pdf.data) hadPdf.current = false;
+  }, [real, pdf.data]);
+
   const sheetTops = () =>
     [...(container.current?.querySelectorAll<HTMLElement>(".pdf-page") ?? [])].map(
       (sheet) => sheet.offsetTop,
     );
-  const goToPage = (next: number) =>
+  const goToPage = (next: number) => {
+    reader.mine();
     container.current?.scrollTo({
       top: real ? (sheetTops()[next - 1] ?? 0) - 12 : (next - 1) * PAGE_HEIGHT * scale,
       behavior: "smooth",
     });
+  };
   const pageAt = (top: number) =>
     real
       ? Math.max(1, sheetTops().filter((sheet) => sheet <= top + 80).length)
@@ -227,6 +313,19 @@ export function PreviewPane({
           <span className="page-count">{t("Seite {0}", String(page).padStart(2, "0"))}{" "}<span>{t("von {0}", String(pages).padStart(2, "0"))}</span>
           </span>
           <ZoomMenu zoom={zoom} scale={scale} onZoom={setZoom} />
+          <button
+            className="icon-button link-button"
+            aria-pressed={linked}
+            aria-label={t("Editor und PDF verbinden")}
+            title={
+              linked
+                ? t("Editor und PDF folgen einander. Klicken, um sie zu trennen.")
+                : t("Editor und PDF sind getrennt. Klicken, um sie zu verbinden.")
+            }
+            onClick={() => onLinked(!linked)}
+          >
+            {linked ? <Link2 size={14} /> : <Unlink2 size={14} />}
+          </button>
           {real && (
             <>
               <button
@@ -395,6 +494,7 @@ export function PreviewPane({
               focus={pdf.focus}
               onLoad={(count, width, height) => setPdfSize({ pages: count, width, height })}
               onPick={pdf.onPick}
+              onShown={pdfShown}
             />
           ) : (
             <div className="pdf-empty">
@@ -428,7 +528,7 @@ export function PreviewPane({
                 if (target.closest("a[href]") || window.getSelection()?.toString()) return;
                 const block = target.closest<HTMLElement>("[data-line]");
                 if (block?.dataset["file"])
-                  onJump({ file: block.dataset["file"], line: Number(block.dataset["line"]) });
+                  onJump({ file: block.dataset["file"], line: Number(block.dataset["line"]) }, true);
               }}
             >
               {/* Without \title LaTeX prints none either: title pages, posters, letters and CVs write their own. */}
@@ -457,6 +557,7 @@ export function PreviewPane({
             </article>
           </div>
         )}
+        <div className="place-mark" ref={mark} hidden aria-hidden="true" />
       </div>
       {talk && pdf.data && (
         <Presentation

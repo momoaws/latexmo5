@@ -92,6 +92,7 @@ import { imageSignature, isImageFile } from "@/services/assets";
 import { rulesOff, setRulesOff } from "@/services/check-rules";
 import { findMainFile } from "@/services/migrate";
 import { mathPreview } from "./math-preview";
+import { linkedLine } from "./linked-line";
 import { formulaHelper, helperOpen, toggleHelper } from "./formula-helper";
 import { colorSample, completionSource, type CiteOption } from "./latex-complete";
 import {
@@ -171,7 +172,7 @@ export type EditorProps = {
   /** The first and last line on the screen. */
   onLines: (top: number, bottom: number) => void;
   /** The person moves in the text themselves: a key, the wheel or the pointer. */
-  onOwnMove: () => void;
+  onOwnMove: (input: "wheel" | "touchmove" | "pointerdown" | "keydown") => void;
   readOnly: boolean;
   /** Stands over the text. */
   above?: React.ReactNode;
@@ -480,6 +481,7 @@ export function EditorPane(p: EditorProps) {
       remoteMarks,
       citeMarks,
       errorMarks,
+      linkedLine,
       p.file.endsWith(".tex") ? spellCheck(spellHandlers) : [],
       autocompletion({
         override: [complete],
@@ -642,7 +644,8 @@ export function EditorPane(p: EditorProps) {
     const scrolled = () => {
       frame ||= requestAnimationFrame(tell);
     };
-    const moved = () => latest.current.onOwnMove();
+    const moved = (event: Event) =>
+      latest.current.onOwnMove(event.type as Parameters<EditorProps["onOwnMove"]>[0]);
     const own = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
     scrolled();
     box.addEventListener("scroll", scrolled, { passive: true });

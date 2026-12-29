@@ -2114,6 +2114,9 @@ button:not([class]) {
   [data-sonner-toaster] {
     display: none !important;
   }
+  .place-mark {
+    display: none;
+  }
   .preview-pane,
   .preview-scroll {
     overflow: visible !important;
@@ -3828,6 +3831,23 @@ dl.paper-list dd {
 }
 .cm-problem-line.warning {
   box-shadow: inset 3px 0 0 var(--warning);
+}
+/* The same place on the other side, while editor and page follow each other. */
+.cm-linked-line {
+  box-shadow: inset 3px 0 0 var(--compile);
+  background: color-mix(in oklab, var(--compile) 6%, transparent);
+}
+.preview-scroll {
+  position: relative;
+}
+.place-mark {
+  position: absolute;
+  border-left: 3px solid var(--compile);
+  background: var(--sync-hover);
+  pointer-events: none;
+}
+.link-button[aria-pressed="true"] {
+  color: var(--compile);
 }
 .cm-error-note {
   display: flex;
