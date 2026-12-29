@@ -2,11 +2,12 @@ import { t } from "@/lib/i18n";
 import JSZip from "jszip";
 import { dataUrlBase64, imageMime, isImageDataUrl, isImageFile } from "./assets";
 import type { Message } from "./gemini";
+import { projectBudget } from "./project-limits";
 export async function importProject(file: File): Promise<Record<string, string>> {
-  if (file.size > 25 * 1024 * 1024) throw new Error(t("ZIP-Dateien sind auf 25 MB begrenzt."));
+  if (file.size > 50 * 1024 * 1024) throw new Error(t("ZIP-Dateien sind auf 50 MB begrenzt."));
   const zip = await JSZip.loadAsync(file);
   const result: Record<string, string> = {};
-  let total = 0;
+  const count = projectBudget();
   for (const [name, entry] of Object.entries(zip.files)) {
     if (
       entry.dir ||
@@ -18,8 +19,7 @@ export async function importProject(file: File): Promise<Record<string, string>>
     const content = isImageFile(name)
       ? `data:${imageMime(name)};base64,${await entry.async("base64")}`
       : await entry.async("string");
-    total += content.length;
-    if (total > 10_000_000) throw new Error(t("Das entpackte Projekt ist zu groß (max. 10 MB)."));
+    count(name, content);
     result[name] = content;
   }
   if (!Object.keys(result).some((name) => name.endsWith(".tex")))

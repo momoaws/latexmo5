@@ -10,7 +10,8 @@ import {
   type RemoteFile,
   type RemoteState,
 } from "./git-remote";
-import { decodeSource, findMainFile, MAX_PROJECT_CHARS, NOISE, TEXT_FILE, toBase64 } from "./migrate";
+import { decodeSource, findMainFile, NOISE, TEXT_FILE, toBase64 } from "./migrate";
+import { projectBudget } from "./project-limits";
 import { usedFiles } from "./tex-refs";
 
 /** How a text file is written in the repository; the editor itself only knows plain line breaks. */
@@ -229,8 +230,10 @@ export async function planSync(
       incoming.splice(incoming.findIndex((item) => item.file === result), 1);
     }
   }
-  if (incoming.length && Object.values(settled).reduce((sum, text) => sum + text.length, 0) > MAX_PROJECT_CHARS)
-    throw new Error(t("Das Projekt im Repository ist zu groß (max. 10 MB)."));
+  if (incoming.length) {
+    const count = projectBudget();
+    for (const [name, content] of Object.entries(settled)) count(name, content);
+  }
 
   const undecided = new Set(open.map((item) => item.file));
   const outgoing: FileChange[] = [];
