@@ -18,11 +18,18 @@ export function PdfPages(p: {
   /** Page count and the size of the first page at 100 %. */
   onLoad: (pages: number, width: number, height: number) => void;
   onPick: (at: SyncPoint) => void;
+  /** The sheets of this PDF are on the screen. */
+  onShown?: () => void;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
   const onLoad = useRef(p.onLoad);
   onLoad.current = p.onLoad;
+  const onShown = useRef(p.onShown);
+  onShown.current = p.onShown;
+  useEffect(() => {
+    if (loaded) onShown.current?.();
+  }, [loaded]);
 
   // The previous PDF stays visible until the new one is ready, so the view does not jump.
   useEffect(() => {

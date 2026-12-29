@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SyncPoint } from "@/services/synctex";
+import type { PagePlace, PageRead } from "./page-link";
 import type { PdfFocus } from "./useRealPdf";
 
 /** What the studio tells the tab that shows the PDF. */
@@ -11,10 +12,16 @@ export type PdfWindowState = {
   errors: number;
   focus: PdfFocus | null;
 };
-type ToWindow = { kind: "state"; state: PdfWindowState } | { kind: "studio-gone" };
+type ToWindow =
+  | { kind: "state"; state: PdfWindowState }
+  | { kind: "place"; place: PagePlace | null }
+  | { kind: "studio-gone" };
 export type ToStudio =
   | { kind: "ready" }
   | { kind: "pick"; at: SyncPoint }
+  | { kind: "read"; at: PageRead }
+  /** A PDF stands on the screen; `first` when there was none before. */
+  | { kind: "shown"; first: boolean }
   | { kind: "compile" }
   | { kind: "window-gone" };
 
@@ -25,7 +32,12 @@ export const PDF_VIEW = "pdf";
 /** The studio's end: opens the tab and keeps it up to date. */
 export function usePdfWindow(
   state: PdfWindowState,
-  on: { pick: (at: SyncPoint) => void; compile: () => void },
+  on: {
+    pick: (at: SyncPoint) => void;
+    read: (at: PageRead) => void;
+    shown: (first: boolean) => void;
+    compile: () => void;
+  },
 ) {
   const [id, setId] = useState<string | null>(null);
   const tab = useRef<Window | null>(null);
@@ -41,6 +53,8 @@ export function usePdfWindow(
       const { state: now, on: act } = latest.current;
       if (data.kind === "ready") send({ kind: "state", state: now });
       else if (data.kind === "pick") act.pick(data.at);
+      else if (data.kind === "read") act.read(data.at);
+      else if (data.kind === "shown") act.shown(data.first);
       else if (data.kind === "compile") act.compile();
       else setId(null);
     };
@@ -62,6 +76,10 @@ export function usePdfWindow(
   }, [title, data, busy, current, errors, focus]);
   return {
     open: id !== null,
+    /** Shows a place of the text there, or takes its mark away. */
+    place: useCallback((place: PagePlace | null) => {
+      channel.current?.postMessage({ kind: "place", place } satisfies ToWindow);
+    }, []),
     /** False when the browser blocked the new tab. */
     show: useCallback(() => {
       const next = crypto.randomUUID();

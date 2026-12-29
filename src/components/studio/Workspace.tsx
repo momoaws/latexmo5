@@ -103,6 +103,9 @@ import { LayoutMenu, type LayoutView } from "./LayoutMenu";
 import { CheckRulesDialog } from "./CheckRulesDialog";
 import { WordCountDialog } from "./WordCountDialog";
 import { usePdfWindow } from "./pdf-window";
+import type { PageRead } from "./page-link";
+import { PlaceLink, type LinkedPlace } from "@/services/place-link";
+import { caretPlace, clearLinkedLine, scrollPlace, showInEditor } from "./linked-line";
 import { changeSettings, useEditorSettings } from "./editor-settings";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { PDF_SERVICE, compilePdf as typesetPdf, hasPdfConsent } from "@/services/pdf";
@@ -1215,6 +1218,64 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, leader?.client, leader?.file, leader?.top, leader?.bottom, leader?.toLine, active, editorCount, editorSettings.visual]);
 
+  // Editor and page follow each other. What the person did last decides what counts in the editor:
+  // where they write, or what they scrolled to.
+  const [link] = useState(() => new PlaceLink());
+  link.on = editorSettings.linked;
+  const lastInput = useRef<"caret" | "scroll" | "both">("scroll");
+  const told = useRef<"caret" | "scroll">("scroll");
+  const telling = useRef(0);
+  /** Opened only because the page was scrolled there; the next such file takes its tab. */
+  const passingTab = useRef<string | null>(null);
+  const passing = useRef(0);
+  useEffect(() => () => window.clearTimeout(passing.current), []);
+  const linkedEditor = () => {
+    const view = views.current.get(active);
+    return view?.dom.isConnected && /\.(tex|ltx)$/i.test(active) ? view : null;
+  };
+  link.ask = () => {
+    const view = linkedEditor();
+    return view && (told.current === "scroll" ? scrollPlace : caretPlace)(view, active);
+  };
+  const tellPage = (kind: "caret" | "scroll") => {
+    if (link.leader !== "editor" || (lastInput.current !== kind && lastInput.current !== "both")) return;
+    told.current = kind;
+    // Once per picture, and after the editor has scrolled to the cursor itself.
+    cancelAnimationFrame(telling.current);
+    telling.current = requestAnimationFrame(() => {
+      const place = link.on && link.leader === "editor" ? link.ask() : null;
+      if (place) link.fromEditor(place);
+    });
+  };
+  /** From now on the editor leads and the page follows. */
+  const leadFromEditor = (input: typeof lastInput.current) => {
+    window.clearTimeout(passing.current);
+    link.leader = "editor";
+    lastInput.current = input;
+    if (input !== "both") told.current = input;
+    for (const view of views.current.values()) clearLinkedLine(view);
+  };
+  link.toEditor = (place) => {
+    window.clearTimeout(passing.current);
+    if (followingRef.current || shown[place.file] === undefined) return;
+    const view = views.current.get(place.file);
+    if (view?.dom.isConnected) {
+      for (const other of views.current.values()) if (other !== view) clearLinkedLine(other);
+      return showInEditor(view, place);
+    }
+    // Another chapter: opened once the reader pauses there, not for every one they scroll past.
+    passing.current = window.setTimeout(() => {
+      if (link.leader === "page" && link.place?.file === place.file) openPassing.current(place.file);
+    }, 200);
+  };
+  const openPassing = useRef<(file: string) => void>(() => undefined);
+  openPassing.current = (file) => {
+    const next = openTab(desk, file);
+    const old = passingTab.current;
+    passingTab.current = desk.tabs.includes(file) ? null : file;
+    arrange(old && old === active && old !== file && !desk.beside ? closeTab(next, old) : next);
+  };
+
   /** The other half was clicked or reached with the keyboard: from now on everything goes there. */
   const workIn = (name: string) => {
     if (name === active) return;
@@ -1237,6 +1298,8 @@ export default function Workspace() {
 
   const onFile = (name: string) => {
     stopFollowing();
+    leadFromEditor("caret");
+    passingTab.current = null;
     arrange(openTab(desk, name));
     setContext([
       name,
@@ -1265,9 +1328,12 @@ export default function Workspace() {
     view.focus();
   };
 
-  const jumpTo = (location: Place) => {
+  /** `picked`: by a click on the page, which then stays where it is. */
+  const jumpTo = (location: Place, picked = false) => {
     if (files[location.file] === undefined || isImageFile(location.file)) return;
     stopFollowing();
+    leadFromEditor("caret");
+    if (picked) link.leader = "page";
     const view = views.current.get(location.file);
     if (editorVisible && view?.dom.isConnected) {
       workIn(location.file);
@@ -1275,6 +1341,7 @@ export default function Workspace() {
     } else {
       pendingJump.current = location;
       onFile(location.file);
+      if (picked) link.leader = "page";
     }
   };
 
@@ -1371,6 +1438,14 @@ export default function Workspace() {
       pendingJump.current = null;
       reveal(view, jump);
     }
+    // The editor has its size and its place only after the next picture on the screen.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!link.on || !view.dom.isConnected || jump) return;
+        if (link.leader === "editor") tellPage(told.current);
+        else if (link.place?.file === file) showInEditor(view, link.place);
+      }),
+    );
   };
 
   /** Adds sources and figures from the computer to the open project. */
@@ -2392,10 +2467,15 @@ export default function Workspace() {
           live.canEdit && !draftDoc ? (change, accept) => decideTracked([change], accept) : null,
       }}
       onLines={(top, bottom) => {
-        if (file === active) collab.showLines(file, top, bottom);
+        if (file !== active) return;
+        collab.showLines(file, top, bottom);
+        tellPage("scroll");
       }}
-      onOwnMove={() => {
-        if (file === active) stopFollowing();
+      onOwnMove={(input) => {
+        if (file !== active) return;
+        stopFollowing();
+        passingTab.current = null;
+        leadFromEditor(input === "keydown" ? "caret" : input === "pointerdown" ? "both" : "scroll");
       }}
       readOnly={locked}
       above={
@@ -2461,6 +2541,7 @@ export default function Workspace() {
       errors={file === active ? errorMarks : (besideErrors ?? errorMarks)}
       onCursor={(cursor, anchor, head) => {
         if (file !== active) return;
+        tellPage("caret");
         const place = (at: number) => editorDoc?.anchor(file, at, at).from as Json;
         collab.announce({
           file,
@@ -2621,9 +2702,14 @@ export default function Workspace() {
 
   const pickPdf = (at: Parameters<typeof pdf.locate>[0]) => {
     const location = pdf.locate(at);
-    if (location) jumpTo(location);
+    if (location) jumpTo(location, true);
     else if (pdf.built?.sync)
       toast.info(t("Diese Stelle hat LaTeX selbst erzeugt, etwa ein Verzeichnis."));
+  };
+  /** What somebody reads in the PDF, here or in its own tab. */
+  const readPdf = (at: PageRead) => {
+    const found = pdf.reading(at);
+    link.fromPage(found && { ...found, at: at.at, kind: "scroll" });
   };
   const pdfWindow = usePdfWindow(
     {
@@ -2634,8 +2720,27 @@ export default function Workspace() {
       errors: pdf.report?.problems.filter((problem) => problem.severity === "error").length ?? 0,
       focus: pdf.focus,
     },
-    { pick: pickPdf, compile: () => compilePdf() },
+    {
+      pick: pickPdf,
+      read: readPdf,
+      shown: (first) => {
+        if (link.leader === "editor" || first) showInWindow.current(link.current());
+      },
+      compile: () => compilePdf(),
+    },
   );
+  const showInWindow = useRef<(place: LinkedPlace | null) => void>(() => undefined);
+  showInWindow.current = (place) => pdfWindow.place(place && pdf.follow(place));
+  const pdfInWindow = pdfWindow.open;
+  useEffect(() => {
+    if (!pdfInWindow) return;
+    showInWindow.current(link.current());
+    return link.onPlace((place) => showInWindow.current(place));
+  }, [link, pdfInWindow, editorSettings.linked]);
+  const setLinked = (linked: boolean) => {
+    changeSettings({ linked });
+    if (!linked) for (const view of views.current.values()) clearLinkedLine(view);
+  };
   /** Shows the PDF in a tab of its own. Without consent nothing could be shown there. */
   const detachPdf =
     typeof BroadcastChannel === "undefined" || window.parent !== window
@@ -2673,6 +2778,9 @@ export default function Workspace() {
       document={compiled}
       dirty={dirty}
       onJump={jumpTo}
+      link={link}
+      linked={editorSettings.linked}
+      onLinked={setLinked}
       focus={previewFocus}
       onCompile={recompile}
       onRefresh={refreshDraft}
@@ -2697,6 +2805,8 @@ export default function Workspace() {
         report: pdf.report,
         focus: pdf.focus,
         onPick: pickPdf,
+        onFollow: pdf.follow,
+        onReading: pdf.reading,
         onDetach: detachPdf,
         onJump: (problem) =>
           jumpTo({
@@ -3079,6 +3189,11 @@ export default function Workspace() {
     { group: t("Ansicht"), label: t("Editor und PDF"), run: () => chooseView("split") },
     { group: t("Ansicht"), label: t("Nur Editor"), run: () => chooseView("editor") },
     { group: t("Ansicht"), label: t("Nur PDF"), run: () => chooseView("pdf") },
+    {
+      group: t("Ansicht"),
+      label: editorSettings.linked ? t("Editor und PDF trennen") : t("Editor und PDF verbinden"),
+      run: () => setLinked(!editorSettings.linked),
+    },
     ...(detachPdf ? [{ group: t("Ansicht"), label: t("PDF in eigenem Tab"), run: detachPdf }] : []),
     {
       group: t("Ansicht"),

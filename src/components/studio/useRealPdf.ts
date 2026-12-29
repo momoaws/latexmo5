@@ -15,7 +15,17 @@ import {
   type PdfRun as RunOptions,
   type RealPdf,
 } from "@/services/pdf";
-import { areaOf, sourceAt, type SyncArea, type SyncPoint } from "@/services/synctex";
+import {
+  areaOf,
+  followPage,
+  followSource,
+  sourceAt,
+  type SourcePart,
+  type SyncArea,
+  type SyncPoint,
+} from "@/services/synctex";
+import { carryLine, type LinkedPlace } from "@/services/place-link";
+import type { PagePlace, PageRead } from "./page-link";
 import type { RunResult } from "@/services/pdf-check";
 import type { SourceLocation } from "./PreviewPane";
 
@@ -238,6 +248,23 @@ export function useRealPdf(read: RefObject<() => Files>, files: Files, options: 
       const area = areaOf(built.sync, file, locateComment(built.files[file] ?? "", line, quote));
       if (area) setFocus({ ...area, nonce: Date.now() });
       return area !== null;
+    },
+    /** Source → PDF, for following while somebody writes or scrolls. */
+    follow(place: LinkedPlace): PagePlace | null {
+      const old = built?.files[place.file];
+      if (!built?.sync || old === undefined) return null;
+      const line = carryLine(read.current()[place.file] ?? "", old, place.line);
+      const found = followSource(built.sync, { ...place, line });
+      if (!found) return null;
+      const { at, ...area } = found;
+      return { area, line: at, at: place.at, kind: place.kind };
+    },
+    /** PDF → source, for following what somebody reads. */
+    reading({ page, y }: PageRead): SourcePart | null {
+      const found = built?.sync ? followPage(built.sync, page, y) : null;
+      const now = found && read.current()[found.file];
+      if (!built || !found || typeof now !== "string") return null;
+      return { ...found, line: carryLine(built.files[found.file] ?? "", now, found.line) };
     },
   };
 }
