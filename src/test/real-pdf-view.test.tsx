@@ -53,6 +53,25 @@ describe("Ansicht und Download zeigen dasselbe PDF", () => {
     expect(compilePdf).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a PDF for each document of a project", async () => {
+    const files = { "a.tex": text("a")["main.tex"], "b.tex": text("b")["main.tex"] };
+    const read = { current: () => files };
+    const { result, rerender } = renderHook(
+      ({ main }) => useRealPdf(read, files, NORMAL_RUN, main),
+      { initialProps: { main: "a.tex" } },
+    );
+    act(() => result.current.compile());
+    await waitFor(() => expect(result.current.current).toBe(true));
+    const first = result.current.built;
+    rerender({ main: "b.tex" });
+    expect(result.current.built).toBeNull();
+    act(() => result.current.compile());
+    await waitFor(() => expect(result.current.current).toBe(true));
+    expect(vi.mocked(compilePdf).mock.calls.map((call) => call[2]?.main)).toEqual(["a.tex", "b.tex"]);
+    rerender({ main: "a.tex" });
+    expect(result.current.built).toBe(first);
+  });
+
   it("stays with the draft and sends nothing without consent", () => {
     withdrawPdfConsent();
     const { result } = open();

@@ -34,7 +34,7 @@ const COLOR_NAMES = new Set(COLOR_COMMANDS.map(([name]) => name));
 const applyColor =
   (name: string, groups: string, place: Place) =>
   (view: EditorView, _completion: Completion, from: number, to: number) => {
-    const pre = preparePreamble({ ...place.files, [place.file]: view.state.doc.toString() }, name);
+    const pre = preparePreamble({ ...place.files, [place.file]: view.state.doc.toString() }, name, [], place.file);
     const here = pre.insert !== "" && pre.file === place.file && (pre.at <= from || pre.at >= to);
     if (pre.insert && pre.file !== place.file) place.onPatch(pre.file, pre.at, pre.insert);
     view.dispatch({

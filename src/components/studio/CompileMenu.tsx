@@ -19,6 +19,8 @@ import { PDF_SERVICE, pickCompiler } from "@/services/pdf";
 
 export type CompileMenuProps = {
   files: Record<string, string>;
+  /** The main file of the document on show. */
+  main: string;
   readOnly: boolean;
   options: CompileOptions;
   onOptions: (options: CompileOptions) => void;
@@ -32,8 +34,8 @@ export type CompileMenuProps = {
 
 /** Beside "compile": which program sets the document, from which file, and how carefully. */
 export function CompileMenu(p: CompileMenuProps) {
-  const { files, options } = p;
-  const main = findMainFile(files);
+  const { files, main, options } = p;
+  const chosen = chosenMain(files);
   const source = files[main] ?? "";
   const candidates = useMemo(
     () =>
@@ -114,11 +116,11 @@ export function CompileMenu(p: CompileMenuProps) {
         <label className="setting-row">
           {t("Hauptdatei")}
           <select
-            value={chosenMain(files) ?? ""}
+            value={chosen ?? ""}
             disabled={p.readOnly || candidates.length < 2}
             onChange={(event) => p.onFiles(setMain(files, event.target.value || null))}
           >
-            <option value="">{t("Automatisch ({0})", findMainFile(setMain(files, null)))}</option>
+            <option value="">{t("Automatisch ({0})", chosen ? findMainFile(setMain(files, null)) : main)}</option>
             {candidates.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -126,6 +128,13 @@ export function CompileMenu(p: CompileMenuProps) {
             ))}
           </select>
         </label>
+        {candidates.length > 1 && (
+          <p>
+            {chosen
+              ? t("Erstellt wird immer die gewählte Hauptdatei. „Automatisch“ nimmt das Dokument, das im Editor offen ist.")
+              : t("Das Projekt hat mehrere Dokumente. Erstellt wird das, das im Editor offen ist.")}
+          </p>
+        )}
         {PDF_SERVICE.own && (
           <p>{t("Mit fester TeX-Live-Version sieht die Arbeit auch in Jahren noch gleich aus.")}</p>
         )}

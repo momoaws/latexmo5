@@ -2,7 +2,7 @@ import { t } from "@/lib/i18n";
 import katex from "katex";
 import "katex/contrib/mhchem";
 import { isImageDataUrl, isPrintOnlyFigure } from "./assets";
-import { findMainFile } from "./migrate";
+import { mainOr } from "./migrate";
 import {
   mathColors,
   mixColor,
@@ -54,6 +54,8 @@ export type CompileOptions = {
   assetUrl?: (name: string) => string | undefined;
   /** A picture of one page of a PDF figure; undefined while there is none. */
   figure?: (name: string, page: number) => FigurePicture | undefined;
+  /** The document to show, where the project holds several. */
+  main?: string;
 };
 /** `width` is the size LaTeX prints it in without further options, in pixels of the preview. */
 export type FigurePicture = { url: string; width: number };
@@ -84,8 +86,8 @@ export function resolveInputs(
 }
 
 /** The headings in the order of the finished document: an \input file stands where it is included. */
-export function parseOutline(files: Record<string, string>): OutlineItem[] {
-  const main = findMainFile(files);
+export function parseOutline(files: Record<string, string>, document?: string): OutlineItem[] {
+  const main = mainOr(files, document);
   const flat = {
     lines: [] as string[],
     origins: [] as Origin[],
@@ -2215,7 +2217,7 @@ export function compileProject(
   files: Record<string, string>,
   options: CompileOptions = {},
 ): CompiledDocument {
-  const main = findMainFile(files);
+  const main = mainOr(files, options.main);
   const flat = { lines: [] as string[], origins: [] as Origin[], verbatim: false, diagnostics: [] as Diagnostic[] };
   flatten(main, files, new Set([main]), flat);
   // Styles lying in the project may define commands as well.

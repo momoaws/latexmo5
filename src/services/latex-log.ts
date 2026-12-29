@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import type { Diagnostic } from "./compiler";
+import { recordedFile } from "./tex-refs";
 
 /** The name the LaTeX service gives the main file. */
 export const MAIN_JOB = "__main_document__";
@@ -105,9 +106,8 @@ export function parseLatexLog(
       .replace(/\/\.\//g, "/")
       .replace(/^\.\//, "");
     if (clean.split("/").pop() === `${MAIN_JOB}.tex`) return main;
-    return [...sources.keys()]
-      .filter((name) => clean === name || clean.endsWith(`/${name}`) || `${clean}.tex` === name)
-      .sort((a, b) => b.length - a.length)[0];
+    const names = [...sources.keys()];
+    return recordedFile(clean, names, main) ?? recordedFile(`${clean}.tex`, names, main);
   };
   /** The line that asks for a file TeX could not find; TeX itself reports a later line. */
   const requested = (missing: string): { file: string; line: number } | undefined => {

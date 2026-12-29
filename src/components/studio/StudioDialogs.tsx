@@ -45,6 +45,7 @@ import { BibliographyCheck } from "./BibliographyCheck";
 import { FreeAiGuide, StudioAi } from "./FreeAiGuide";
 import type { FreeAiState } from "@/services/free-ai";
 import { ExportPanel, type ExportFormat } from "./ExportPanel";
+import { asMain } from "@/services/migrate";
 import type { Template } from "@/services/templates";
 import type { ProjectEntry } from "./ProjectMenu";
 import { TemplateCatalog } from "./TemplateCatalog";
@@ -53,6 +54,8 @@ export function StudioDialogs(p: {
   dialog: string | null;
   onClose: () => void;
   files: Record<string, string>;
+  /** The main file of the document on show. */
+  main: string;
   document: CompiledDocument;
   ai: AiConfig;
   free: FreeAiState;
@@ -341,7 +344,7 @@ export function StudioDialogs(p: {
         )}
         {(p.dialog === "share" || p.dialog === "export") && (
           <>
-            <ExportPanel files={p.files} onExport={p.onExport} onHandin={p.onHandin} />
+            <ExportPanel files={asMain(p.files, p.main)} onExport={p.onExport} onHandin={p.onHandin} />
             <div className="privacy-note">
               <Info size={16} />
               <div>
