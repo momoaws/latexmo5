@@ -2050,10 +2050,8 @@ export const en: Record<string, string> = {
   "LaTeX stoppen": "Stop LaTeX",
   "Compiler": "Compiler",
   "Hauptdatei": "Main file",
-  "Erstellt wird immer die gewählte Hauptdatei. „Automatisch“ nimmt das Dokument, das im Editor offen ist.":
-    "The chosen main file is always the one compiled. “Automatic” takes the document open in the editor.",
-  "Das Projekt hat mehrere Dokumente. Erstellt wird das, das im Editor offen ist.":
-    "This project holds several documents. The one open in the editor is compiled.",
+  "Erstellt wird immer das Dokument im aktiven Fenster. Die Hauptdatei gilt nur für Dateien, die zu keinem oder zu mehreren Dokumenten gehören.":
+    "The document in the active window is always the one compiled. The main file only counts for files that belong to no document or to several.",
   "Diese Angaben stehen als Kommentar oben in der Hauptdatei und gelten für alle im Projekt.": "These choices are kept as comments at the top of the main file and apply to everyone in the project.",
   "Entwurf: Rahmen statt Bilder, dafür schneller": "Draft: frames instead of images, but faster",
   "Beim ersten Fehler anhalten": "Stop at the first error",

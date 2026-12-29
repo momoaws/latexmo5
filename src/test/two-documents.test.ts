@@ -46,8 +46,13 @@ describe("Projekt mit zwei Dokumenten", () => {
     expect(documentFor(own, "b.tex")).toBe("b.tex");
   });
 
-  it("keeps to a main file somebody chose, and never takes a part for the document", () => {
-    expect(documentFor(setMain(files, "paper.tex"), "supplement.tex")).toBe("paper.tex");
+  it("lets the open document win over a chosen main file, and never takes a part for the document", () => {
+    const chosen = setMain(files, "paper.tex");
+    expect(documentFor(chosen, "supplement.tex")).toBe("supplement.tex");
+    expect(documentFor(chosen, "extra.tex")).toBe("supplement.tex");
+    expect(documentFor(chosen, "refs.bib")).toBe("paper.tex");
+    const figure = { "main.tex": doc("x"), "plot.tex": "\\documentclass{standalone}" };
+    expect(documentFor(figure, "plot.tex")).toBe("plot.tex");
     const thesis = {
       "main.tex": doc("\\subfile{one}"),
       "one.tex": "\\documentclass[main]{subfiles}\\begin{document}1\\end{document}",
