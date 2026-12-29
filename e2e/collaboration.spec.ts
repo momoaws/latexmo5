@@ -440,6 +440,7 @@ test("zwei Dateien nebeneinander: beide Hälften schreiben ins gemeinsame Dokume
   await expect(editor(ben.page)).toContainText("% Annas Quellen @book{eins");
   await cursorAfter(ben.page, "title={Eins");
   await ben.page.keyboard.type(" und mehr");
-  await expect(right!.locator(".cm-content")).toContainText("title={Eins und mehr}");
+  // The label at Ben's cursor counts as text as long as it is shown.
+  await expect(right!.locator(".cm-content")).toContainText(/title=\{Eins und mehr(Ben)?\}/);
   await expect(left!.locator(".cm-content")).toContainText("Anna links.");
 });
