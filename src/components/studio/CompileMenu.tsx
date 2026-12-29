@@ -130,9 +130,9 @@ export function CompileMenu(p: CompileMenuProps) {
         </label>
         {candidates.length > 1 && (
           <p>
-            {chosen
-              ? t("Erstellt wird immer die gewählte Hauptdatei. „Automatisch“ nimmt das Dokument, das im Editor offen ist.")
-              : t("Das Projekt hat mehrere Dokumente. Erstellt wird das, das im Editor offen ist.")}
+            {t(
+              "Erstellt wird immer das Dokument im aktiven Fenster. Die Hauptdatei gilt nur für Dateien, die zu keinem oder zu mehreren Dokumenten gehören.",
+            )}
           </p>
         )}
         {PDF_SERVICE.own && (

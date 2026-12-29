@@ -106,23 +106,24 @@ export const mainOr = (files: Record<string, string>, main: string | undefined):
 
 /**
  * The main file of the document a file belongs to. A project may hold several documents, such as a
- * paper and its supplement: then the file being worked in decides which one is meant. A file that
- * belongs to several or to none leaves it at `last`, the document shown before. A main file somebody
- * chose for the project counts for all files that do not name another one.
+ * paper and its supplement: then the file being worked in decides which one is meant, also against a
+ * main file chosen for the project. A chapter leads to the document that reads it in. A file that
+ * belongs to several or to none leaves it at `last`, the document shown before, else the main file.
  */
 export function documentFor(files: Record<string, string>, file: string, last?: string): string {
   const text = files[file] ?? "";
   const named = /\.tex$/i.test(file) ? rootOf(file, text) : undefined;
   if (named !== undefined && hasDocumentClass(files[named] ?? "")) return named;
-  const chosen = chosenMain(files);
-  if (chosen) return chosen;
   const main = findMainFile(files);
   const documents = documentsIn(files);
-  if (file === main || !documents.some((name) => name !== main)) return main;
-  const holds = (root: string) => usedFiles(files, root).used.has(file);
+  // A subfile or a standalone figure counts as a document as long as no other one reads it in.
+  const alone = /\.tex$/i.test(file) && hasDocumentClass(text);
+  if (file === main || (!alone && !documents.some((name) => name !== main))) return main;
+  const holds = (root: string) => root !== file && usedFiles(files, root).used.has(file);
   if (documents.includes(file) && !holds(main)) return file;
-  const before = last !== undefined && (last === main || documents.includes(last)) ? last : main;
-  return [...new Set([before, main, ...documents])].find(holds) ?? before;
+  const before =
+    last !== undefined && (last === main || hasDocumentClass(files[last] ?? "")) ? last : main;
+  return [...new Set([before, main, ...documents])].find(holds) ?? (alone ? file : before);
 }
 
 /** The text of every other document in the project, which says nothing about this one. */
