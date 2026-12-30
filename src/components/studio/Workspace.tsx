@@ -1103,10 +1103,10 @@ export default function Workspace() {
       save(pdf.built);
     } else compilePdf(save, true);
   };
-  /** The choice is about the finished page, so it is typeset at once and shown. */
-  const setPdfLines = (lines: boolean) => {
+  /** The draft shows them at once; the PDF on show is typeset again, one not on show when it is opened. */
+  const setPageLines = (lines: boolean) => {
     setCompileOptions((options) => ({ ...options, lines }));
-    if (lines || pdf.mode === "pdf") pdf.withLines(lines);
+    if (pdf.mode === "pdf") pdf.withLines(lines);
   };
 
   const example = exampleDiff(files["main.tex"] ?? "");
@@ -2844,7 +2844,7 @@ export default function Workspace() {
         setDialog("layout");
       }}
       onPdf={downloadPdf}
-      onLines={setPdfLines}
+      onLines={setPageLines}
       pdf={{
         mode: pdf.mode,
         onMode: pdf.show,
@@ -3253,9 +3253,9 @@ export default function Workspace() {
     {
       group: t("Ansicht"),
       label: compileOptions.lines
-        ? t("Zeilennummern im PDF ausblenden")
-        : t("Zeilennummern im PDF anzeigen"),
-      run: () => setPdfLines(!compileOptions.lines),
+        ? t("Zeilennummern ausblenden")
+        : t("Zeilennummern anzeigen"),
+      run: () => setPageLines(!compileOptions.lines),
     },
     ...(detachPdf ? [{ group: t("Ansicht"), label: t("PDF in eigenem Tab"), run: detachPdf }] : []),
     {
