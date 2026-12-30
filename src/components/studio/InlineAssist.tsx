@@ -26,6 +26,7 @@ import {
   type FactCheck,
 } from "@/services/natural-style";
 import { inlineTask } from "@/services/prompt-brief";
+import { usePromptHistory } from "@/hooks/use-prompt-history";
 import { diffLines } from "@/services/versions";
 
 export type Ask = (request: {
@@ -52,6 +53,8 @@ type Step =
 
 const QUICK = ["rewrite", "natural", "shorten", "academic", "cite"];
 const WIDTH = 380;
+/** Instructions typed since the page was opened; every file has its own menu, so they live here. */
+const typedBefore: string[] = [];
 
 /** What a change of style did to citations, numbers and formulas. */
 function FactNote({ check }: { check: FactCheck }) {
@@ -134,6 +137,7 @@ export function InlineAssist(p: {
   const [step, setStep] = useState<Step>({ name: "menu" });
   const [full, setFull] = useState(false);
   const [text, setText] = useState("");
+  const recall = usePromptHistory(text, setText, () => typedBefore);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -431,15 +435,16 @@ export function InlineAssist(p: {
               className="inline-ask"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (text.trim())
-                  void run(
-                    inlineTask(
-                      range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
-                      p.files,
-                      range.text,
-                    ),
-                    !range.text.trim(),
-                  );
+                if (!text.trim()) return;
+                typedBefore.push(text.trim());
+                void run(
+                  inlineTask(
+                    range.text.trim() ? text.trim() : `Erzeuge an dieser Stelle: ${text.trim()}`,
+                    p.files,
+                    range.text,
+                  ),
+                  !range.text.trim(),
+                );
               }}
             >
               <Sparkles size={13} />
@@ -453,6 +458,7 @@ export function InlineAssist(p: {
                 }
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onKeyDown={recall}
               />
               <button aria-label={t("Ausführen")} title={t("Ausführen")} disabled={!text.trim()}>
                 <ArrowUp size={13} />

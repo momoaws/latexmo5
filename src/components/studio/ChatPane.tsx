@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { usePromptHistory } from "@/hooks/use-prompt-history";
 import { byFileName } from "@/services/project-files";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -203,6 +204,9 @@ export function ChatPane(p: {
   onRemoveCite: (key: string) => void;
 }) {
   const [input, setInput] = useState("");
+  const recall = usePromptHistory(input, setInput, () =>
+    p.messages.filter((m) => m.role === "user" && !m.app).map((m) => m.content),
+  );
   const [showParts, setShowParts] = useState(false);
   const [images, setImages] = useState<ChatImage[]>([]);
   const [showBrief, setShowBrief] = useState(false);
@@ -534,10 +538,15 @@ export function ChatPane(p: {
           )}
           <textarea
             aria-label={t("Nachricht an KI")}
-            placeholder={t("Frage stellen oder eine Idee weiterdenken …")}
+            placeholder={
+              p.messages.some((m) => m.role === "user" && !m.app)
+                ? t("Frage stellen … (↑ holt frühere Fragen zurück)")
+                : t("Frage stellen oder eine Idee weiterdenken …")
+            }
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
+              recall(e);
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 submit();

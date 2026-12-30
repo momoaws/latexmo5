@@ -1870,7 +1870,12 @@ export default function Workspace() {
         }
       : null;
     lastImages.current = sent && { images, names, project: opened.current };
-    const own: Message = { role: "user", content: text, ...(sent ? { images: names } : {}) };
+    const own: Message = {
+      role: "user",
+      content: text,
+      ...(typed ? {} : { app: true }),
+      ...(sent ? { images: names } : {}),
+    };
     let history: Message[] = [...messages, own];
     const next: Message[] = [...history, { role: "assistant", content: "" }];
     setMessages(next);

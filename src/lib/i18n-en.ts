@@ -263,6 +263,8 @@ export const en: Record<string, string> = {
   "{0} Quellen": "{0} sources",
   "Nachricht an KI": "Message to the AI",
   "Frage stellen oder eine Idee weiterdenken …": "Ask a question or develop an idea …",
+  "Frage stellen … (↑ holt frühere Fragen zurück)": "Ask a question … (↑ brings back earlier ones)",
+  "Frühere Fragen an die KI": "Earlier questions to the AI",
   "Erst prüfen": "Review first",
   "Direkt einsetzen": "Apply directly",
   "Umschalten, ob Änderungen sofort ins Dokument gehen":
