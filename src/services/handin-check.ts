@@ -649,12 +649,14 @@ const isA4 = (width: number, height: number) => {
 export function judgePdf(
   facts: PdfFacts,
   limits: PageLimits,
-  run: { errors: number; draft: boolean },
+  run: { errors: number; draft: boolean; lines?: boolean },
 ): HandinItem[] {
   const items: HandinItem[] = [];
   const add = (state: HandinItem["state"], text: string) =>
     items.push({ area: "pdf", state, text });
   if (run.draft) add("fehlt", t("Dieses PDF ist im Entwurfsmodus gesetzt, ohne Bilder."));
+  if (run.lines)
+    add("fehlt", t("Dieses PDF trägt Zeilennummern. Schalte sie über dem PDF aus."));
   if (run.errors)
     add(
       "fehlt",

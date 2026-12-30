@@ -12,6 +12,7 @@ import {
   Presentation as Screen,
   ExternalLink,
   Link2,
+  ListOrdered,
   Unlink2,
   TriangleAlert,
   CircleAlert,
@@ -87,6 +88,7 @@ export function PreviewPane({
   onJump,
   focus,
   onPdf,
+  onLines,
   pdf,
   settings,
   talk,
@@ -100,6 +102,8 @@ export function PreviewPane({
   linked: boolean;
   onLinked: (on: boolean) => void;
   onPdf: () => void;
+  /** Typesets with or without a number at every line. */
+  onLines: (on: boolean) => void;
   pdf: PdfView;
   settings: CompileMenuProps;
   /** The PDF fills the screen, page by page. */
@@ -325,6 +329,19 @@ export function PreviewPane({
             onClick={() => onLinked(!linked)}
           >
             {linked ? <Link2 size={14} /> : <Unlink2 size={14} />}
+          </button>
+          <button
+            className="icon-button link-button"
+            aria-pressed={settings.options.lines}
+            aria-label={t("Zeilennummern im PDF anzeigen")}
+            title={
+              settings.options.lines
+                ? t("Zeilennummern im PDF ausblenden")
+                : t("Zeilennummern im PDF anzeigen")
+            }
+            onClick={() => onLines(!settings.options.lines)}
+          >
+            <ListOrdered size={14} />
           </button>
           {real && (
             <>

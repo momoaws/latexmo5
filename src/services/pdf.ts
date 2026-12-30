@@ -107,6 +107,14 @@ export function syncPreamble(compiler: PdfCompiler): string {
   return `\\synctex=1\\relax\\AtEndDocument{${RUN_TWICE}\\IfFileExists{${record}}{${embed} stream attr{${SYNC_MARK}} file{${record}}}{}}\\ifdefined\\AddToHook\\AddToHook{enddocument/end}{${FLUSH_LOG}${embed} stream attr{${LOG_MARK}} file{${log}}}\\fi `;
 }
 
+/**
+ * Numbers every printed line, like the manuscripts journals send to reviewers. The package comes last
+ * and only for this run, so the project stays as it is; one the document loads itself keeps its
+ * options. In two columns the numbers stand outside. Slides have no lines to count.
+ */
+const LINE_NUMBERS =
+  "\\ifdefined\\AddToHook\\AddToHook{begindocument/before}{\\csname @ifclassloaded\\endcsname{beamer}{}{\\csname @ifpackageloaded\\endcsname{lineno}{}{\\csname if@twocolumn\\endcsname\\RequirePackage[switch]{lineno}\\else\\RequirePackage{lineno}\\fi}\\linenumbers}}\\fi ";
+
 /** How one PDF is made: `cache` lets our own service reuse intermediate files (own-pdf.ts). */
 export type PdfRun = CompileOptions & {
   cache?: string;
@@ -179,7 +187,8 @@ export function buildPdfRequest(
   // Stands on the first line as well, so line numbers stay as they are.
   const draft = run.draft ? "\\PassOptionsToPackage{draft}{graphicx}" : "";
   // Our own service hands over the record and the log beside the PDF.
-  const before = draft + (sync && !PDF_SERVICE.own ? syncPreamble(compiler) : "");
+  const before =
+    draft + (run.lines ? LINE_NUMBERS : "") + (sync && !PDF_SERVICE.own ? syncPreamble(compiler) : "");
   const resources: Resource[] = [
     { main: true, content: before ? before + source.replace(/^\uFEFF/, "") : source },
   ];

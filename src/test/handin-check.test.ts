@@ -256,6 +256,7 @@ describe("hand-in check of the finished PDF", () => {
 
   it("compares the main text with the pages asked for", () => {
     expect(has(wrong(judgePdf(facts, { min: 0, max: 40 }, run)), "höchstens 40")).toBe(true);
+    expect(has(wrong(judgePdf(facts, none, { ...run, lines: true })), "Zeilennummern")).toBe(true);
     expect(has(wrong(judgePdf(facts, { min: 45, max: 0 }, run)), "mindestens 45")).toBe(true);
     expect(wrong(judgePdf(facts, { min: 40, max: 44 }, run))).toEqual([]);
     expect(
