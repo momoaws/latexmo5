@@ -12,6 +12,7 @@ import {
   ImagePlus,
   MessageSquare,
   Minus,
+  Pencil,
   Plus,
   Sparkles,
   Square,
@@ -21,6 +22,7 @@ import {
   Undo2,
   FileText,
 } from "lucide-react";
+import { toast } from "sonner";
 import "./science.css";
 import {
   DropdownMenu,
@@ -38,7 +40,7 @@ import {
   type ProposedDiff,
 } from "@/services/gemini";
 import { MAX_CHAT_IMAGES, readChatImage, type ChatImage } from "@/services/chat-image";
-import { isImageDataUrl } from "@/services/assets";
+import { dataUrlToBlob, isImageDataUrl } from "@/services/assets";
 import { ChangeReview, CiteChecks } from "./ChangeReview";
 import { bibFile, projectBib, type CiteCheck } from "@/services/cite-guard";
 import type { CheckProgress } from "@/services/pdf-check";
@@ -216,6 +218,7 @@ export function ChatPane(p: {
   const bib = projectBib(p.files);
   const autoFiles = new Set(p.auto?.parts.map((part) => part.file));
   const [uploadError, setUploadError] = useState("");
+  const composer = useRef<HTMLTextAreaElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   /** False once the visitor scrolled up to read; a growing answer must not pull the view back. */
@@ -264,6 +267,51 @@ export function ChatPane(p: {
           ? t("Pro Nachricht gehen höchstens {0} Bilder mit.", MAX_CHAT_IMAGES)
           : "",
     );
+  };
+  /**
+   * Puts an earlier question back into the field with its images. The conversation below it stays,
+   * because its answers hold the changes made to the document and the way to undo them.
+   */
+  const editAgain = async (message: Message) => {
+    const names = imagesOf(message);
+    const read = await Promise.allSettled(
+      names.map(async (name) => {
+        const url = p.files[name];
+        if (!isImageDataUrl(url)) throw new Error(name);
+        const blob = dataUrlToBlob(url);
+        const file = new File([blob], name.split("/").pop() ?? name, { type: blob.type });
+        return readChatImage(file);
+      }),
+    );
+    const found = read.flatMap((item) => (item.status === "fulfilled" ? [item.value] : []));
+    const field = composer.current;
+    const draft = field?.value ?? "";
+    setInput(message.content);
+    setImages(found);
+    setUploadError(
+      found.length < names.length
+        ? t("Ein Bild dieser Frage liegt nicht mehr im Projekt. Bitte hänge es neu an.")
+        : "",
+    );
+    if ((draft.trim() && draft !== message.content) || images.length)
+      toast(t("Dein Entwurf wurde ersetzt."), {
+        // Below it would cover the field and the button to send.
+        position: "top-center",
+        action: {
+          label: t("Zurückholen"),
+          onClick: () => {
+            setInput(draft);
+            setImages(images);
+            setUploadError("");
+          },
+        },
+      });
+    requestAnimationFrame(() => {
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.scrollTop = field.scrollHeight;
+    });
   };
   return (
     <section className="chat-pane" aria-label={t("KI-Assistent")}>
@@ -335,6 +383,16 @@ export function ChatPane(p: {
                       <Sparkles size={12} />{t("LaTeX AI")}</>
                   ) : (
                     t("Du")
+                  )}
+                  {m.role === "user" && !m.app && (
+                    <button
+                      className="context-more message-edit"
+                      title={t("Holt die Frage ins Eingabefeld zurück. Der bisherige Verlauf bleibt.")}
+                      onClick={() => void editAgain(m)}
+                    >
+                      <Pencil size={10} />
+                      {t("Bearbeiten und neu senden")}
+                    </button>
                   )}
                 </div>
                 {imagesOf(m).map((name) => (
@@ -537,6 +595,7 @@ export function ChatPane(p: {
             </div>
           )}
           <textarea
+            ref={composer}
             aria-label={t("Nachricht an KI")}
             placeholder={
               p.messages.some((m) => m.role === "user" && !m.app)
