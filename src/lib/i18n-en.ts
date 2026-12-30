@@ -263,6 +263,15 @@ export const en: Record<string, string> = {
   "{0} Quellen": "{0} sources",
   "Nachricht an KI": "Message to the AI",
   "Frage stellen oder eine Idee weiterdenken …": "Ask a question or develop an idea …",
+  "Frage stellen … (↑ holt frühere Fragen zurück)": "Ask a question … (↑ brings back earlier ones)",
+  "Bearbeiten und neu senden": "Edit and resend",
+  "Holt die Frage ins Eingabefeld zurück. Der bisherige Verlauf bleibt.":
+    "Puts the question back into the field. The conversation so far stays.",
+  "Ein Bild dieser Frage liegt nicht mehr im Projekt. Bitte hänge es neu an.":
+    "An image of this question is no longer in the project. Please attach it again.",
+  "Dein Entwurf wurde ersetzt.": "Your draft was replaced.",
+  Zurückholen: "Bring back",
+  "Frühere Fragen an die KI": "Earlier questions to the AI",
   "Erst prüfen": "Review first",
   "Direkt einsetzen": "Apply directly",
   "Umschalten, ob Änderungen sofort ins Dokument gehen":

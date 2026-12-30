@@ -203,6 +203,10 @@ export function EditorSettingsMenu(p: { onRules: () => void }) {
             <dt>{t("Nächste Lücke einer Vorlage")}</dt>
             <dd>Tab</dd>
           </div>
+          <div>
+            <dt>{t("Frühere Fragen an die KI")}</dt>
+            <dd>↑, ↓</dd>
+          </div>
         </dl>
       </PopoverContent>
     </Popover>

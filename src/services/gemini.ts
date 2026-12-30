@@ -17,6 +17,8 @@ export type ProposedDiff = {
 export type Message = {
   role: "user" | "assistant";
   content: string;
+  /** The app wrote this request itself, for example to repair an error; it is no earlier prompt. */
+  app?: true;
   /** Names in the project of the images sent along. */
   images?: string[];
   /** The one image of a message from before several were possible; read it through `imagesOf`. */

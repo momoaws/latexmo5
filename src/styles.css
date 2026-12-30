@@ -1080,6 +1080,12 @@ button:not([class]) {
   font-size: 9px;
   margin-bottom: 6px;
 }
+.message-edit {
+  margin-left: auto;
+}
+.message-edit:hover {
+  color: var(--foreground);
+}
 .message-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
