@@ -2082,8 +2082,10 @@ export const en: Record<string, string> = {
   "Nur PDF": "PDF only",
   "PDF in eigenem Tab": "PDF in its own tab",
   "Editor und PDF verbinden": "Link editor and PDF",
-  "Zeilennummern im PDF anzeigen": "Show line numbers in the PDF",
-  "Zeilennummern im PDF ausblenden": "Hide line numbers in the PDF",
+  "Zeilennummern anzeigen": "Show line numbers",
+  "Zeilennummern ausblenden": "Hide line numbers",
+  "Auch die Zeilennummern sind andere: Nenne Gutachtern die aus dem PDF.":
+    "The line numbers differ too: give reviewers the ones from the PDF.",
   "Das PDF trägt Zeilennummern. Für die Abgabe schaltest du sie über dem PDF aus.":
     "The PDF has line numbers. Switch them off above the PDF before you hand it in.",
   "Dieses PDF trägt Zeilennummern. Schalte sie über dem PDF aus.":

@@ -29,6 +29,7 @@ import { checkCost } from "./PdfCheck";
 import { PDF_SERVICE, hasPdfConsent } from "@/services/pdf";
 import { PDF_PIXELS, PdfPages } from "./PdfPages";
 import { Html, PaperBody } from "./PaperHtml";
+import { DraftLines } from "./DraftLines";
 import { CompileMenu, type CompileMenuProps } from "./CompileMenu";
 import { Presentation } from "./Presentation";
 import { ZoomMenu, type Zoom } from "./ZoomMenu";
@@ -102,7 +103,7 @@ export function PreviewPane({
   linked: boolean;
   onLinked: (on: boolean) => void;
   onPdf: () => void;
-  /** Typesets with or without a number at every line. */
+  /** Shows a number at every printed line, in the draft and in the PDF. */
   onLines: (on: boolean) => void;
   pdf: PdfView;
   settings: CompileMenuProps;
@@ -333,11 +334,11 @@ export function PreviewPane({
           <button
             className="icon-button link-button"
             aria-pressed={settings.options.lines}
-            aria-label={t("Zeilennummern im PDF anzeigen")}
+            aria-label={t("Zeilennummern anzeigen")}
             title={
               settings.options.lines
-                ? t("Zeilennummern im PDF ausblenden")
-                : t("Zeilennummern im PDF anzeigen")
+                ? t("Zeilennummern ausblenden")
+                : t("Zeilennummern anzeigen")
             }
             onClick={() => onLines(!settings.options.lines)}
           >
@@ -493,6 +494,14 @@ export function PreviewPane({
         <p className="pdf-notice">
           <span>
             {t("Vereinfachte Vorschau: Schrift, Abstände und Seitenumbrüche weichen vom PDF ab.")}
+            {settings.options.lines && (
+              <>
+                {" "}
+                <strong>
+                  {t("Auch die Zeilennummern sind andere: Nenne Gutachtern die aus dem PDF.")}
+                </strong>
+              </>
+            )}
           </span>
           <button onClick={() => pdf.onMode("pdf")}>{t("Echtes PDF anzeigen")}</button>
         </p>
@@ -559,6 +568,9 @@ export function PreviewPane({
                   <h4>{document.english ? "Abstract" : "Zusammenfassung"}</h4>
                   <Html as="p" html={document.abstract} />
                 </div>
+              )}
+              {settings.options.lines && (
+                <DraftLines paper={article} scroller={container} document={document} />
               )}
               <PaperBody className="paper-body" blocks={document.blocks} />
               {Array.from({ length: pages - 1 }, (_, index) => (

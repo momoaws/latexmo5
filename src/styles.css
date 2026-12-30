@@ -2608,6 +2608,24 @@ button.tree-placeholder:hover {
   font-size: 9px;
   color: var(--paper-muted);
 }
+/* A number at every printed line of the draft (DraftLines.tsx). */
+.paper-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 58px;
+  user-select: none;
+  pointer-events: none;
+}
+.paper-lines span {
+  position: absolute;
+  right: 0;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 9px;
+  line-height: 12px;
+  margin-top: -6px;
+  color: var(--paper-muted);
+}
 .academic-paper [data-line] {
   cursor: pointer;
   border-radius: 2px;
