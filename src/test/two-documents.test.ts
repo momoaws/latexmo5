@@ -15,7 +15,7 @@ const files = {
   "extra.tex": "Extra",
   "refs.bib": "@book{k}",
 };
-const run = { draft: false, halt: false };
+const run = { draft: false, halt: false, lines: false };
 const sentMain = (all: Record<string, string>, main: string) => {
   const first = buildPdfRequest(all, false, { ...run, main }).resources[0];
   return first && "content" in first ? first.content : "";

@@ -89,16 +89,18 @@ export type CompileOptions = {
   draft: boolean;
   /** Stops at the first error instead of making a PDF in spite of it. */
   halt: boolean;
+  /** Numbers every printed line in the margin, for remarks and revisions. */
+  lines: boolean;
 };
-export const NORMAL_RUN: CompileOptions = { draft: false, halt: false };
+export const NORMAL_RUN: CompileOptions = { draft: false, halt: false, lines: false };
 const KEY = "latex-studio-compile";
 
 export function loadCompileOptions(): CompileOptions {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     if (typeof saved !== "object" || saved === null) return NORMAL_RUN;
-    const { draft, halt } = saved as Partial<Record<keyof CompileOptions, unknown>>;
-    return { draft: draft === true, halt: halt === true };
+    const { draft, halt, lines } = saved as Partial<Record<keyof CompileOptions, unknown>>;
+    return { draft: draft === true, halt: halt === true, lines: lines === true };
   } catch {
     return NORMAL_RUN;
   }

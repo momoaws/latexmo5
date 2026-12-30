@@ -45,17 +45,28 @@ describe("compile settings", () => {
     expect(chosenMain({ "main.tex": DOC, "a.tex": "% !TEX root = main.tex\nText" })).toBeUndefined();
   });
 
+  it("numbers the printed lines on request, without changing the project or its lines", () => {
+    const files = { "main.tex": "\\documentclass{article}\n\\begin{document}\nText\n\\end{document}" };
+    const sent = (lines: boolean) => {
+      const [first] = buildPdfRequest(files, true, { draft: false, halt: false, lines }).resources;
+      return first && "content" in first ? first.content : "";
+    };
+    expect(sent(false)).not.toContain("lineno");
+    expect(sent(true)).toContain("{lineno}");
+    expect(sent(true).split("\n").slice(1)).toEqual(files["main.tex"].split("\n").slice(1));
+  });
+
   it("sends draft mode and stopping at errors only when asked", () => {
     const files = { "main.tex": DOC };
     expect(buildPdfRequest(files)).not.toHaveProperty("options");
-    const request = buildPdfRequest(files, true, { draft: true, halt: true });
+    const request = buildPdfRequest(files, true, { draft: true, halt: true, lines: false });
     expect(request.options).toEqual({ compiler: { halt_on_error: true } });
     const [main] = request.resources;
     const content = main && "content" in main ? main.content : "";
     expect(content.startsWith("\\PassOptionsToPackage{draft}{graphicx}")).toBe(true);
     expect(content.split("\n")).toHaveLength(DOC.split("\n").length);
-    saveCompileOptions({ draft: true, halt: false });
-    expect(loadCompileOptions()).toEqual({ draft: true, halt: false });
+    saveCompileOptions({ draft: true, halt: false, lines: true });
+    expect(loadCompileOptions()).toEqual({ draft: true, halt: false, lines: true });
   });
 });
 

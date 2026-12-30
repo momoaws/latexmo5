@@ -30,7 +30,7 @@ import type { RunResult } from "@/services/pdf-check";
 import type { SourceLocation } from "./PreviewPane";
 
 type Files = Record<string, string>;
-type Built = RealPdf & { files: Files; draft: boolean };
+type Built = RealPdf & { files: Files; draft: boolean; lines: boolean };
 /** The last PDF and the last report of one document. */
 type Shelf = { built: Built | null; report: PdfReport | null };
 const NOTHING: Shelf = { built: null, report: null };
@@ -61,7 +61,7 @@ export async function typeset(
 ): Promise<PdfRun> {
   const main = mainOr(files, options.main);
   try {
-    const built = { ...(await compilePdf(files, signal, { ...options, main })), files, draft: options.draft };
+    const built = { ...(await compilePdf(files, signal, { ...options, main })), files, draft: options.draft, lines: options.lines };
     const problems = problemsIn(built.log, files, main, built.knitr);
     return {
       built,
@@ -146,10 +146,11 @@ export function useRealPdf(
         running.current = run;
         setMode("pdf");
         setBusy(true);
-        const { draft, halt } = chosen.current;
+        const { draft, halt, lines } = chosen.current;
         void typeset(read.current(), run.signal, {
           draft: draft && !full,
           halt,
+          lines,
           cache: cache.current,
           ...(document.current === undefined ? {} : { main: document.current }),
         })
@@ -187,7 +188,10 @@ export function useRealPdf(
     [read, withConsent, accept],
   );
 
-  const current = useMemo(() => built !== null && sameFiles(built.files, files), [built, files]);
+  const current = useMemo(
+    () => built !== null && built.lines === options.lines && sameFiles(built.files, files),
+    [built, files, options.lines],
+  );
 
   return {
     mode,
@@ -219,6 +223,11 @@ export function useRealPdf(
     /** Typesets without the intermediate files of earlier runs, in case they went wrong. */
     fresh() {
       cache.current = newCacheSecret();
+      compile();
+    },
+    /** Typesets with or without line numbers, before the new choice has reached `options`. */
+    withLines(lines: boolean) {
+      chosen.current = { ...chosen.current, lines };
       compile();
     },
     /** Ends a running compilation; the last PDF stays. */

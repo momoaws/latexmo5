@@ -1093,10 +1093,20 @@ export default function Workspace() {
 
   /** Saves the PDF on show, or typesets the project first when there is none or the text changed. */
   const downloadPdf = () => {
+    const save = (built: { data: Uint8Array<ArrayBuffer>; lines: boolean }) => {
+      void savePdf(built.data);
+      if (built.lines)
+        toast.info(t("Das PDF trägt Zeilennummern. Für die Abgabe schaltest du sie über dem PDF aus."));
+    };
     if (pdf.current && pdf.built && !pdf.built.draft) {
       pdf.show("pdf");
-      void savePdf(pdf.built.data);
-    } else compilePdf((built) => void savePdf(built.data), true);
+      save(pdf.built);
+    } else compilePdf(save, true);
+  };
+  /** The choice is about the finished page, so it is typeset at once and shown. */
+  const setPdfLines = (lines: boolean) => {
+    setCompileOptions((options) => ({ ...options, lines }));
+    if (lines || pdf.mode === "pdf") pdf.withLines(lines);
   };
 
   const example = exampleDiff(files["main.tex"] ?? "");
@@ -2834,6 +2844,7 @@ export default function Workspace() {
         setDialog("layout");
       }}
       onPdf={downloadPdf}
+      onLines={setPdfLines}
       pdf={{
         mode: pdf.mode,
         onMode: pdf.show,
@@ -3238,6 +3249,13 @@ export default function Workspace() {
       group: t("Ansicht"),
       label: editorSettings.linked ? t("Editor und PDF trennen") : t("Editor und PDF verbinden"),
       run: () => setLinked(!editorSettings.linked),
+    },
+    {
+      group: t("Ansicht"),
+      label: compileOptions.lines
+        ? t("Zeilennummern im PDF ausblenden")
+        : t("Zeilennummern im PDF anzeigen"),
+      run: () => setPdfLines(!compileOptions.lines),
     },
     ...(detachPdf ? [{ group: t("Ansicht"), label: t("PDF in eigenem Tab"), run: detachPdf }] : []),
     {

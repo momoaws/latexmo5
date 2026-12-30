@@ -28,7 +28,7 @@ import { findMainFile } from "@/services/migrate";
 import "./science.css";
 
 type Files = Record<string, string>;
-type Built = RealPdf & { files: Files; draft: boolean };
+type Built = RealPdf & { files: Files; draft: boolean; lines: boolean };
 
 /** What an examination office looks at, before it does. Stays mounted so a jump loses nothing. */
 export function HandinCheck(p: {
@@ -89,7 +89,7 @@ export function HandinCheck(p: {
     const errors = parseLatexLog(read.of.log, read.of.files, findMainFile(files)).filter(
       (problem) => problem.severity === "error",
     ).length;
-    return judgePdf(read.facts, { min, max }, { errors, draft: read.of.draft });
+    return judgePdf(read.facts, { min, max }, { errors, draft: read.of.draft, lines: read.of.lines });
   }, [read, files, min, max]);
 
   const items = [...sources, ...judged];
